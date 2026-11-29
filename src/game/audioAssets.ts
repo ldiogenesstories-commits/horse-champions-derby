@@ -53,6 +53,8 @@ export const SOUNDS: Record<string, AudioEntry> = {
   coin: { file: 'sfx/coin.mp3', volume: 0.8, minGap: 0.15, credit: { title: 'Coin_Misc_06', by: 'Valenspire', url: 'https://freesound.org/s/699535/', license: 'CC0' } },
   // Pickles the goat's bleat, in the barn and on the ranch.
   'critter:goat': { file: 'sfx/goat-bleat.mp3', volume: 0.85, minGap: 2 },
+  // Cat meows (three takes) for the barn cat.
+  'critter:cat': { files: ['sfx/cat-meow-1.mp3', 'sfx/cat-meow-2.mp3', 'sfx/cat-meow-3.mp3'], volume: 0.85, minGap: 2 },
   // More slots (add a file in public/audio/ and uncomment or add a line):
   // gateBell:     { file: 'sfx/gate-bell.mp3' },
   // crowdRoar:    { file: 'sfx/crowd-cheer.mp3' },
