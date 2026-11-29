@@ -434,7 +434,7 @@ export class Ranch {
     { const near = Math.hypot(this.x - 330, (this.y - 230) * 1.2) < 300 ? 1 : 0; this.barnOpen += (near - this.barnOpen) * Math.min(1, dt * 2.2); }
     this.life.tod = this.tod;
     const grazing = !this.jump && !this.scene && this.still > 3.5 && this.gait === 'stand' && this.facing !== 'back';
-    const lv = this.life.update(dt, { x: this.x, y: this.y, speed: this.jump ? 0 : this.speed, heading: this.heading, facing: this.facing, moving: this.speed > 20 && !this.scene, grazing, flip: this.facing === 'left' || (grazing && this.facing === 'front' && this.heading > Math.PI / 2) });
+    const lv = this.life.update(dt, { x: this.x, y: this.y, speed: this.jump ? 0 : this.speed, heading: this.heading, facing: this.facing, moving: this.speed > 20 && !this.scene, grazing, lift: this.jump ? Math.sin(Math.PI * Math.min(1, this.jump.t / this.jump.dur)) * this.jump.h : 0, tilt: this.jump && (this.facing === 'left' || this.facing === 'right') ? (this.facing === 'right' ? -1 : 1) * Math.cos(Math.PI * this.jump.t / this.jump.dur) * 0.22 : 0, flip: this.facing === 'left' || (grazing && this.facing === 'front' && this.heading > Math.PI / 2) });
     if (lv.goTo && !this.scene) this.target = { x: lv.goTo.x, y: lv.goTo.y + 30 };
     const c = this.canvas;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -548,9 +548,9 @@ export class Ranch {
       ...this.decor(g, t),
       { y: 245, draw: () => this.bigTree(g, 1290, 245, t) },
       { y: 470, draw: () => this.gateSign(g, 2290, 470) },
-      { y: 820, draw: () => this.paperTree(g, 140, this.sy(820), 1, '#5E9B5A') },
-      { y: 760, draw: () => this.paperTree(g, 2210, this.sy(760), 0.9, '#4F8A5B') },
-      { y: 300, draw: () => this.paperTree(g, 1960, this.sy(300), 0.8, '#5E9B5A') },
+      { y: 820, draw: () => this.paperTree(g, 140, this.sy(820), 1.9, '#5E9B5A') },
+      { y: 760, draw: () => this.paperTree(g, 2210, this.sy(760), 1.7, '#4F8A5B') },
+      { y: 300, draw: () => this.paperTree(g, 1960, this.sy(300), 1.5, '#5E9B5A') },
       { y: this.y, draw: () => this.drawHorse(g) },
       ...this.life.items(g, (y) => this.sy(y), this.y),
     ];
@@ -691,10 +691,8 @@ export class Ranch {
       prop('bucket_w', 262, 214, 34, false),
       prop('hay_pile', 800, 372, 76),
       prop('bucket', 780, 262, 34, false),
-      prop('fork', 1150, 175, 20, false),
-      prop('pitch_pile', 1840, 232, 76),
+      prop('hay_pile', 1840, 232, 76),
       prop('bale_broken', 1240, 700, 118),
-      prop('bench', 1440, 300, 110),
       prop('stump', 1130, 330, 70),
       prop('rock', 1470, 335, 52),
       prop('flowers', 1340, 330, 26, false),

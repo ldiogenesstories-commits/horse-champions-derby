@@ -37,6 +37,8 @@ export interface HorseView {
   moving: boolean;
   grazing: boolean; // head down (side sprite, even when facing front)
   flip: boolean; // side sprite drawn facing left
+  lift: number; // jump height (screen px) the horse is drawn above the ground
+  tilt: number; // the horse's jump rotation about its feet (radians, canvas direction)
 }
 
 interface Critter {
@@ -144,16 +146,22 @@ export class RanchLife {
   }
 
   // ---------- where the horse's nose and back are (world x, screen-y offset above the ground) ----------
+  /** Carry a point on the horse along with its jump: lifted, and swung by the leap's tilt about the feet. */
+  private carried(h: HorseView, p: { x: number; y: number; up: number }): { x: number; y: number; up: number } {
+    if (!h.lift && !h.tilt) return p;
+    const dx = p.x - h.x; const c = Math.cos(h.tilt); const s = Math.sin(h.tilt);
+    return { x: h.x + dx * c + p.up * s, y: p.y, up: p.up * c - dx * s + h.lift };
+  }
   private nose(h: HorseView): { x: number; y: number; up: number } {
     const s = h.flip ? -1 : 1;
-    if (h.grazing) return { x: h.x + 84 * s, y: h.y, up: 74 };
-    if (h.facing === 'front') return { x: h.x + 2, y: h.y + 4, up: 72 };
-    if (h.facing === 'back') return { x: h.x, y: h.y - 4, up: 112 };
-    return { x: h.x + 80 * s, y: h.y, up: 104 };
+    if (h.grazing) return this.carried(h, { x: h.x + 84 * s, y: h.y, up: 74 });
+    if (h.facing === 'front') return this.carried(h, { x: h.x + 2, y: h.y + 4, up: 72 });
+    if (h.facing === 'back') return this.carried(h, { x: h.x, y: h.y - 4, up: 112 });
+    return this.carried(h, { x: h.x + 80 * s, y: h.y, up: 104 });
   }
   private back(h: HorseView): { x: number; y: number; up: number } {
-    if (!h.grazing && (h.facing === 'front' || h.facing === 'back')) return { x: h.x, y: h.y, up: 92 };
-    return { x: h.x + (h.flip ? -6 : 6), y: h.y, up: 86 };
+    if (!h.grazing && (h.facing === 'front' || h.facing === 'back')) return this.carried(h, { x: h.x, y: h.y, up: 92 });
+    return this.carried(h, { x: h.x + (h.flip ? -6 : 6), y: h.y, up: 86 });
   }
 
   // ---------- simulation ----------
@@ -332,7 +340,7 @@ export class RanchLife {
     if (mode === 'nose' || mode === 'back') {
       const p = mode === 'nose' ? this.nose(h) : this.back(h);
       // Settle on: ease in, then ride along exactly.
-      const k = Math.min(1, dt * 8);
+      const k = h.lift > 0 ? 1 : Math.min(1, dt * 8);
       c.x += (p.x - c.x) * k; c.y += (p.y - c.y) * k;
       c.z += (p.up + (c.kind === 'butterfly' ? Math.sin(c.phase * 2) * 2 : 0) - c.z) * k;
       c.dir = h.flip ? -1 : 1;
