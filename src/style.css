@@ -483,7 +483,15 @@ button.small { height: 36px; font-size: 13px; padding: 0 12px; border-radius: 10
 /* ---------- Barn friends ---------- */
 .st-friends { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
 .critter { position: absolute; padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; filter: drop-shadow(1px 2px 0 rgba(43,33,24,0.3)); }
-.critter svg { display: block; }
+.critter svg, .critter img { display: block; }
+.critter img.fr { height: auto; user-select: none; -webkit-user-drag: none; }
+.c-cat img.fr { width: 52px; }
+.c-owl img.fr { width: 44px; }
+.c-goat img.fr { width: 62px; }
+.c-hen img.fr { width: 48px; }
+.c-ducks img.fr { width: 66px; }
+.c-chick img.fr { width: 26px; }
+.c-egg img.fr { width: 17px; }
 .critter.hop { animation: hop 0.45s ease-out; }
 .critter.new { animation: arrive 1.2s ease-out; }
 @keyframes hop { 40% { transform: translateY(-10px); } }
@@ -495,6 +503,12 @@ button.small { height: 36px; font-size: 13px; padding: 0 12px; border-radius: 10
 .c-hen { right: 62px; bottom: 2px; animation: peck 3s ease-in-out infinite; transform-origin: bottom center; }
 @keyframes peck { 45%, 55% { transform: rotate(14deg); } }
 .c-ducks { left: 40%; bottom: 2px; animation: waddle 1.6s ease-in-out infinite; }
+.c-hen.brood { animation: none; }
+.c-hen.brood img.fr { width: 62px; }
+.c-chick { right: 112px; bottom: 2px; animation: chick-hop 2.4s ease-in-out infinite; }
+@keyframes chick-hop { 0%, 60%, 100% { transform: none; } 70% { transform: translateY(-7px); } 80% { transform: translateY(0); } 88% { transform: translateY(-4px); } }
+.c-egg { right: 36px; bottom: 2px; animation: egg-wobble 3.2s ease-in-out infinite; transform-origin: bottom center; }
+@keyframes egg-wobble { 0%, 70%, 100% { transform: none; } 78% { transform: rotate(-6deg); } 86% { transform: rotate(5deg); } 94% { transform: rotate(-2deg); } }
 @keyframes waddle { 25% { transform: rotate(-4deg); } 75% { transform: rotate(4deg); } }
 .st-web { position: absolute; left: 0; top: 0; z-index: 2; cursor: pointer; }
 .st-web[hidden] { display: none; }
@@ -511,6 +525,7 @@ button.small { height: 36px; font-size: 13px; padding: 0 12px; border-radius: 10
 .al-ico { width: 56px; height: 44px; display: grid; place-items: center; border-radius: 10px; background: var(--kraft); border: 2px dashed var(--ink-soft); font-family: var(--display); font-size: 22px; overflow: hidden; }
 .album li.got .al-ico { border-style: solid; border-color: var(--ink); }
 .al-ico svg { max-width: 48px; max-height: 38px; }
+.al-ico img.fr { max-width: 48px; max-height: 38px; width: auto; height: auto; }
 /* Willa at work */
 .web-svg .spider { transform-box: fill-box; transform-origin: center; }
 .web-svg.working .spider { animation: weave 2.6s ease-in-out infinite; }
@@ -1015,3 +1030,26 @@ body[data-screen="menu"] #snd { display: none; }
 .st-form { font: 800 12px var(--display, system-ui); padding: 3px 10px; border-radius: 999px; border: 2px solid var(--ink); background: #DFF3D6; color: var(--ink); white-space: nowrap; }
 .st-form[data-form="peak"] { background: #FFE58A; }
 .st-form[data-form="past"] { background: #F2C9C0; }
+
+/* ---------- Hatching ---------- */
+.hatch-stage { display: flex; justify-content: center; align-items: flex-end; gap: 2vw; }
+.ht-hen { width: min(34vw, 170px); align-self: flex-end; animation: grow-bob 2.4s ease-in-out infinite; transform-origin: 50% 100%; }
+.ht-nest { position: relative; flex: none; width: min(44vw, 230px); height: min(44vw, 230px); pointer-events: auto; }
+.ht-nest > img { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); transform-origin: 50% 100%; filter: drop-shadow(0 5px 0 rgba(43,33,24,.2)); user-select: none; -webkit-user-drag: none; }
+.ht-egg { width: 62%; cursor: pointer; touch-action: manipulation; }
+.ht-egg.wobble { animation: ht-wobble 1.1s ease-in-out infinite; }
+.ht-egg.knock { animation: ht-knock .45s ease-out; }
+@keyframes ht-wobble { 0%, 100% { transform: translateX(-50%) rotate(0); } 25% { transform: translateX(-50%) rotate(-5deg); } 75% { transform: translateX(-50%) rotate(5deg); } }
+@keyframes ht-knock { 30% { transform: translateX(-50%) scale(1.08, .94); } 60% { transform: translateX(-50%) scale(.96, 1.06) rotate(-4deg); } }
+.ht-shell { width: 56%; }
+.ht-shell.top { animation: ht-shell-l 1s ease-out both; }
+.ht-shell.bottom { animation: ht-shell-r 0.6s ease-out both; }
+@keyframes ht-shell-l { from { transform: translateX(-50%); } to { transform: translate(-140%, -30%) rotate(-28deg); } }
+@keyframes ht-shell-r { from { transform: translateX(-50%); } to { transform: translate(-50%, 0); } }
+.ht-chick { width: 48%; }
+.ht-chick.pop { animation: ht-pop .8s cubic-bezier(.2,1.6,.4,1) both; }
+@keyframes ht-pop { from { transform: translateX(-50%) translateY(30px) scale(.2); opacity: 0; } 60% { opacity: 1; transform: translateX(-50%) translateY(-18px) scale(1.12); } to { transform: translateX(-50%); opacity: 1; } }
+.ht-name { width: 100%; box-sizing: border-box; margin: 6px 0 8px; height: 46px; border: 3px solid var(--ink); border-radius: 12px; padding: 0 12px; font: 800 18px system-ui; text-align: center; background: #FFFBF2; }
+.ht-chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.ht-chip { border: 2.5px solid var(--ink); background: #FFF3C2; border-radius: 999px; padding: 6px 12px; font: 800 14px system-ui; cursor: pointer; }
+.ht-chip:active { transform: translateY(2px); }

@@ -31,7 +31,10 @@ import { deviceId, type Member, type Msg, type Room } from './net/room';
 import { applySnapshot, buildEntrants, horseIdFor, makeSnapshot, type Snapshot } from './net/netRace';
 import { cleanName } from './game/names';
 import { potentialOf, sparksOf } from './sim/growth';
-import { CRITTER_SVG, FRIENDS, rosetteSVG, webSVG, type FriendId } from './game/critters';
+import { critterHTML, FRIENDS, rosetteSVG, setChickName, webSVG, type FriendId } from './game/critters';
+import { artImg } from './game/friendArt';
+import { NEW_HEN, eggReady, hasEgg, hatch as hatchEgg, henWeek, type HenState } from './sim/hen';
+import { runHatching } from './career/hatching';
 import { DEFAULT_JOCKEY, silksBadge, type Jockey } from './game/jockey';
 import { runJockeyRoom } from './training/jockeyRoom';
 import { Broadcast } from './game/broadcast';
@@ -185,13 +188,13 @@ function showNow(id: Screen): void {
   sceneAmb.set(id === 'ranch' ? 'ranch' : id === 'stable' ? 'barn' : null);
   if (id === 'ranch') enterRanch(); else ranch?.stop();
   window.scrollTo(0, 0);
-  if (id === 'stable' || id === 'ranch') maybeGrowUp();
+  if (id === 'stable' || id === 'ranch') { maybeGrowUp(); maybeHatch(); }
 }
 
 /** A newly bred foal grows up (birth, care, gate school, ready) before its career starts. */
 let growing = false;
 function maybeGrowUp(): void {
-  if (growing || !player.stage || player.stage === 'racer' || activeRetired()) return;
+  if (growing || hatching || !player.stage || player.stage === 'racer' || activeRetired()) return;
   growing = true;
   void runGrowingUp({
     horse: player,
@@ -586,6 +589,8 @@ function showResults(r: Race): void {
   rustApplied = 0;
   weekPassed();
   weeklyTell();
+  const barnNews = barnWeek();
+  if (barnNews) growthLog.push({ text: barnNews, cls: 'big' });
   actionsLeft = ACTIONS_PER_DAY;
   // Gifts: fans cheer up a last-place horse; event winners earn a prize meal.
   pendingGift = null;
@@ -1018,7 +1023,14 @@ function openJockeyRoom(): void {
 // ---------- Barn friends (shared by every horse in your stable) ----------
 const BARN_KEY = 'hcd-barn-v1';
 let friends: FriendId[] = [];
-try { friends = JSON.parse(localStorage.getItem(BARN_KEY) ?? '{}').friends ?? []; } catch { friends = []; }
+let hen: HenState = NEW_HEN();
+try {
+  const b = JSON.parse(localStorage.getItem(BARN_KEY) ?? '{}');
+  friends = b.friends ?? [];
+  if (b.hen) hen = { ...NEW_HEN(), ...b.hen };
+} catch { friends = []; }
+if (hen.chick) { setChickName(hen.chick); if (!friends.includes('chick')) friends.push('chick'); }
+const saveBarn = (): void => { try { localStorage.setItem(BARN_KEY, JSON.stringify({ friends, hen })); scheduleBackup(); } catch { /* memory only */ } };
 let newFriends: FriendId[] = [];
 let lastPlace = 0;
 // Willa's word: only changes when you ask her, and the new word is ready after the next race.
@@ -1033,7 +1045,7 @@ function unlockFriend(id: FriendId): void {
   achievementChime();
   const f = FRIENDS.find((x) => x.id === id)!;
   growthLog.push({ text: `New barn friend: ${f.name} the ${f.kind} moved in!`, cls: 'big' });
-  try { localStorage.setItem(BARN_KEY, JSON.stringify({ friends })); scheduleBackup(); } catch { /* memory only */ }
+  saveBarn();
 }
 
 function checkFriends(): void {
@@ -1042,6 +1054,36 @@ function checkFriends(): void {
   if (record.w >= 3) unlockFriend('hen');
   if (career.eventWins.includes('Night Race')) unlockFriend('owl');
   if (favKnown) unlockFriend('goat');
+}
+
+/** A barn week passes: Clementine's egg (laid after 5 weeks, hatches 3–4 weeks later) moves along. */
+function barnWeek(): string | null {
+  if (!friends.includes('hen') || hen.chick) return null;
+  const r = henWeek(hen);
+  hen = r.state;
+  saveBarn();
+  const name = FRIENDS.find((f) => f.id === 'hen')!.name;
+  if (r.event === 'laid') return `${name} laid an egg! She'll keep it warm for a few weeks.`;
+  if (r.event === 'ready') return `${name}'s egg is wobbling! Something is about to hatch.`;
+  return null;
+}
+
+let hatching = false;
+/** The hatching cinematic plays the next time you are at the barn or on the ranch. */
+function maybeHatch(): void {
+  const scr = document.body.dataset.screen;
+  if (hatching || growing || (scr !== 'stable' && scr !== 'ranch') || !friends.includes('hen') || !eggReady(hen)) return;
+  hatching = true;
+  void runHatching(FRIENDS.find((f) => f.id === 'hen')!.name).then((name) => {
+    hen = hatchEgg(hen, name);
+    setChickName(name);
+    if (!friends.includes('chick')) { friends.push('chick'); newFriends.push('chick'); }
+    saveBarn();
+    hatching = false;
+    renderStable();
+    ranch?.setEgg(false);
+    ranch?.setFriends(friends);
+  });
 }
 
 const STAT_WORD: Record<string, string> = { speed: 'SPEEDY', stamina: 'TIRELESS', accel: 'ZIPPY', guts: 'GRITTY', gate: 'SHARP', agility: 'NIMBLE' };
@@ -1079,7 +1121,9 @@ function renderBarn(): void {
   $('st-rosettes').hidden = ros.length === 0;
   $('st-rosettes').title = `${record.w} win${record.w === 1 ? '' : 's'}`;
   // Critters.
-  $('st-friends').innerHTML = friends.filter((f) => f !== 'spider').map((f) => `<button class="critter c-${f}${newFriends.includes(f) ? ' new' : ''}" data-friend="${f}" aria-label="${FRIENDS.find((x) => x.id === f)!.name}">${CRITTER_SVG[f]}</button>`).join('');
+  const brooding = friends.includes('hen') && hasEgg(hen);
+  $('st-friends').innerHTML = friends.filter((f) => f !== 'spider').map((f) => `<button class="critter c-${f}${f === 'hen' && brooding ? ' brood' : ''}${newFriends.includes(f) ? ' new' : ''}" data-friend="${f}" aria-label="${FRIENDS.find((x) => x.id === f)!.name}">${critterHTML(f, f === 'hen' && brooding ? 'hen_nest' : undefined)}</button>`).join('')
+    + (brooding ? `<button class="critter c-egg" data-egg="1" aria-label="Clementine's egg">${artImg('egg')}</button>` : '');
   const web = $('st-web');
   web.hidden = !friends.includes('spider');
   if (!web.hidden) {
@@ -1091,7 +1135,7 @@ function renderBarn(): void {
   // Album.
   $('friends-count').textContent = `${friends.length} of ${FRIENDS.length}`;
   $('album-list').innerHTML = FRIENDS.map((f) => friends.includes(f.id)
-    ? `<li class="got"><span class="al-ico">${f.id === 'spider' ? '🕸️' : CRITTER_SVG[f.id]}</span><span><b>${f.name}</b> the ${f.kind}</span></li>`
+    ? `<li class="got"><span class="al-ico">${critterHTML(f.id)}</span><span><b>${f.name}</b> the ${f.kind}</span></li>`
     : `<li><span class="al-ico">?</span><span><b>???</b> ${f.unlock}</span></li>`).join('');
   if (newFriends.length) {
     const f = FRIENDS.find((x) => x.id === newFriends[newFriends.length - 1])!;
@@ -1101,6 +1145,7 @@ function renderBarn(): void {
     setTimeout(() => ids.forEach((id) => document.querySelector(`[data-friend="${id}"]`)?.classList.remove('new')), 2500);
   }
   if (barnNews.length) stableMsg(barnNews.join(' '));
+  if (eggReady(hen)) setTimeout(maybeHatch, 900); // the egg is ready: let the week's message land first
 }
 
 // ---------- Special events ----------
@@ -1540,10 +1585,11 @@ function trainWeek(): void {
   if (hit > 0) { confidence = Math.max(0, confidence - hit); rustApplied += hit; }
   const turned = weekPassed();
   const tell = weeklyTell();
+  const barn = barnWeek();
   save();
   if (careerOver()) { stableMsg(`${player.name}'s ${CAREER_WEEKS} weeks are up. Time to retire!`); retire(); return; }
-  if (turned) { stableMsg(`${PRIME_MSG()}${hit > 0 ? ` Also a bit rusty (Confidence −${hit}).` : ''}`, true); renderStable(); return; }
-  if (tell) { stableMsg(`${tell}${hit > 0 ? ` (A bit rusty: Confidence −${hit}.)` : ''}`); renderStable(); return; }
+  if (turned) { stableMsg(`${PRIME_MSG()}${hit > 0 ? ` Also a bit rusty (Confidence −${hit}).` : ''}${barn ? ` ${barn}` : ''}`, true); renderStable(); return; }
+  if (tell || barn) { stableMsg(`${[tell, barn].filter(Boolean).join(' ')}${hit > 0 ? ` (A bit rusty: Confidence −${hit}.)` : ''}`); renderStable(); return; }
   stableMsg(hit > 0 ? `A week of training. ${player.name} is getting rusty (Confidence −${hit}). A race will shake it off.` : `A week of training. 3 fresh actions!`, hit > 0);
   renderStable();
 }
@@ -1788,8 +1834,14 @@ $('hall-breed').addEventListener('click', () => openBreeding());
 $('ret-print').addEventListener('click', () => { try { window.print(); } catch { /* printing blocked here */ } });
 $('go-hall').addEventListener('click', renderHall);
 $('st-friends').addEventListener('click', (e) => {
-  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-friend]');
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-friend], [data-egg]');
   if (!b) return;
+  if (b.dataset.egg) {
+    const hn = FRIENDS.find((x) => x.id === 'hen')!.name;
+    stableMsg([`${hn}'s egg is warm. Something is growing in there!`, `${hn} fluffs the straw around her egg. Shh!`, 'The egg gives a tiny wiggle. Not yet!'][Math.floor(Math.random() * 3)]);
+    b.classList.remove('hop'); void b.offsetWidth; b.classList.add('hop');
+    return;
+  }
   const f = FRIENDS.find((x) => x.id === b.dataset.friend)!;
   stableMsg(f.lines[Math.floor(Math.random() * f.lines.length)]);
   b.classList.remove('hop'); void b.offsetWidth; b.classList.add('hop');
@@ -1893,6 +1945,7 @@ function renderRanchHud(): void {
   ranch?.setTimeOfDay((ACTIONS_PER_DAY - actionsLeft) / ACTIONS_PER_DAY);
   sceneAmb.tod = (ACTIONS_PER_DAY - actionsLeft) / ACTIONS_PER_DAY;
   ranch?.setFriends(friends);
+  ranch?.setEgg(friends.includes('hen') && hasEgg(hen));
   $('rn-name').textContent = player.name;
   const ev = eventToday();
   $('rn-day').textContent = `Week ${Math.min(day, CAREER_WEEKS)} of ${CAREER_WEEKS}${ev ? ` · ${ev.name}!` : ''}`;

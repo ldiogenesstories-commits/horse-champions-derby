@@ -336,8 +336,18 @@ export function critterSound(kind: string): void {
     case 'hen': for (let i = 0; i < 3; i++) tone(t + i * 0.11, 600 + i * 40, 0.09, 'square', 0.03, { slideTo: 420, lowpass: 1500 }); tone(t + 0.36, 700, 0.25, 'square', 0.035, { slideTo: 900, lowpass: 1600 }); break;
     case 'goat': tone(t, 380, 0.55, 'sawtooth', 0.06, { slideTo: 330, attack: 0.04, lowpass: 1400, vibrato: 25 }); break;
     case 'ducks': for (let i = 0; i < 4; i++) tone(t + i * 0.1, 1700 + (i % 2) * 300, 0.07, 'triangle', 0.06, { slideTo: 2300 }); break;
+    case 'chick': for (let i = 0; i < 2; i++) tone(t + i * 0.09, 2400 + i * 300, 0.05, 'triangle', 0.05, { slideTo: 3200 }); break;
     case 'owl': tone(t, 400, 0.3, 'sine', 0.12, { slideTo: 360, attack: 0.06 }); tone(t + 0.4, 420, 0.5, 'sine', 0.12, { slideTo: 350, attack: 0.06, vibrato: 4 }); break;
   }
+}
+
+/** A shell cracking: a dry tick, a little crunch. `big` is the final break-out. */
+export function eggCrack(big = false): void {
+  if (!ready()) return;
+  const t = now();
+  noise(t, 0.05, 'highpass', 2600, 2600, 0.8, big ? 0.16 : 0.1, 0.001);
+  noise(t + 0.04, 0.09, 'bandpass', 1800, 900, 1.4, big ? 0.12 : 0.07, 0.002);
+  if (big) { tone(t + 0.12, 1900, 0.06, 'triangle', 0.07, { slideTo: 2900 }); tone(t + 0.24, 2300, 0.07, 'triangle', 0.07, { slideTo: 3300 }); }
 }
 
 // ---------- Scene ambience (ranch & barn) ----------

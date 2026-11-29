@@ -180,6 +180,8 @@ export class Ranch {
 
   /** Which barn friends are out on the ranch. */
   setFriends(ids: FriendId[]): void { this.life.setFriends(ids); }
+  /** Clementine is sitting on an egg. */
+  setEgg(on: boolean): void { this.life.setEgg(on); }
 
   /** 0 = sunrise … 1 = golden evening. Eases there over a few seconds. */
   setTimeOfDay(v: number, instant = false): void { this.todTarget = Math.max(0, Math.min(1, v)); if (instant) this.tod = this.todTarget; }
