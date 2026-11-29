@@ -122,6 +122,14 @@ export class Race {
     return this.horses.find((h) => h.isPlayer);
   }
 
+  /** The player's gate rev, applied as the gates open: shifts the start delay (seconds, negative = quicker). */
+  applyStart(id: string, adj: number, stumble: boolean): void {
+    const h = this.horses.find((x) => x.def.id === id);
+    if (!h || this.t > 0.05) return;
+    h.startDelay = Math.max(0.05, h.startDelay + Math.max(-0.15, Math.min(0.35, adj)));
+    if (stumble) h.stumbled = true;
+  }
+
   /** Apply input for one horse (by id). */
   input(id: string, inp: PlayerInput): void {
     const h = this.horses.find((x) => x.def.id === id);

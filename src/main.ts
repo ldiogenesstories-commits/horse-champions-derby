@@ -15,6 +15,8 @@ import { RaceAmbience, SceneAmbience, bugle, gateBell, hoofClop, isMuted, setMut
 import { stopMusic } from './game/audioAssets';
 import { playFinishSplash, playTransition, transitionDone, type TransitionKind } from './game/transitions';
 import { runGateDrill, type DrillResult } from './training/gateDrill';
+import { runGateCountdown } from './game/gateCountdown';
+import { revResult } from './sim/startRev';
 import { runStretchDuel } from './training/stretchDuel';
 import { runSteadyGallop } from './training/steadyGallop';
 import { runConeWeave } from './training/coneWeave';
@@ -317,7 +319,10 @@ function myInput(inp: Parameters<Race['input']>[1]): void {
   if (net && !net.host && !net.tv) net.room.send({ type: 'input', horseId: myHorseId, inp });
 }
 
+let cancelCountdown: (() => void) | null = null;
+
 function startRace(): void {
+  cancelCountdown?.();
   stopBroadcast();
   myHorseId = 'player';
   net = null;
@@ -362,8 +367,25 @@ function launchRace(narratorSeed: number): void {
   show('race');
   // Don't start the clock while a curtain is still covering the gate.
   scene.setHeld(true);
-  void transitionDone().then(() => {
+  void transitionDone().then(async () => {
     if (!race) return;
+    const thisRace = race;
+    // Solo races get a countdown; hand-riding adds a "hold to rev" for a better (or worse) break.
+    // Family/TV races keep the instant bell so every device stays in step.
+    let revP: number | null = null;
+    if (!net) {
+      const cd = runGateCountdown($('stage'), { rev: !rideAuto, gate: player.stats.gate }, (t) => setCall(t, 'info'));
+      cancelCountdown = cd.cancel;
+      revP = (await cd.done).p;
+      cancelCountdown = null;
+      if (race !== thisRace) return; // left the race while counting down
+      if (revP !== null) {
+        const r = revResult(revP, player.stats.gate);
+        thisRace.applyStart('player', r.adj, r.stumble);
+        const say = { perfect: 'PERFECT BREAK!', good: 'Good break!', weak: 'Slow out of the gate…', over: 'Over-revved!' }[r.quality];
+        setCall(say, r.quality === 'over' || r.quality === 'weak' ? 'info' : 'big');
+      }
+    }
     scene.setHeld(false);
     gateBell();
     if (!$('race').classList.contains('tv')) raceAmb.start();

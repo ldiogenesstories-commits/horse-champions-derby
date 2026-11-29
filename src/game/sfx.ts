@@ -174,6 +174,14 @@ export function bugle(): void {
 }
 
 /** The starting bell as the gates fly open. */
+/** Countdown beep: n = 3, 2, 1 climbing in pitch. */
+export function countTick(n: number): void {
+  if (!ready()) return;
+  const t = now();
+  tone(t, 520 + (3 - n) * 130, 0.14, 'triangle', 0.16);
+  noise(t, 0.08, 'lowpass', 900, 500, 0.3, 0.08, 0.005); // gate latch rattle
+}
+
 export function gateBell(): void {
   if (playSample('gateBell')) return;
   if (!ready()) return;
