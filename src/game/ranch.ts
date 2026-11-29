@@ -36,7 +36,7 @@ export const STATIONS: Station[] = [
 
 type Facing = 'right' | 'left' | 'front' | 'back';
 export type Cutscene = 'rest' | 'gate' | 'feed';
-interface Scene { kind: Cutscene; stage: 'walk' | 'act' | 'exit'; t: number; goal: { x: number; y: number; face: Facing } | null; done: () => void; fired: boolean }
+interface Scene { kind: Cutscene; stage: 'walk' | 'act' | 'exit'; t: number; goal: { x: number; y: number; face: Facing } | null; done: () => void; fired: boolean; minD?: number }
 type Gait = 'stand' | 'walk' | 'trot' | 'canter';
 const GAIT_SPEED: Record<Exclude<Gait, 'stand'>, number> = { walk: 95, trot: 185, canter: 300 };
 const STRIDE: Record<Gait, number> = { stand: 1, walk: 80, trot: 105, canter: 140 };
@@ -284,7 +284,7 @@ export class Ranch {
     if (sc) {
       if (sc.stage !== 'walk' || !sc.goal) return { x: 0, y: 0 };
       const dx = sc.goal.x - this.x; const dy = sc.goal.y - this.y; const d = Math.hypot(dx, dy);
-      const p = d < 60 ? 0.3 : 0.7;
+      const p = d < 90 ? 0.3 : 0.7; // slow early so the turn circle is smaller than the arrival zone
       return { x: (dx / d) * p, y: (dy / d) * p };
     }
     let x = this.stick.x;
@@ -314,8 +314,12 @@ export class Ranch {
     sc.t += dt;
     if (sc.stage === 'walk') {
       const g = sc.goal!;
-      if (Math.hypot(g.x - this.x, g.y - this.y) < 16 || sc.t > 5) {
-        if (sc.t > 5) { this.x = g.x; this.y = g.y; }
+      const dGoal = Math.hypot(g.x - this.x, g.y - this.y);
+      sc.minD = Math.min(sc.minD ?? Infinity, dGoal);
+      // Arrived, or swung past the spot (moving away again after getting close): don't circle back around.
+      const passed = dGoal < 90 && dGoal > sc.minD + 10;
+      if (dGoal < 24 || passed || sc.t > 3.5) {
+        if (passed || sc.t > 3.5) { this.x = g.x; this.y = g.y; }
         this.speed = 0; this.facing = g.face; this.heading = 0; this.gait = 'stand'; this.hooks.onGait?.('stand');
         sc.stage = sc.kind === 'gate' ? 'exit' : 'act'; sc.t = 0;
         if (sc.kind === 'gate') { this.speed = GAIT_SPEED.trot; this.gait = 'trot'; this.hooks.onGait?.('trot'); }
@@ -372,7 +376,7 @@ export class Ranch {
       let d = goal - this.heading;
       while (d > Math.PI) d -= 2 * Math.PI;
       while (d < -Math.PI) d += 2 * Math.PI;
-      const rate = this.speed < 40 ? 9 : 5.2 - this.speed / 120;
+      const rate = (this.speed < 40 ? 9 : 5.2 - this.speed / 120) * (this.scene?.stage === 'walk' ? 2.5 : 1);
       this.heading += Math.sign(d) * Math.min(Math.abs(d), rate * dt);
       this.still = 0;
     } else this.still += dt;

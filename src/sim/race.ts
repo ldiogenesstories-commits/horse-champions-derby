@@ -435,23 +435,24 @@ export class Race {
     return true;
   }
 
+  /** Is another horse in the way of `h` drifting toward `dir` (+1 = out, -1 = in)? The UI uses this to show a blocked request. */
+  laneBlocked(h: HorseState, dir: number): boolean {
+    const probe = h.lane + dir * 0.6;
+    for (const o of this.horses) {
+      if (o === h || o.finished) continue;
+      const gap = o.dist - h.dist;
+      if (gap > -2.4 && gap < 2.4 && Math.abs(o.lane - probe) < 0.6 && Math.sign(o.lane - h.lane) === dir) return true;
+    }
+    return false;
+  }
+
   private moveLane(h: HorseState, dt: number): void {
     const diff = h.targetLane - h.lane;
     if (Math.abs(diff) < 0.02) return;
     const dir = Math.sign(diff);
     // Agility sets how quickly (and cleanly) a horse changes lanes.
     const rate = (0.45 + (h.def.stats.agility / 100) * 0.9) * dt;
-    const probe = h.lane + dir * 0.6;
-    let clear = true;
-    for (const o of this.horses) {
-      if (o === h || o.finished) continue;
-      const gap = o.dist - h.dist;
-      if (gap > -2.4 && gap < 2.4 && Math.abs(o.lane - probe) < 0.6 && Math.sign(o.lane - h.lane) === dir) {
-        clear = false;
-        break;
-      }
-    }
-    if (!clear) return; // keep trying next tick
+    if (this.laneBlocked(h, dir)) return; // keep trying next tick
     const move = Math.min(Math.abs(diff), rate) * dir;
     h.lane = clamp(h.lane + move, 0, MAX_LANE);
     h.energy = clamp(h.energy - Math.abs(move) * 1.6, 0, 100); // repositioning costs energy

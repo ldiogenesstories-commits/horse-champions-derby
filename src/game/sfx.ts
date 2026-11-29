@@ -23,7 +23,27 @@ export function unlockAudio(): void {
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     preloadAudio(); // fetch any real sound files now that audio is unlocked
   }
-  if (ctx.state === 'suspended') void ctx.resume();
+  if (ctx.state === 'suspended' && !away) void ctx.resume();
+}
+
+// ---------- Only make noise while the game is on screen ----------
+// Switching tabs/apps (or locking the phone) pauses the whole audio clock, so sound effects
+// and music stop and then pick up where they left off when you come back.
+let away = false;
+function syncAway(): void {
+  const nowAway = document.visibilityState === 'hidden' || !document.hasFocus();
+  if (nowAway === away) return;
+  away = nowAway;
+  if (!ctx) return;
+  if (away) { if (ctx.state === 'running') void ctx.suspend().catch(() => undefined); }
+  else if (ctx.state !== 'running') void ctx.resume().catch(() => undefined);
+}
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', syncAway);
+  window.addEventListener('blur', syncAway);
+  window.addEventListener('focus', syncAway);
+  window.addEventListener('pagehide', syncAway);
+  window.addEventListener('pageshow', syncAway);
 }
 
 /** The shared audio graph, for longer pieces of music (null until a tap has unlocked audio). */
