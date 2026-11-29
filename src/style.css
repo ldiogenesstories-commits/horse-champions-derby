@@ -1053,3 +1053,19 @@ body[data-screen="menu"] #snd { display: none; }
 .ht-chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
 .ht-chip { border: 2.5px solid var(--ink); background: #FFF3C2; border-radius: 999px; padding: 6px 12px; font: 800 14px system-ui; cursor: pointer; }
 .ht-chip:active { transform: translateY(2px); }
+
+/* ---------- Gate countdown + rev ---------- */
+.gcd { position: absolute; inset: 0; z-index: 6; pointer-events: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+.gcd-num { font-family: var(--display); font-size: clamp(90px, 26vmin, 190px); line-height: 1; color: var(--paper); -webkit-text-stroke: 6px #111; paint-order: stroke fill; text-shadow: 6px 8px 0 rgba(17,17,17,.45); }
+.gcd-num.pop { animation: gcd-pop .55s cubic-bezier(.2,1.6,.4,1); }
+@keyframes gcd-pop { from { transform: scale(2.2) rotate(-6deg); opacity: 0; } to { transform: scale(1) rotate(0); opacity: 1; } }
+.gcd-rev { display: flex; align-items: flex-end; gap: 16px; pointer-events: auto; }
+.gcd-bar { position: relative; width: 38px; height: min(34vh, 220px); border: 4px solid #111; border-radius: 12px; background: rgba(255,251,242,.85); overflow: hidden; }
+.gcd-zone { position: absolute; left: 0; right: 0; background: #56c271; border-block: 3px solid #1d6b34; }
+.gcd-fill { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: #E2A93B; opacity: .8; border-top: 4px solid #111; }
+.gcd-btn { width: min(52vw, 230px); height: 110px; border: 4px solid #111; border-radius: 20px; background: var(--blue); color: var(--paper); font-family: var(--display); font-size: 30px; box-shadow: 0 7px 0 var(--blue-dark); touch-action: none; user-select: none; -webkit-user-select: none; }
+.gcd-btn small { font-family: system-ui, sans-serif; font-size: 13px; font-weight: 700; opacity: .9; }
+.gcd-btn.down { transform: translateY(5px); box-shadow: 0 2px 0 var(--blue-dark); }
+#stage.rattle #phaser { animation: gcd-rattle .12s linear infinite; }
+@keyframes gcd-rattle { 0% { transform: translate(0,0); } 25% { transform: translate(1.5px,-1px); } 50% { transform: translate(-1.5px,1px); } 75% { transform: translate(1px,1px); } 100% { transform: translate(0,0); } }
+@media (prefers-reduced-motion: reduce) { #stage.rattle #phaser, .gcd-num.pop { animation: none; } }
