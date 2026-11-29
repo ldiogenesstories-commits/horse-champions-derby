@@ -11,6 +11,7 @@
     "narration:test": "tsx scripts/narration.ts",
     "breeding:test": "tsx scripts/breeding.ts",
     "arc:test": "tsx scripts/arcTells.ts",
+    "hen:test": "tsx scripts/henTest.ts",
     "playthrough": "tsx scripts/playthrough.ts"
   },
   "dependencies": {
