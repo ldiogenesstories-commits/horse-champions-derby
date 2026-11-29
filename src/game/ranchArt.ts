@@ -6,7 +6,8 @@ export type RanchArt =
   | 'bale_a' | 'bale_b' | 'bale_c' | 'bale_stack' | 'roll_front' | 'roll_side' | 'bale_broken'
   | 'trough' | 'rack' | 'barrow' | 'pitch_pile' | 'hay_pile' | 'bucket'
   | 'tree' | 'shade' | 'stump' | 'bench' | 'rock' | 'flowers' | 'leaf_a' | 'leaf_b' | 'leaf_c'
-  | 'pond' | 'pad_flower' | 'pad' | 'ripple_a' | 'ripple_b' | 'frog' | 'dock' | 'reeds_a' | 'reeds_b' | 'reeds_c' | 'rocks' | 'sparkle';
+  | 'pond' | 'pad_flower' | 'pad' | 'ripple_a' | 'ripple_b' | 'frog' | 'dock' | 'reeds_a' | 'reeds_b' | 'reeds_c' | 'rocks' | 'sparkle'
+  | 'f_post' | 'f_rail' | 'f_ivy' | 'f_gate_a' | 'f_gate_b';
 
 const cache = new Map<string, HTMLImageElement>();
 /** The image (kicks off loading the first time). Draw only when `.complete` and `naturalWidth > 0`. */
