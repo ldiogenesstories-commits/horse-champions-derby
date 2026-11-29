@@ -6,6 +6,7 @@ import type { HorseDef } from '../sim/types';
 import type { Look } from './horseBody';
 import { puppetBackFrames, puppetFrames, puppetFrontFrames } from './puppet';
 import { RanchLife } from './ranchLife';
+import { drawArt, drawSway, ranchImg, ready, type RanchArt } from './ranchArt';
 import type { FriendId } from './critters';
 
 const INK = '#2B2118';
@@ -44,11 +45,16 @@ interface Circle { x: number; y: number; r: number }
 const OBSTACLES: Circle[] = [
   { x: 700, y: 245, r: 60 }, // trough
   { x: 1290, y: 245, r: 34 }, // tree trunk
+  { x: 1580, y: 170, r: 52 }, // hay rack
+  { x: 470, y: 292, r: 40 }, // wheelbarrow
 ];
 // Hay bales and the pond can be jumped with a running start (a canter).
-const BALES: { x: number; y: number }[] = [{ x: 960, y: 140 }, { x: 1030, y: 160 }, { x: 520, y: 640 }, { x: 1080, y: 720 }, { x: 2000, y: 560 }];
+const BALES: { x: number; y: number; art: RanchArt; w: number }[] = [
+  { x: 960, y: 140, art: 'bale_a', w: 104 }, { x: 1030, y: 160, art: 'bale_b', w: 86 }, { x: 520, y: 640, art: 'roll_front', w: 90 },
+  { x: 1080, y: 720, art: 'bale_stack', w: 140 }, { x: 2000, y: 560, art: 'roll_side', w: 112 },
+];
 const BALE_R = 46;
-const POND = { x: 1720, y: 660, rx: 125, ry: 75 };
+const POND = { x: 1720, y: 660, rx: 150, ry: 120 };
 const JUMP_SPEED = 230; // need at least this much pace to take off
 const JUMP_MAX = 380; // longest leap
 const BARN = { x0: 140, x1: 520, y0: 60, y1: 160 };
@@ -133,6 +139,7 @@ export class Ranch {
   /** Current time of day (0 sunrise … 1 evening), eased. */
   get timeOfDay(): number { return this.tod; }
   private tod = 0; // time of day shown (eases toward todTarget)
+  private barnOpen = 0; // 0 shut .. 1 open (eases when the horse is near)
   private todTarget = 0;
 
   constructor(private host: HTMLElement, hooks: RanchHooks) {
@@ -424,6 +431,7 @@ export class Ranch {
     this.last = now;
     this.step(dt);
     this.tod += (this.todTarget - this.tod) * Math.min(1, dt * 0.6);
+    { const near = Math.hypot(this.x - 330, (this.y - 230) * 1.2) < 300 ? 1 : 0; this.barnOpen += (near - this.barnOpen) * Math.min(1, dt * 2.2); }
     this.life.tod = this.tod;
     const grazing = !this.jump && !this.scene && this.still > 3.5 && this.gait === 'stand' && this.facing !== 'back';
     const lv = this.life.update(dt, { x: this.x, y: this.y, speed: this.jump ? 0 : this.speed, heading: this.heading, facing: this.facing, moving: this.speed > 20 && !this.scene, grazing, flip: this.facing === 'left' || (grazing && this.facing === 'front' && this.heading > Math.PI / 2) });
@@ -523,17 +531,9 @@ export class Ranch {
       g.fillStyle = f.c; for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; g.beginPath(); g.arc(f.x + Math.cos(a) * 3.2, y + Math.sin(a) * 2.4, 2.4, 0, Math.PI * 2); g.fill(); }
       g.fillStyle = '#E2A93B'; g.beginPath(); g.arc(f.x, y, 1.8, 0, Math.PI * 2); g.fill();
     }
-    // Pond.
-    g.fillStyle = '#5E9B5A'; g.beginPath(); g.ellipse(POND.x, this.sy(POND.y) + 4, POND.rx + 10, POND.ry * TILT + 8, 0, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#7FB6C9'; g.strokeStyle = INK; g.lineWidth = 2.5; g.beginPath(); g.ellipse(POND.x, this.sy(POND.y), POND.rx, POND.ry * TILT, 0, 0, Math.PI * 2); g.fill(); g.stroke();
-    g.strokeStyle = 'rgba(255,251,242,.7)'; g.lineWidth = 2;
-    for (let i = 0; i < 3; i++) { const w = 30 + ((t * 20 + i * 40) % 80); g.globalAlpha = 1 - w / 110; g.beginPath(); g.ellipse(POND.x - 40 + i * 40, this.sy(POND.y) - 4 + i * 6, w * 0.6, w * 0.18, 0, 0, Math.PI * 2); g.stroke(); }
-    g.globalAlpha = 1;
-    // Lily pads.
-    g.fillStyle = '#4F8A5B'; for (const [lx, ly] of [[1680, 648], [1770, 680], [1735, 628]]) { g.beginPath(); g.ellipse(lx, this.sy(ly), 14, 6, 0, 0.3, Math.PI * 2); g.lineTo(lx, this.sy(ly)); g.fill(); }
+    this.drawPond(g, t);
     // Shadows on the ground (tree shade, under the horse).
-    g.fillStyle = 'rgba(43,33,24,.16)';
-    g.beginPath(); g.ellipse(1300, this.sy(300), 190, 70, 0, 0, Math.PI * 2); g.fill();
+    drawArt(g, 'shade', 1300, this.sy(300) + 58, 380, 1, 0.34);
     // Back fence.
     this.fenceRun(g, FENCE.x0, FENCE.x1, FENCE.y0, x0, x1, null);
     // Side fences (the right one has the training gate).
@@ -542,9 +542,10 @@ export class Ranch {
 
     // Depth-sorted props and the horse.
     const items: { y: number; draw: () => void }[] = [
-      { y: BARN.y1, draw: () => this.barn(g) },
+      { y: BARN.y1, draw: () => this.barn(g, t) },
       { y: 245, draw: () => this.trough(g, 700, 245) },
-      ...BALES.map((b) => ({ y: b.y, draw: () => this.hay(g, b.x, b.y) })),
+      ...BALES.map((b) => ({ y: b.y, draw: () => this.hay(g, b) })),
+      ...this.decor(g, t),
       { y: 245, draw: () => this.bigTree(g, 1290, 245, t) },
       { y: 470, draw: () => this.gateSign(g, 2290, 470) },
       { y: 820, draw: () => this.paperTree(g, 140, this.sy(820), 1, '#5E9B5A') },
@@ -565,7 +566,7 @@ export class Ranch {
     // Station marker: a bobbing paper arrow over the station you're next to.
     if (this.near) {
       const s = this.near;
-      const top = s.id === 'barn' ? this.sy(60) - 200 : s.id === 'shade' ? this.sy(245) - 240 : s.id === 'train' ? this.sy(470) - 120 : this.sy(245) - 70;
+      const top = s.id === 'barn' ? this.sy(60) - 150 : s.id === 'shade' ? this.sy(245) - 260 : s.id === 'train' ? this.sy(470) - 120 : this.sy(245) - 70;
       const bob = Math.sin(t * 5) * 5;
       g.fillStyle = '#FFD23F'; g.strokeStyle = INK; g.lineWidth = 2.5;
       g.beginPath(); g.moveTo(s.x - 14, top + bob); g.lineTo(s.x + 14, top + bob); g.lineTo(s.x + 14, top + 14 + bob); g.lineTo(s.x + 24, top + 14 + bob); g.lineTo(s.x, top + 36 + bob); g.lineTo(s.x - 24, top + 14 + bob); g.lineTo(s.x - 14, top + 14 + bob); g.closePath(); g.fill(); g.stroke();
@@ -625,72 +626,110 @@ export class Ranch {
   }
 
   private bigTree(g: CanvasRenderingContext2D, x: number, y: number, t: number): void {
-    const sy = this.sy(y);
-    g.fillStyle = '#7A4E2E'; g.strokeStyle = INK; g.lineWidth = 3;
-    g.beginPath(); g.moveTo(x - 22, sy); g.lineTo(x - 14, sy - 140); g.lineTo(x + 14, sy - 140); g.lineTo(x + 24, sy); g.closePath(); g.fill(); g.stroke();
-    g.beginPath(); g.moveTo(x - 10, sy - 100); g.lineTo(x - 60, sy - 160); g.stroke();
-    const sway = Math.sin(t * 0.8) * 3;
-    g.fillStyle = '#4F8A5B';
-    for (const [dx, dy, r] of [[-90, -170, 60], [90, -170, 60], [-50, -230, 70], [50, -230, 70], [0, -270, 70], [0, -180, 72]] as const) { g.beginPath(); g.arc(x + dx + sway, sy + dy, r, 0, Math.PI * 2); g.fill(); g.stroke(); }
-    g.fillStyle = '#6FAE66';
-    for (const [dx, dy, r] of [[-60, -250, 26], [30, -290, 22], [70, -200, 20]] as const) { g.beginPath(); g.arc(x + dx + sway, sy + dy, r, 0, Math.PI * 2); g.fill(); }
-    // A rope swing for character.
-    g.strokeStyle = '#C9A27A'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(x + 50 + sway, sy - 150); g.lineTo(x + 50, sy - 60); g.moveTo(x + 80 + sway, sy - 150); g.lineTo(x + 80, sy - 60); g.stroke();
-    g.fillStyle = '#8A5A36'; g.fillRect(x + 44, sy - 62, 42, 8); g.strokeStyle = INK; g.lineWidth = 2; g.strokeRect(x + 44, sy - 62, 42, 8);
+    const sy = this.sy(y) + 12;
+    g.fillStyle = 'rgba(43,33,24,.18)'; g.beginPath(); g.ellipse(x, sy - 6, 100, 16, 0, 0, Math.PI * 2); g.fill();
+    const sway = Math.sin(t * 0.8) * 4 + Math.sin(t * 1.9 + 1) * 1.5;
+    const { h } = drawSway(g, 'tree', x, sy, 330, sway);
+    // A few leaves drifting down from the canopy.
+    const leaves: RanchArt[] = ['leaf_a', 'leaf_b', 'leaf_c'];
+    for (let i = 0; i < 3; i++) {
+      const ph = ((t * 0.09 + i / 3) % 1);
+      const lx = x - 90 + i * 90 + Math.sin(t * 1.3 + i * 2) * 28 + ph * 30;
+      const ly = sy - h * 0.62 + ph * h * 0.6;
+      g.save(); g.translate(lx, ly); g.rotate(Math.sin(t * 2 + i) * 0.8); g.globalAlpha = Math.min(1, ph * 8) * (1 - ph * 0.6);
+      const im = ranchImg(leaves[i]); if (ready(im)) g.drawImage(im, -9, -9, 18, 18 * im.naturalHeight / im.naturalWidth);
+      g.restore();
+    }
   }
 
-  private barn(g: CanvasRenderingContext2D): void {
-    const x0 = BARN.x0; const x1 = BARN.x1; const base = this.sy(BARN.y1); const top = base - 170; const mid = (x0 + x1) / 2;
-    g.strokeStyle = INK; g.lineWidth = 3;
-    // Shadow.
-    g.fillStyle = 'rgba(43,33,24,.18)'; g.fillRect(x0 + 14, base - 4, x1 - x0, 18);
-    // Walls.
-    g.fillStyle = '#C8452D'; g.beginPath(); g.moveTo(x0, base); g.lineTo(x0, top); g.lineTo(mid, top - 90); g.lineTo(x1, top); g.lineTo(x1, base); g.closePath(); g.fill(); g.stroke();
-    // Boards.
-    g.strokeStyle = 'rgba(43,33,24,.18)'; g.lineWidth = 2;
-    for (let x = x0 + 24; x < x1; x += 24) { g.beginPath(); g.moveTo(x, base); g.lineTo(x, Math.max(top - 90 * (1 - Math.abs(x - mid) / (mid - x0)), top - 90)); g.stroke(); }
-    // Roof trim.
-    g.strokeStyle = PAPER; g.lineWidth = 9; g.beginPath(); g.moveTo(x0 - 16, top + 10); g.lineTo(mid, top - 96); g.lineTo(x1 + 16, top + 10); g.stroke();
-    g.strokeStyle = INK; g.lineWidth = 2; g.beginPath(); g.moveTo(x0 - 20, top + 15); g.lineTo(mid, top - 101); g.lineTo(x1 + 20, top + 15); g.stroke();
-    // Hayloft window.
-    g.fillStyle = '#3A2A1B'; g.fillRect(mid - 26, top - 46, 52, 40); g.strokeStyle = PAPER; g.lineWidth = 5; g.strokeRect(mid - 26, top - 46, 52, 40);
-    g.fillStyle = '#E2C46A'; g.beginPath(); g.moveTo(mid - 22, top - 8); g.lineTo(mid - 8, top - 22); g.lineTo(mid + 10, top - 12); g.lineTo(mid + 22, top - 8); g.closePath(); g.fill();
-    // Big doors with the white X.
-    const dw = 120; const dh = 110;
-    g.fillStyle = '#9E3523'; g.fillRect(mid - dw / 2, base - dh, dw, dh);
-    g.strokeStyle = PAPER; g.lineWidth = 6; g.strokeRect(mid - dw / 2, base - dh, dw, dh);
-    g.beginPath(); g.moveTo(mid, base - dh); g.lineTo(mid, base);
-    g.moveTo(mid - dw / 2, base - dh); g.lineTo(mid, base); g.lineTo(mid - dw / 2, base);
-    g.moveTo(mid + dw / 2, base - dh); g.lineTo(mid, base); g.lineTo(mid + dw / 2, base); g.stroke();
-    g.strokeStyle = INK; g.lineWidth = 2; g.strokeRect(mid - dw / 2 - 3, base - dh - 3, dw + 6, dh + 3);
-    // Sign.
-    g.fillStyle = PAPER; g.strokeStyle = INK; g.lineWidth = 2; g.fillRect(mid - 60, top + 6, 120, 26); g.strokeRect(mid - 60, top + 6, 120, 26);
-    g.fillStyle = INK; g.font = '900 15px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('THE BARN', mid, top + 20);
-    // Lantern.
-    if (this.tod > 0.7) { g.fillStyle = `rgba(255,214,90,${(this.tod - 0.7) * 1.2})`; g.beginPath(); g.arc(x1 - 40, top + 40, 26, 0, Math.PI * 2); g.fill(); }
-    g.fillStyle = '#FFD23F'; g.beginPath(); g.arc(x1 - 40, top + 40, 9, 0, Math.PI * 2); g.fill(); g.stroke();
+  /** Sliding doors open as the horse comes near the barn. */
+  private barn(g: CanvasRenderingContext2D, t: number): void {
+    const mid = (BARN.x0 + BARN.x1) / 2; const base = this.sy(BARN.y1) + 8; const W = 280;
+    g.fillStyle = 'rgba(43,33,24,.18)'; g.beginPath(); g.ellipse(mid + 14, base - 2, W * 0.55, 14, 0, 0, Math.PI * 2); g.fill();
+    const { h } = drawArt(g, 'barn_open', mid, base, W);
+    const left = mid - W / 2;
+    // Doors slide along the front wall.
+    const dl = left + W * 0.235; const dw = W * 0.2535; const dy = base - h * (1 - 0.624); const dh = h * 0.363;
+    const p = this.barnOpen; const slide = dw * 0.96 * p;
+    const door = ranchImg('door');
+    if (ready(door)) { g.drawImage(door, dl - slide, dy, dw, dh); g.drawImage(door, dl + dw + slide, dy, dw, dh); }
+    // Lantern by the door, glowing at dusk.
+    const lx = left + W * 0.82; const ly = base - h * 0.5;
+    if (this.tod > 0.7) { const a = (this.tod - 0.7) * 1.6; const gr = g.createRadialGradient(lx, ly, 2, lx, ly, 60); gr.addColorStop(0, `rgba(255,214,90,${a})`); gr.addColorStop(1, 'rgba(255,214,90,0)'); g.fillStyle = gr; g.beginPath(); g.arc(lx, ly, 60, 0, Math.PI * 2); g.fill(); }
+    drawArt(g, 'lantern', lx, ly + 22, 24);
+    // Hanging sign, swinging a touch.
+    g.save(); g.translate(left + W + 6, base - h * 0.62); g.rotate(Math.sin(t * 1.1) * 0.04);
+    drawArt(g, 'sign', 40, 74, 84); g.restore();
+    // Weathervane turning on the roof.
+    g.save(); g.translate(mid, base - h + 6); g.scale(Math.cos(t * 0.5), 1); drawArt(g, 'vane', 0, 0, 46); g.restore();
   }
 
   private trough(g: CanvasRenderingContext2D, x: number, y: number): void {
     const sy = this.sy(y);
-    g.fillStyle = 'rgba(43,33,24,.2)'; g.beginPath(); g.ellipse(x + 6, sy + 4, 80, 14, 0, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = INK; g.lineWidth = 2.5;
-    g.fillStyle = '#7A5634'; g.fillRect(x - 62, sy - 18, 10, 18); g.fillRect(x + 52, sy - 18, 10, 18);
-    g.beginPath(); g.moveTo(x - 72, sy - 56); g.lineTo(x + 72, sy - 56); g.lineTo(x + 60, sy - 16); g.lineTo(x - 60, sy - 16); g.closePath();
-    g.fillStyle = '#A06A3E'; g.fill(); g.stroke();
-    g.fillStyle = '#E2C46A'; g.beginPath(); g.ellipse(x, sy - 56, 70, 10, 0, 0, Math.PI * 2); g.fill(); g.stroke();
-    g.strokeStyle = '#B8962F'; g.lineWidth = 2; for (let i = -50; i <= 50; i += 14) { g.beginPath(); g.moveTo(x + i, sy - 58); g.lineTo(x + i + 8, sy - 64); g.stroke(); }
-    // Carrots peeking out.
-    g.fillStyle = '#E2793B'; g.strokeStyle = INK; g.lineWidth = 1.5;
-    for (const dx of [-30, 18]) { g.beginPath(); g.moveTo(x + dx, sy - 60); g.lineTo(x + dx + 18, sy - 66); g.lineTo(x + dx + 4, sy - 54); g.closePath(); g.fill(); g.stroke(); }
+    g.fillStyle = 'rgba(43,33,24,.2)'; g.beginPath(); g.ellipse(x + 6, sy + 2, 88, 13, 0, 0, Math.PI * 2); g.fill();
+    drawArt(g, 'trough', x, sy + 4, 170);
   }
 
-  private hay(g: CanvasRenderingContext2D, x: number, y: number): void {
-    const sy = this.sy(y);
-    g.fillStyle = 'rgba(43,33,24,.18)'; g.fillRect(x - 40, sy - 4, 90, 12);
-    g.fillStyle = '#E2C46A'; g.strokeStyle = '#B8962F'; g.lineWidth = 3;
-    g.beginPath(); g.roundRect(x - 44, sy - 44, 88, 44, 8); g.fill(); g.stroke();
-    g.strokeStyle = '#6B4A2B'; g.beginPath(); g.moveTo(x - 20, sy - 44); g.lineTo(x - 20, sy); g.moveTo(x + 20, sy - 44); g.lineTo(x + 20, sy); g.stroke();
+  private hay(g: CanvasRenderingContext2D, b: { x: number; y: number; art: RanchArt; w: number }): void {
+    const sy = this.sy(b.y);
+    g.fillStyle = 'rgba(43,33,24,.2)'; g.beginPath(); g.ellipse(b.x + 4, sy + 2, b.w * 0.5, 10, 0, 0, Math.PI * 2); g.fill();
+    drawArt(g, b.art, b.x, sy + 6, b.w);
+  }
+
+  /** Loose scenery that dresses the ranch (depth-sorted with everything else). */
+  private decor(g: CanvasRenderingContext2D, t: number): { y: number; draw: () => void }[] {
+    const prop = (art: RanchArt, x: number, y: number, w: number, shadow = true) => ({ y, draw: () => {
+      const sy = this.sy(y);
+      if (shadow) { g.fillStyle = 'rgba(43,33,24,.18)'; g.beginPath(); g.ellipse(x + 3, sy + 1, w * 0.45, Math.max(5, w * 0.07), 0, 0, Math.PI * 2); g.fill(); }
+      drawArt(g, art, x, sy + 4, w);
+    } });
+    const reeds = (art: RanchArt, x: number, y: number, w: number, ph: number) => ({ y, draw: () => drawSway(g, art, x, this.sy(y) + 4, w, Math.sin(t * 1.4 + ph) * 3.5, 1.2) });
+    return [
+      prop('rack', 1580, 170, 160),
+      prop('barrow', 470, 292, 118),
+      prop('sacks', 600, 150, 64),
+      prop('bucket_w', 262, 214, 34, false),
+      prop('hay_pile', 800, 372, 76),
+      prop('bucket', 780, 262, 34, false),
+      prop('fork', 1150, 175, 20, false),
+      prop('pitch_pile', 1840, 232, 76),
+      prop('bale_broken', 1240, 700, 118),
+      prop('bench', 1440, 300, 110),
+      prop('stump', 1130, 330, 70),
+      prop('rock', 1470, 335, 52),
+      prop('flowers', 1340, 330, 26, false),
+      prop('flowers', 1215, 262, 24, false),
+      reeds('reeds_a', POND.x + POND.rx + 28, POND.y - 24, 76, 0),
+      reeds('reeds_b', POND.x + POND.rx + 2, POND.y + 52, 50, 1.7),
+      reeds('reeds_c', POND.x - POND.rx - 14, POND.y - 66, 42, 3.1),
+      prop('rocks', POND.x - POND.rx - 30, POND.y + 78, 86, false),
+    ];
+  }
+
+  private drawPond(g: CanvasRenderingContext2D, t: number): void {
+    const cx = POND.x; const cy = this.sy(POND.y);
+    const W = 420; const base = drawArt(g, 'pond', cx, cy + 108, W, 0.74);
+    void base;
+    // Twinkling sparkles on the water.
+    for (let i = 0; i < 5; i++) {
+      const a = (t * 0.55 + i * 0.37) % 1; const k = Math.sin(a * Math.PI);
+      const px = cx - 90 + ((i * 53) % 180) + Math.sin(i * 7) * 10; const py = cy - 18 + ((i * 29) % 56) - 28;
+      g.globalAlpha = k * 0.9; drawArt(g, 'sparkle', px, py + 7, 14 + k * 6); g.globalAlpha = 1;
+    }
+    // Slow ripples spreading and fading.
+    for (let i = 0; i < 2; i++) {
+      const a = ((t * 0.22 + i * 0.5) % 1); const w = 70 + a * 90;
+      const rx = cx + (i ? 40 : -50); const ry = cy + (i ? 14 : -10);
+      drawArt(g, i ? 'ripple_b' : 'ripple_a', rx, ry + w * 0.2, w, 0.7, (1 - a) * 0.8);
+    }
+    // A flowering pad that bobs, with the frog hopping onto it now and then.
+    const bob = Math.sin(t * 1.6) * 1.5;
+    drawArt(g, 'pad_flower', cx - 26, cy - 22 + bob, 40);
+    const hop = (t % 7) / 7; const jumping = hop > 0.9;
+    const jh = jumping ? Math.sin((hop - 0.9) * 10 * Math.PI) * 14 : 0;
+    drawArt(g, 'frog', cx + 56, cy + 14 + bob - jh, 24);
+    // The little dock.
+    drawArt(g, 'dock', cx - POND.rx - 70, cy + 30, 190, 0.9);
   }
 
   private gateSign(g: CanvasRenderingContext2D, x: number, y: number): void {
