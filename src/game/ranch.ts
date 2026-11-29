@@ -741,27 +741,35 @@ export class Ranch {
   }
 
   /** A post-and-rail fence along a row of depth y. */
+  /** Felt post-and-rail fence (post and rail cut-outs, a few ivy bays). Posts every 100. */
   private fenceRun(g: CanvasRenderingContext2D, a: number, b: number, y: number, x0: number, x1: number, gap: [number, number] | null): void {
     const sy = this.sy(y);
-    g.strokeStyle = INK; g.lineWidth = 2;
-    g.fillStyle = PAPER;
     const l = Math.max(a, x0); const r = Math.min(b, x1);
-    for (const h of [32, 16]) { g.fillRect(l, sy - h - 5, r - l, 7); g.strokeRect(l, sy - h - 5, r - l, 7); }
-    for (let x = a; x <= b; x += 80) { if (x < x0 - 20 || x > x1 + 20 || (gap && x > gap[0] && x < gap[1])) continue; g.fillRect(x - 5, sy - 44, 10, 44); g.strokeRect(x - 5, sy - 44, 10, 44); }
+    const rail = ranchImg('f_rail');
+    if (ready(rail) && r > l) for (const h of [36, 18]) g.drawImage(rail, l, sy - h - 6, r - l, 9);
+    const first = Math.ceil((l - 60 - a) / 100);
+    for (let i = Math.max(0, first); a + i * 100 <= r + 60 && a + i * 100 <= b; i++) {
+      const x = a + i * 100;
+      if (gap && x > gap[0] && x < gap[1]) continue;
+      if (this.ivyBay(i, y)) drawArt(g, 'f_ivy', x + 50, sy + 3, 100);
+      drawArt(g, 'f_post', x, sy + 3, 13, 1);
+    }
   }
 
+  private ivyBay(i: number, y: number): boolean { return y < 300 && i % 7 === 3; }
+
   private sideFence(g: CanvasRenderingContext2D, x: number, gap: [number, number] | null): void {
-    if (x < this.camX - 60 || x > this.camX + 2000) { /* still cheap; draw anyway */ }
-    g.strokeStyle = INK; g.lineWidth = 2; g.fillStyle = PAPER;
-    const rails = (ya: number, yb: number) => { for (const h of [32, 16]) { g.beginPath(); g.moveTo(x - 3, this.sy(ya) - h); g.lineTo(x + 3, this.sy(ya) - h - 5); g.lineTo(x + 3, this.sy(yb) - h - 5); g.lineTo(x - 3, this.sy(yb) - h); g.closePath(); g.fill(); g.stroke(); } };
+    const rail = ranchImg('f_rail');
+    const rails = (ya: number, yb: number) => {
+      if (!ready(rail)) return;
+      for (const h of [36, 18]) { const top = this.sy(ya) - h; const len = this.sy(yb) - this.sy(ya); g.save(); g.translate(x + 4.5, top); g.rotate(Math.PI / 2); g.drawImage(rail, 0, 0, len, 9); g.restore(); }
+    };
     if (gap) { rails(FENCE.y0, gap[0]); rails(gap[1], FENCE.y1); } else rails(FENCE.y0, FENCE.y1);
-    for (let y = FENCE.y0; y <= FENCE.y1; y += 80) { if (gap && y > gap[0] && y < gap[1]) continue; g.fillRect(x - 5, this.sy(y) - 44, 10, 44); g.strokeRect(x - 5, this.sy(y) - 44, 10, 44); }
+    for (let y = FENCE.y0; y <= FENCE.y1; y += 100) { if (gap && y > gap[0] - 30 && y < gap[1] + 30) continue; drawArt(g, 'f_post', x, this.sy(y) + 3, 13); }
     if (gap) {
-      // An open gate swung outward.
-      const ya = this.sy(gap[0]);
-      g.fillStyle = PAPER;
-      g.beginPath(); g.moveTo(x, ya - 44); g.lineTo(x + 90, ya - 64); g.lineTo(x + 90, ya - 14); g.lineTo(x, ya); g.closePath(); g.fill(); g.stroke();
-      g.beginPath(); g.moveTo(x, ya - 22); g.lineTo(x + 90, ya - 40); g.stroke();
+      // The training gate stands open: a chunky post at each end with its leaf swung back.
+      drawArt(g, 'f_gate_a', x + 14, this.sy(gap[0]) + 4, 46);
+      drawArt(g, 'f_gate_b', x - 14, this.sy(gap[1]) + 4, 46);
     }
   }
 }
