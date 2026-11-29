@@ -71,7 +71,7 @@ const SIDE: Part[] = [
   { id: 'farFrontU', src: 'front_upper', parent: 'body', pivot: [216, 51], at: [168, 342], z: 3, tint: 'coat', far: true },
   { id: 'farFrontL', src: 'front_lower', parent: 'farFrontU', pivot: [78, 341], at: [78, 341], z: 4, tint: 'coat', far: true },
   { id: 'neck', src: 'neck', parent: 'body', pivot: [244, 310], at: [163, 89], z: 8, rot: -6, tint: 'coat' },
-  { id: 'mane', src: 'mane', parent: 'neck', pivot: [22, 58], at: [44, 36], z: 12, s: 1.05, rot: 46, tint: 'mane', show: (l) => l.mane === 'loose' },
+  { id: 'mane', src: 'mane', parent: 'neck', pivot: [22, 58], at: [60, 20], z: 12, s: 0.8, rot: 20, tint: 'mane', show: (l) => l.mane === 'loose' },
   { id: 'maneRun', src: 'g_mane_running', parent: 'neck', pivot: [40, 70], at: [78, 12], z: 12, s: 0.44, rot: 6, tint: 'mane', show: (l) => l.mane === 'running' },
   { id: 'maneBtn', src: 'g_mane_buttons', parent: 'neck', pivot: [30, 70], at: [80, 8], z: 12, s: 0.52, rot: 14, tint: 'mane', show: (l) => l.mane === 'buttons' },
   { id: 'maneLocs', src: 'g_mane_locs', parent: 'neck', pivot: [70, 50], at: [84, 10], z: 12, s: 0.5, rot: 4, tint: 'mane', show: (l) => l.mane === 'locs' },
@@ -179,7 +179,7 @@ function sidePose(ph: number, mode: PuppetMode = 'gallop'): Pose {
 const REST = { frontU: -16, frontL: 14, farFrontU: -16, farFrontL: 14, hindU: 18, farHindU: 18 };
 // Standing still, the far legs stand a little apart from the near ones so all four hooves show.
 const STAND_FAR = { farFrontU: 4, farFrontL: 4, farHindU: 32, farHindL: -6 };
-const GRAZE = { neck: -80, head: 18, mane: -30, x: -150, y: 70 };
+const GRAZE = { neck: -80, head: 18, mane: 16, x: -150, y: 70 };
 const LIE = { 'hips.y': 300, hips: 0, frontU: -78, frontL: 150, farFrontU: -70, farFrontL: 140, hindU: 82, hindL: -150, farHindU: 76, farHindL: -140, neck: 8, head: 4, tail: 20, mane: 0 };
 
 /** Head-on: legs lift and fold toward the camera (shorter as they come up), head and rider bob. */
