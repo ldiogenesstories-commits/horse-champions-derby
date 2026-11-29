@@ -27,7 +27,8 @@ const POSES: Record<Exclude<FriendId, 'spider'>, ArtName[]> = {
   cat: ['cat', 'cat_loaf'], hen: ['hen', 'hen_peck', 'hen_nest'], goat: ['goat'], ducks: ['ducks', 'ducks_stack'], owl: ['owl', 'owl_fly'], chick: ['chick', 'chick_round', 'chick_sleep'],
 };
 const KEY_OF: Record<Exclude<FriendId, 'spider'>, keyof typeof ART_K> = { cat: 'cat', hen: 'hen', goat: 'goat', ducks: 'ducks', owl: 'owl', chick: 'chick' };
-const BUTTERFLY_COLORS = ['#F7A8B8', '#FFD23F', '#9CC3D5', '#E2793B', '#FFFBF2'];
+// One id per felt butterfly (bf0..bf5 in the art).
+const BUTTERFLY_COLORS = ['0', '1', '2', '3', '4', '5'];
 const BIRD_COLORS = ['#2F5D9E', '#C8452D', '#8C6A3E', '#E2A93B'];
 
 export interface HorseView {
@@ -92,8 +93,10 @@ export class RanchLife {
     const span = this.view.x1 - this.view.x0;
     const cx = clampX(this.view.x0 + span * rnd(0.2, 0.8));
     const cy = rnd(260, 800);
+    if (kind === 'rabbit') for (const p of ['rabbit_sit', 'rabbit_nibble', 'rabbit_crouch', 'rabbit_sleep'] as ArtName[]) this.art(p);
     for (let i = 0; i < n; i++) {
       this.add(kind, { x: cx + rnd(-90, 90), y: clampY(cy + rnd(-60, 60)) });
+      if (kind === 'butterfly') { const bc = this.list[this.list.length - 1].color; this.art(`bf${bc}_open` as ArtName); this.art(`bf${bc}_shut` as ArtName); }
       const c = this.list[this.list.length - 1];
       c.stay = rnd(35, 70);
       if (kind === 'bird') c.z = rnd(220, 320); // flutter down from the sky
@@ -135,7 +138,7 @@ export class RanchLife {
     this.list.push({
       kind, x: at.x + rnd(-40, 40), y: at.y + rnd(-30, 30), z: kind === 'butterfly' ? rnd(20, 50) : 0,
       vx: 0, vy: 0, vz: 0, home: { ...at }, state: 'idle', t: rnd(0.5, 3), dir: Math.random() < 0.5 ? 1 : -1,
-      phase: Math.random() * 10, color: kind === 'butterfly' ? BUTTERFLY_COLORS[Math.floor(Math.random() * 5)] : BIRD_COLORS[Math.floor(Math.random() * 4)],
+      phase: Math.random() * 10, color: kind === 'butterfly' ? BUTTERFLY_COLORS[Math.floor(Math.random() * BUTTERFLY_COLORS.length)] : BIRD_COLORS[Math.floor(Math.random() * 4)],
       cool: 0, slot: this.list.filter((c) => c.kind === kind).length, stay: Infinity, pose: null, poseT: 0,
     });
   }
@@ -459,29 +462,33 @@ export class RanchLife {
 
   private butterfly(g: CanvasRenderingContext2D, c: Critter): void {
     const perched = c.state === 'play';
-    const flap = Math.abs(Math.sin(c.phase * (perched ? 3 : 16)));
-    const wy = 0.25 + flap * 0.75;
-    g.fillStyle = c.color;
-    for (const s of [-1, 1]) {
-      g.beginPath(); g.ellipse(s * 5, -6, 6, 8 * wy, s * 0.5, 0, Math.PI * 2); g.fill(); g.stroke();
-      g.beginPath(); g.ellipse(s * 4, 2, 4, 5 * wy, -s * 0.4, 0, Math.PI * 2); g.fill(); g.stroke();
+    const id = `bf${c.color}`;
+    const open = this.art(`${id}_open` as ArtName); const shut = this.art(`${id}_shut` as ArtName);
+    if (!open.complete || !open.naturalWidth || !shut.complete || !shut.naturalWidth) return;
+    const k = ART_K.bf;
+    if (perched && Math.sin(c.phase * 0.8) > 0.2) {
+      // Resting: wings folded up, side view.
+      const w = shut.naturalWidth * k; const h = shut.naturalHeight * k;
+      g.drawImage(shut, -w / 2, -h * 0.8, w, h);
+      return;
     }
-    g.fillStyle = INK; g.beginPath(); g.ellipse(0, -2, 1.6, 6, 0, 0, Math.PI * 2); g.fill();
-    g.beginPath(); g.moveTo(0, -8); g.lineTo(-3, -13); g.moveTo(0, -8); g.lineTo(3, -13); g.lineWidth = 1; g.stroke();
+    // Flapping: the open wings squash in and out.
+    const flap = Math.abs(Math.sin(c.phase * (perched ? 3 : 14)));
+    const w = open.naturalWidth * k * (0.35 + flap * 0.65); const h = open.naturalHeight * k;
+    g.drawImage(open, -w / 2, -h * 0.55, w, h);
   }
 
   private rabbit(g: CanvasRenderingContext2D, c: Critter): void {
-    const run = c.z > 1;
-    const stretch = run ? 1.15 : 1;
-    g.fillStyle = '#C9B48F';
-    // Body, head, ears, tail.
-    g.beginPath(); g.ellipse(-4, -10, 13 * stretch, 9, 0, 0, Math.PI * 2); g.fill(); g.stroke();
-    g.beginPath(); g.ellipse(10, -17, 7, 6.5, 0, 0, Math.PI * 2); g.fill(); g.stroke();
-    const ear = run ? -0.6 : -0.25 + Math.sin(c.phase * 2) * 0.08;
-    for (const dx of [7, 12]) { g.save(); g.translate(dx, -22); g.rotate(ear); g.beginPath(); g.ellipse(0, -8, 2.6, 8, 0, 0, Math.PI * 2); g.fill(); g.stroke(); g.restore(); }
-    g.fillStyle = PAPER; g.beginPath(); g.arc(-17, -12, 4, 0, Math.PI * 2); g.fill(); g.stroke();
-    g.fillStyle = INK; g.beginPath(); g.arc(13, -18, 1.3, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#F7A8B8'; g.beginPath(); g.arc(17, -16, 1.4, 0, Math.PI * 2); g.fill();
+    const k = ART_K.rabbit;
+    const moving = c.state === 'wander' || c.state === 'flee' || c.state === 'play';
+    const pose: ArtName = moving ? 'rabbit_crouch'
+      : this.tod > 0.85 && c.stay > 0 ? 'rabbit_sleep'
+      : Math.sin(c.phase * 0.9) > 0.1 ? 'rabbit_nibble' : 'rabbit_sit';
+    const img = this.art(pose);
+    if (!img.complete || !img.naturalWidth) return;
+    const stretch = c.z > 1 ? 1.1 : 1;
+    const w = img.naturalWidth * k * stretch; const h = img.naturalHeight * k * (c.z > 1 ? 0.95 : 1);
+    g.drawImage(img, -w / 2, -h, w, h);
   }
 
   private bird(g: CanvasRenderingContext2D, c: Critter): void {
