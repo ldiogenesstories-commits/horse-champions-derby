@@ -60,6 +60,7 @@ import { CAREER_WEEKS, DECLINE_EVERY, FORM_LABEL, MAX_DECLINE, PAST_PEAK_GAIN, P
 import { qrSVG } from './career/career';
 import { runGrowingUp } from './career/growingUp';
 import { GRADE_GAIN, TREATS, type TreatId } from './training/grades';
+import { FOODS, TASTE, tasteLine, tastesFor, weeklyBoard, type FoodId, type Taste } from './career/feeds';
 
 // ---------- State ----------
 const player: HorseDef = structuredClone(PLAYER_HORSE);
@@ -643,7 +644,7 @@ function renderGift(): void {
   $('gift-btns').hidden = false;
   if (pendingGift.from === 'prize') {
     $('gift-title').textContent = `${raceEvent?.name ?? 'Event'} prize!`;
-    $('gift-text').innerHTML = `The winner's table serves <b>${f.name}</b> (${f.effect}). ${player.name} eats it right away, so no feeding needed this week.`;
+    $('gift-text').innerHTML = `The winner's prize: <b>${f.name}</b> (${f.effect}). It goes in the treat bag and keeps until you need it.`;
   } else {
     $('gift-title').textContent = 'A gift from the crowd';
     $('gift-text').innerHTML = `Fans felt for ${player.name} and sent <b>${f.name}</b> (${f.effect}). Accept and ${player.name} eats it now, saving you a feeding action.`;
@@ -654,7 +655,11 @@ function renderGift(): void {
 function answerGift(accept: boolean): void {
   if (!pendingGift) return;
   if (accept && pendingGift.from === 'crowd') career.crowdGifts++;
-  if (accept) {
+  if (accept && pendingGift.from === 'prize') {
+    bag[pendingGift.food] = (bag[pendingGift.food] ?? 0) + 1;
+    $('gift-text').textContent = `${FOODS[pendingGift.food].name} is in the treat bag.`;
+  } else if (accept) {
+    fedDay = day; // the crowd's gift is this week's meal
     const { lead, notes } = eat(pendingGift.food);
     $('gift-text').textContent = `${lead} ${notes.join(' ')}`;
   } else {
@@ -785,29 +790,24 @@ let cleanupDrill: (() => void) | null = null;
 const RACE_FATIGUE = 35;
 const DRILL_FATIGUE = 25;
 
-// ---------- Feed bin ----------
-type FeedId = 'hay' | 'oats' | 'carrots';
-type FoodId = FeedId | 'apples' | 'goldenOats' | 'honeyMash' | 'starfruit';
-const FOODS: Record<FoodId, { name: string; ico: string; effect: string }> = {
-  hay: { name: 'Hay', ico: '🌾', effect: 'Fatigue −15' },
-  oats: { name: 'Oats', ico: '🥣', effect: 'Next drill gains +25%' },
-  carrots: { name: 'Carrots', ico: '🥕', effect: 'Trust +2' },
-  apples: { name: 'Apples', ico: '🍎', effect: '+5 Confidence next race' },
-  goldenOats: { name: 'Golden Oats', ico: '✨', effect: 'Next drill gains +50%' },
-  starfruit: { name: 'Starfruit', ico: '⭐', effect: "Raises a stat's hidden peak by 3" },
-  honeyMash: { name: 'Honey Mash', ico: '🍯', effect: 'Fatigue −30 and Trust +2' },
-};
-const FEEDS = FOODS; // the bin shows the first three
-const BIN: FeedId[] = ['hay', 'oats', 'carrots'];
+// ---------- Feed board ----------
+// A rotating weekly board (3 free meals + 1 special bought with Horse Dollars) and each
+// horse's tastes, from "hates it" to "favourite" (see career/feeds.ts).
+type FeedId = FoodId;
 // What fans can send after a last-place finish, and what event winners receive.
-const CROWD_POOL: FoodId[] = ['hay', 'carrots', 'apples'];
-const PRIZE_POOL: FoodId[] = ['goldenOats', 'honeyMash', 'starfruit'];
-// Each horse has a favourite, tied to its Need (hidden until it eats it).
-const FAVORITE_BY_NEED: Record<string, FeedId> = { lazy: 'carrots', intense: 'oats', social: 'hay', loner: 'hay', showoff: 'carrots' };
+const CROWD_POOL: FoodId[] = ['hay', 'carrots', 'apples', 'clover'];
+const PRIZE_POOL: FoodId[] = ['goldenOats', 'honeyMash', 'starfruit', 'rainbowCarrot'];
 let fedDay = 0;
-let drillBoost = 0; // from oats: extra share of drill gains on the next drill
+let drillBoost = 0; // from oats etc.: extra share of drill gains on the next drill
+let statBoost: Partial<Record<StatKey, number>> = {}; // stat-focused feeds: next drill training that stat
+let weekBoostDay = 0; // Peanut Brittle: every drill this week +15%
+let boughtDay = 0; // the board's special can be bought once a week
+let tastesKnown: Partial<Record<FoodId, Taste>> = {};
+const bag: Partial<Record<FoodId, number>> = {}; // won or bought foods: they keep
 let favKnown = false;
-const favoriteFeed = (): FeedId => FAVORITE_BY_NEED[player.need ?? 'social'];
+const tastes = () => tastesFor(player.id, player.need ?? 'social');
+const favoriteFeed = (): FoodId => (Object.keys(FOODS) as FoodId[]).find((f) => tastes()[f] === 'favourite')!;
+const board = () => weeklyBoard(player.id, day, eventToday()?.name);
 const hungry = (): boolean => fedDay !== day;
 const HUNGRY_ENERGY = 5;
 
@@ -1272,8 +1272,8 @@ function renderStable(): void {
   // Stretch the gradient across the whole track so the colour shows how tired, not just how full.
   $('st-fatigue').style.backgroundSize = `${(100 / Math.max(fatigue, 1)) * 100}% 100%`;
   $('st-fatigue-num').textContent = fs;
-  const n = treats.treatA + treats.treatB;
-  $('treat-count').textContent = n ? `${n} treat${n > 1 ? 's' : ''}` : 'Empty';
+  const n = treats.treatA + treats.treatB + treats.starfruit + bagCount();
+  $('treat-count').textContent = n ? `${n} item${n > 1 ? 's' : ''}` : 'Empty';
   $('train-panel').hidden = true;
   $('treat-panel').hidden = true;
   $('jockey-status').innerHTML = `${silksBadge(jockey, 16)} ${jockey.name}`;
@@ -1309,53 +1309,100 @@ function openTreats(): void {
   $('train-panel').hidden = true;
   $('feed-panel').hidden = true;
   const ids = (Object.keys(TREATS) as TreatId[]).filter((t) => treats[t] > 0);
-  $('treat-list').innerHTML = ids.length
+  const foods = (Object.keys(bag) as FoodId[]).filter((f) => (bag[f] ?? 0) > 0);
+  $('treat-list').innerHTML = ids.length || foods.length
     ? ids.map((t) => `<li><button data-treat="${t}"><b>${TREATS[t].name} ×${treats[t]}</b><span>${TREATS[t].effect} · tap to give</span></button></li>`).join('')
-    : '<li><button disabled><b>No treats yet</b><span>Score an S in training to earn one</span></button></li>';
+      + foods.map((f) => `<li><button data-bagfood="${f}"><b><span class="feed-ico">${FOODS[f].ico}</span>${FOODS[f].name} ×${bag[f]}${tasteTag(f)}</b><span>${FOODS[f].effect} · tap to give (no action, doesn't count as the weekly meal)</span></button></li>`).join('')
+    : '<li><button disabled><b>The bag is empty</b><span>Score an S in training, win an event, or buy the special on the feed board</span></button></li>';
   $('treat-panel').hidden = false;
   $('treat-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
+const tasteTag = (f: FoodId): string => {
+  const t = tastesKnown[f];
+  return t && t !== 'neutral' ? ` <span class="taste ${t}">${TASTE[t].tag} ${TASTE[t].label}</span>` : '';
+};
+const bagCount = (): number => Object.values(bag).reduce((a, n) => a + (n ?? 0), 0);
+
 function openFeed(): void {
   $('train-panel').hidden = true;
   $('treat-panel').hidden = true;
+  const bd = board();
   const fav = favoriteFeed();
+  const favHere = favKnown && bd.free.includes(fav);
   $('feed-note').textContent = hungry()
-    ? `One meal a week, uses an action. ${favKnown ? `${player.name} loves ${FEEDS[fav].name.toLowerCase()}.` : 'Every horse has a favourite. Try them all to find it.'} Racing hungry costs ${HUNGRY_ENERGY}% starting energy.`
-    : `${player.name} has eaten this week. Come back next week.`;
-  $('feed-list').innerHTML = BIN.map((f) => {
-    const isFav = favKnown && f === fav;
-    return `<li><button data-feed="${f}" ${hungry() ? '' : 'disabled'}><b><span class="feed-ico">${FEEDS[f].ico}</span>${FEEDS[f].name}${isFav ? ' <span class="fav">♥ favourite</span>' : ''}</b><span>${FEEDS[f].effect}${isFav ? ' · plus Trust +1' : ''}</span></button></li>`;
-  }).join('');
+    ? `This week's board. One meal a week, uses an action. ${favHere ? `♥ ${player.name}'s favourite is on the board!` : favKnown ? `${player.name} loves ${FOODS[fav].name.toLowerCase()} (not on the board this week).` : 'Every horse has favourites and foods it won\'t touch. Try them to find out.'} Racing hungry costs ${HUNGRY_ENERGY}% starting energy.`
+    : `${player.name} has eaten this week. A new board comes next week.`;
+  const sp = FOODS[bd.special];
+  const bought = boughtDay === day;
+  $('feed-list').innerHTML = bd.free.map((f) =>
+    `<li><button data-feed="${f}" ${hungry() ? '' : 'disabled'}><b><span class="feed-ico">${FOODS[f].ico}</span>${FOODS[f].name}${tasteTag(f)}</b><span>${FOODS[f].effect}</span></button></li>`).join('')
+    + `<li class="feed-special"><button data-buy="${bd.special}" ${bought ? 'disabled' : ''}><b><span class="feed-ico">${sp.ico}</span>${sp.name}${tasteTag(bd.special)} <span class="price">${bought ? 'Bought ✓' : hd(bd.price)}</span></b><span>${sp.effect} · ${sp.tier === 'rare' ? 'Rare! ' : ''}Goes in the treat bag and keeps</span></button></li>`;
   $('feed-panel').hidden = false;
   $('feed-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-/** Apply a food's effect. Returns the message lines. */
+function buySpecial(): void {
+  const bd = board();
+  if (boughtDay === day) return;
+  if (wallet() < bd.price) { stableMsg(`Not enough Horse Dollars for ${FOODS[bd.special].name} (${bd.price.toLocaleString()}).`, true); return; }
+  spend(bd.price);
+  coinSound();
+  boughtDay = day;
+  bag[bd.special] = (bag[bd.special] ?? 0) + 1;
+  stableMsg(`Bought ${FOODS[bd.special].name}. It's in the treat bag, saved for when you need it.`);
+  save();
+  openFeed();
+  renderStable();
+}
+
+/** Apply a food's effect, scaled by how much the horse likes it. Returns the message lines. */
 function eat(f: FoodId): { lead: string; notes: string[] } {
-  fedDay = day;
   growthLog = [];
   const notes: string[] = [];
-  if (f === 'hay') { fatigue = Math.max(0, fatigue - 15); notes.push('Fatigue −15.'); }
-  if (f === 'oats') { drillBoost = Math.max(drillBoost, 0.25); notes.push('Next drill gains +25%.'); }
-  if (f === 'carrots') { changeTrust(2, 'carrots'); notes.push('Trust +2.'); }
-  if (f === 'apples') { pendingConfBoost += 5; notes.push('+5 Confidence next race.'); }
-  if (f === 'goldenOats') { drillBoost = 0.5; notes.push('Next drill gains +50%.'); }
-  if (f === 'starfruit') notes.push(raisePeakNearest(3));
-  if (f === 'honeyMash') { fatigue = Math.max(0, fatigue - 30); changeTrust(2, 'honey mash'); notes.push('Fatigue −30. Trust +2.'); }
-  let lead = `${player.name} munches the ${FOODS[f].name.toLowerCase()}.`;
-  if (f === favoriteFeed()) {
-    changeTrust(1, 'a favourite meal');
-    lead = favKnown ? `${player.name} gobbles up its favourite!` : `${player.name} LOVES ${FOODS[f].name.toLowerCase()}! Favourite found.`;
-    notes.push('Trust +1.');
-    favKnown = true;
+  const t = tastes()[f];
+  const first = !tastesKnown[f];
+  tastesKnown[f] = t;
+  const m = TASTE[t].mult;
+  const n = (x: number) => Math.max(1, Math.round(x * m));
+  const tired = (x: number) => { fatigue = Math.max(0, fatigue - n(x)); notes.push(`Fatigue −${n(x)}.`); };
+  const conf = (x: number) => { pendingConfBoost += n(x); notes.push(`+${n(x)} Confidence next race.`); };
+  const trustUp = (x: number, why: string) => { changeTrust(n(x), why); notes.push(`Trust +${n(x)}.`); };
+  const boost = (x: number) => { const v = Math.round(x * m * 100) / 100; drillBoost = Math.max(drillBoost, v); notes.push(`Next drill gains +${Math.round(v * 100)}%.`); };
+  const food = FOODS[f];
+  switch (f) {
+    case 'hay': tired(15); break;
+    case 'oats': boost(0.25); break;
+    case 'carrots': trustUp(2, 'carrots'); break;
+    case 'apples': conf(5); break;
+    case 'clover': tired(10); trustUp(1, 'clover'); break;
+    case 'bran': tired(20); break;
+    case 'watermelon': tired(20); conf(3); break;
+    case 'molasses': boost(0.6); fatigue = Math.min(100, fatigue + 10); notes.push('Sugar rush: Fatigue +10.'); break;
+    case 'flaxseed': conf(3); trustUp(1, 'a glossy coat'); break;
+    case 'chamomile': tired(10); conf(4); break;
+    case 'brittle': weekBoostDay = day; notes.push(`Every drill this week +${Math.round(15 * m)}%.`); break;
+    case 'goldenOats': boost(0.5); break;
+    case 'honeyMash': tired(30); trustUp(2, 'honey mash'); break;
+    case 'starfruit': notes.push(raisePeakNearest(Math.max(1, Math.round(3 * m)))); break;
+    case 'rainbowCarrot': trustUp(4, 'a rainbow carrot'); if (!needRevealed && player.need) { needRevealed = true; notes.push(`The colours make it all clear: ${player.name} is ${NEED_INFO[player.need].label}.`); } break;
+    case 'moonMelon': conf(8); break;
+    case 'roseHip': trustUp(3, 'rose hip tea'); break;
+    case 'pumpkin': tired(25); trustUp(1, 'pumpkin'); break;
+    default:
+      if (food.stat) { const v = Math.round(0.4 * m * 100) / 100; statBoost[food.stat] = Math.max(statBoost[food.stat] ?? 0, v); notes.push(`Next ${STAT_LABEL[food.stat]} drill +${Math.round(v * 100)}%.`); }
   }
-  return { lead, notes };
+  // How it felt about it.
+  const tr = TASTE[t].trust;
+  if (tr) { changeTrust(tr, tr > 0 ? 'a tasty meal' : 'a meal it disliked'); notes.push(`Trust ${tr > 0 ? '+' : '−'}${Math.abs(tr)}.`); }
+  if (t === 'favourite') favKnown = true;
+  return { lead: tasteLine(player.name, food.name, t, first), notes };
 }
 
 function feed(f: FeedId): void {
   if (!hungry() || !needAction()) return;
   spendAction();
+  fedDay = day;
   const { lead, notes } = eat(f);
   stableMsg(`${lead} ${notes.join(' ')}`);
   save();
@@ -1440,8 +1487,11 @@ function finishDrill(d: DrillDef, r: DrillResult & { margin?: string; overWhips?
   } else {
     // Swimming is gentle, so being tired doesn't hurt it.
     const tired = fatigueState() === 'Tired' && d.id !== 'swim';
-    const fueled = drillBoost;
+    // Meals: the general boost, a stat-focused feed for this drill's stats, and Peanut Brittle week.
+    const fueled = drillBoost + (statBoost[d.main!] ?? 0) + (d.side ? statBoost[d.side] ?? 0 : 0) + (weekBoostDay === day ? 0.15 : 0);
     drillBoost = 0;
+    delete statBoost[d.main!];
+    if (d.side) delete statBoost[d.side];
     // Social horses thrive with a partner; loners would rather work alone.
     const company = d.id === 'partner' ? (player.need === 'social' ? 1.2 : player.need === 'loner' ? 0.8 : 1) : 1;
     const gain = GRADE_GAIN[r.grade] * (tired ? 0.5 : 1) * (1 + fueled) * company * (owns('facility:track') ? 1.1 : 1);
@@ -1497,7 +1547,7 @@ function save(): void {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       horse: player, career, retiredCard, lastPlace, webWord, webPending, webFresh,
       stats: player.stats, confidence, confCap, trust, needRevealed, pendingBuff, raceCount, record,
-      fatigue, day, rustWeeks, rustApplied, declined, treats, pendingConfBoost, best, fedDay, drillBoost, favKnown, look, groomed, actionsLeft,
+      fatigue, day, rustWeeks, rustApplied, declined, treats, pendingConfBoost, best, fedDay, drillBoost, favKnown, statBoost, weekBoostDay, boughtDay, tastesKnown, bag, look, groomed, actionsLeft,
     }));
     scheduleBackup();
   } catch { /* storage unavailable: play on without saving */ }
@@ -1535,6 +1585,13 @@ function load(): void {
     drillBoost = d.drillBoost ?? (d.oatsBuff ? 0.25 : 0);
     actionsLeft = d.actionsLeft ?? ACTIONS_PER_DAY;
     favKnown = !!d.favKnown;
+    statBoost = d.statBoost ?? {};
+    weekBoostDay = d.weekBoostDay ?? 0;
+    boughtDay = d.boughtDay ?? 0;
+    tastesKnown = d.tastesKnown ?? {};
+    for (const k of Object.keys(bag) as FoodId[]) delete bag[k];
+    Object.assign(bag, d.bag ?? {});
+    if (favKnown) tastesKnown[favoriteFeed()] = 'favourite';
     look = { ...DEFAULT_LOOK, ...(d.look ?? {}) };
     player.look = look;
     Object.assign(groomed, d.groomed ?? {});
@@ -1560,7 +1617,19 @@ $('treat-close').addEventListener('click', () => { $('treat-panel').hidden = tru
 $('treat-list').addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-treat]');
   if (b) useTreat(b.dataset.treat as TreatId);
+  const fb = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-bagfood]');
+  if (fb) giveBagFood(fb.dataset.bagfood as FoodId);
 });
+function giveBagFood(f: FoodId): void {
+  if ((bag[f] ?? 0) <= 0) return;
+  bag[f]!--;
+  if (!bag[f]) delete bag[f];
+  const { lead, notes } = eat(f);
+  stableMsg(`${lead} ${notes.join(' ')}`);
+  save();
+  renderStable();
+  openTreats();
+}
 $('go-rest').addEventListener('click', rest);
 let weekArmed = 0;
 /** Skip the race and train another week: 3 fresh actions, one week gone, and a little rust. */
@@ -1599,6 +1668,7 @@ $('go-groom').addEventListener('click', openGrooming);
 $('go-jockey').addEventListener('click', openJockeyRoom);
 $('feed-close').addEventListener('click', () => { $('feed-panel').hidden = true; if (onRanch()) closeSheet(); });
 $('feed-list').addEventListener('click', (e) => {
+  if ((e.target as HTMLElement).closest('button[data-buy]')) { buySpecial(); return; }
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-feed]');
   if (!b) return;
   if (onRanch() && ranch) {

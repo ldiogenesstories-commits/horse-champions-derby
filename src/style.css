@@ -1053,3 +1053,12 @@ body[data-screen="menu"] #snd { display: none; }
 .ht-chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
 .ht-chip { border: 2.5px solid var(--ink); background: #FFF3C2; border-radius: 999px; padding: 6px 12px; font: 800 14px system-ui; cursor: pointer; }
 .ht-chip:active { transform: translateY(2px); }
+
+/* Feed board: tastes and the Horse Dollar special */
+.taste { font-size: 11px; font-weight: 800; padding: 1px 6px; border-radius: 8px; margin-left: 4px; white-space: nowrap; vertical-align: 1px; }
+.taste.favourite { background: #F7C6D2; color: #8E1F3A; }
+.taste.likes { background: #FBE3EA; color: #A33B5A; }
+.taste.dislikes { background: #E9E2D3; color: #6b5a48; }
+.taste.hates { background: #2B2118; color: #FFFBF2; }
+.feed-special button { background: #FFF1C2 !important; border-style: dashed !important; }
+.feed-special .price { float: right; font-size: 13px; }
