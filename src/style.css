@@ -1072,3 +1072,6 @@ body[data-screen="menu"] #snd { display: none; }
 .rn-moment .greet-grid { margin: 0; }
 .rn-skip { display: block; margin: 8px auto 0; background: none; border: none; font: 800 13px var(--body); color: var(--ink-soft); text-decoration: underline; cursor: pointer; }
 .rn-skip[disabled] { opacity: .4; }
+.feed-gift button { background: #E6F4DF !important; border-style: dashed !important; }
+.feed-skip button { background: transparent !important; box-shadow: none !important; border-style: dotted !important; }
+.feed-skip b { font-size: 14px; }

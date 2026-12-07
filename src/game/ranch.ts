@@ -35,7 +35,8 @@ export const STATIONS: Station[] = [
 ];
 
 type Facing = 'right' | 'left' | 'front' | 'back';
-export type Cutscene = 'rest' | 'gate' | 'feed' | 'greet';
+export type Cutscene = 'rest' | 'gate' | 'feed' | 'greet' | 'trough' | 'refuse';
+export type FeedTaste = 'hates' | 'dislikes' | 'neutral' | 'likes' | 'favourite';
 /** Post-race moods (see sim/personality) and how each shows on the ranch. */
 export type RanchMood = 'proud' | 'dejected' | 'rattled' | 'frustrated' | 'coasted' | 'overraced';
 const MOOD_EMOTE: Record<RanchMood, string> = { proud: '♪', dejected: '💧', rattled: '‼', frustrated: '💢', coasted: '💤', overraced: '💦' };
@@ -127,6 +128,10 @@ export class Ranch {
   private look: Look | null = null;
   private moodFrames = new Map<string, CanvasImageSource[]>();
   private zoom = 1;
+  /** True through the whole after-race sequence (greeting, then the trough): the camera stays close. */
+  moment = false;
+  hungry = false; // shows a bobbing hay bubble over the trough
+  private feedTaste: FeedTaste = 'neutral';
   private mood: RanchMood = 'proud';
   private react: { tier: number; anim: MoodMode | 'stand' | 'back'; hop: boolean; emote: string } | null = null;
   // Input
@@ -248,11 +253,30 @@ export class Ranch {
    */
   play(kind: Cutscene, done: () => void): void {
     const goal = kind === 'rest' ? { x: 1215, y: 345, face: 'right' as Facing }
-      : kind === 'feed' ? { x: 606, y: 292, face: 'right' as Facing }
+      : kind === 'feed' || kind === 'trough' ? { x: 606, y: 292, face: 'right' as Facing }
       : { x: 2210, y: 480, face: 'right' as Facing };
     this.scene = { kind, stage: 'walk', t: 0, goal, done, fired: false };
     this.target = null; this.stick = { x: 0, y: 0 }; this.keys.clear();
     this.hooks.onNear(null); this.near = null;
+  }
+
+  /** Walk to the trough and wait there while you choose; `arrived` runs on arrival. */
+  troughWalk(arrived: () => void): void {
+    for (const m of ['frustrated', 'proud'] as MoodMode[]) void this.moodImgs(m);
+    if (this.scene?.kind === 'trough' && this.scene.stage === 'act') { arrived(); return; }
+    this.play('trough', arrived);
+  }
+
+  /** Eat at the trough (from wherever the horse is standing); the reaction shows its taste. */
+  troughEat(taste: FeedTaste, done: () => void): void {
+    this.feedTaste = taste;
+    if (this.scene?.kind !== 'trough') { this.play('feed', done); return; }
+    this.scene = { kind: 'feed', stage: 'act', t: 0, goal: null, done, fired: false };
+  }
+
+  /** Sniffs it, shakes its head and turns away. */
+  troughRefuse(done: () => void): void {
+    this.scene = { kind: 'refuse', stage: 'act', t: 0, goal: null, done, fired: false };
   }
 
   private async moodImgs(mode: MoodMode): Promise<void> {
@@ -270,6 +294,7 @@ export class Ranch {
     this.react = null;
     this.scene = { kind: 'greet', stage: 'mood', t: 0, goal: null, done: () => {}, fired: false };
     this.hooks.onNear(null); this.near = null;
+    this.moment = true;
     for (const m of ['proud', 'dejected', 'rattled', 'frustrated', 'overraced', 'nod', 'rear', 'kick'] as MoodMode[]) void this.moodImgs(m);
   }
 
@@ -364,7 +389,7 @@ export class Ranch {
       sc.minD = Math.min(sc.minD ?? Infinity, dGoal);
       // Arrived, or swung past the spot (moving away again after getting close): don't circle back around.
       const passed = dGoal < 90 && dGoal > sc.minD + 10;
-      if (dGoal < 24 || passed || sc.t > 3.5) {
+      if (dGoal < (sc.kind === 'trough' || sc.kind === 'feed' ? 48 : 24) || passed || sc.t > 3.5) {
         if (passed || sc.t > 3.5) { this.x = g.x; this.y = g.y; }
         this.speed = 0; this.facing = g.face; this.heading = 0; this.gait = 'stand'; this.hooks.onGait?.('stand');
         sc.stage = sc.kind === 'gate' ? 'exit' : 'act'; sc.t = 0;
@@ -393,8 +418,17 @@ export class Ranch {
       if (sc.t > LIE) { this.scene = null; this.dim = 0; this.still = 0; }
       return true;
     }
-    // feed: head in the trough, munching.
+    if (sc.kind === 'trough') { if (!sc.fired) { sc.fired = true; sc.done(); } return true; } // at the trough, waiting for your pick
+    if (sc.kind === 'refuse') {
+      if (sc.t > 2 && !sc.fired) { sc.fired = true; this.scene = null; this.still = 0; sc.done(); }
+      return true;
+    }
+    // feed: head in the trough, munching; then how it liked it.
     const EAT = 2.2;
+    if (sc.t > 1.2 && sc.t - dt <= 1.2) {
+      const n = this.feedTaste === 'favourite' ? 8 : this.feedTaste === 'likes' ? 3 : 0;
+      for (let i = 0; i < n; i++) this.bits.push({ x: this.x + 60 + (Math.random() - 0.5) * 50, y: this.sy(this.y) - 110, vx: (Math.random() - 0.5) * 50, vy: -60 - Math.random() * 40, life: 1.3 + Math.random() * 0.5, txt: '♥', c: '#E2577A' });
+    }
     if (Math.random() < dt * 9) this.bits.push({ x: this.x + 78 + Math.random() * 16, y: this.sy(this.y) - 30, vx: (Math.random() - 0.5) * 40, vy: -40 - Math.random() * 30, life: 0.6, c: Math.random() < 0.5 ? '#E2C46A' : '#E2793B' });
     if (sc.t > 0.8 && !sc.fired) { sc.fired = true; sc.done(); }
     if (sc.t > EAT) { this.scene = null; this.still = 0; }
@@ -499,14 +533,14 @@ export class Ranch {
     if (c.width !== Math.round(cw * dpr) || c.height !== Math.round(ch * dpr)) { c.width = Math.round(cw * dpr); c.height = Math.round(ch * dpr); }
     // About 500 world units across on a phone (the ranch is ~5 phone-widths), up to 1100 on a big screen.
     // Close in on the horse for the after-race moment.
-    const zoomTo = this.scene?.kind === 'greet' ? 0.66 : 1;
+    const zoomTo = this.scene?.kind === 'greet' || this.moment ? 0.66 : 1;
     this.zoom += (zoomTo - this.zoom) * Math.min(1, dt * 2.5);
     const viewW = Math.max(480, Math.min(1100, cw * 1.3)) * this.zoom;
     this.k = cw / viewW;
     const viewH = ch / this.k;
     const worldH = TOP + D * TILT + 40;
     const tx = Math.max(0, Math.min(W - viewW, this.x - viewW / 2));
-    const ty = viewH >= worldH ? (worldH - viewH) / 2 : Math.max(0, Math.min(worldH - viewH, this.sy(this.y) - viewH * (this.scene?.kind === 'greet' ? 0.42 : 0.55)));
+    const ty = viewH >= worldH ? (worldH - viewH) / 2 : Math.max(0, Math.min(worldH - viewH, this.sy(this.y) - viewH * (this.scene?.kind === 'greet' || this.moment ? 0.42 : 0.55)));
     const ease = this.camInit ? Math.min(1, dt * 4) : 1;
     this.camInit = true;
     this.camX += (tx - this.camX) * ease;
@@ -629,6 +663,15 @@ export class Ranch {
       g.fillStyle = '#FFD23F'; g.strokeStyle = INK; g.lineWidth = 2.5;
       g.beginPath(); g.moveTo(s.x - 14, top + bob); g.lineTo(s.x + 14, top + bob); g.lineTo(s.x + 14, top + 14 + bob); g.lineTo(s.x + 24, top + 14 + bob); g.lineTo(s.x, top + 36 + bob); g.lineTo(s.x - 24, top + 14 + bob); g.lineTo(s.x - 14, top + 14 + bob); g.closePath(); g.fill(); g.stroke();
     }
+    // Hungry this week: a bobbing hay bubble over the trough.
+    if (this.hungry && !this.scene && !this.moment) {
+      const s = STATIONS.find((q) => q.id === 'feed')!;
+      const by = this.sy(245) - 110 + Math.sin(t * 3) * 5;
+      g.fillStyle = PAPER; g.strokeStyle = INK; g.lineWidth = 2.5;
+      g.beginPath(); g.ellipse(s.x, by, 26, 22, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.beginPath(); g.moveTo(s.x - 6, by + 20); g.lineTo(s.x, by + 32); g.lineTo(s.x + 6, by + 20); g.closePath(); g.fill(); g.stroke();
+      g.font = '22px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🌾', s.x, by + 1);
+    }
     void viewH;
   }
 
@@ -637,7 +680,7 @@ export class Ranch {
     const lift = this.jump ? Math.sin(Math.PI * Math.min(1, this.jump.t / this.jump.dur)) * this.jump.h : 0;
     const sc = this.scene;
     const lying = sc?.kind === 'rest' && sc.stage === 'act' && sc.t > 0.35 && sc.t < 3.0;
-    const eating = sc?.kind === 'feed' && sc.stage === 'act';
+    const eating = sc?.kind === 'feed' && sc.stage === 'act' && (sc.t < 1.25 || this.feedTaste !== 'favourite');
     const grazing = eating || (!this.jump && !sc && this.still > 3.5 && this.gait === 'stand' && this.facing !== 'back');
     const shrink = 1 - lift / 160;
     g.fillStyle = 'rgba(43,33,24,.22)'; g.beginPath(); g.ellipse(x, y, (this.facing === 'left' || this.facing === 'right' || grazing ? 74 : 40) * shrink, 12 * shrink, 0, 0, Math.PI * 2); g.fill();
@@ -653,6 +696,16 @@ export class Ranch {
     }
     let hop = 0;
     let shiver = 0;
+    if (sc?.kind === 'refuse') {
+      // Head shake, then a sulky turn away from the trough.
+      const frames = this.moodFrames.get('frustrated');
+      if (sc.t < 1.1 && frames?.length) img = frames[Math.floor(sc.t / 1.1 * 8) % 8];
+      else { img = this.back[0]; w = 200 * K; h = 270 * K; ax = 0.5; ay = 258 / 270; }
+    }
+    if (sc?.kind === 'feed' && sc.stage === 'act' && sc.t >= 1.25 && this.feedTaste === 'favourite') {
+      const frames = this.moodFrames.get('proud');
+      if (frames?.length) img = frames[Math.floor(sc.t / 1.3 * 8) % 8];
+    }
     if (sc?.kind === 'greet') {
       const r = this.react;
       const mode: string = r ? r.anim : this.mood === 'coasted' ? 'graze' : this.mood;
@@ -674,8 +727,10 @@ export class Ranch {
     g.drawImage(img, -w * ax, -h * ay, w, h);
     g.restore();
     // A paper thought bubble shows how it feels (and then how it took your greeting).
-    if (sc?.kind === 'greet') {
-      const emote = this.react ? this.react.emote : MOOD_EMOTE[this.mood];
+    const feedEmote = sc?.kind === 'refuse' ? '✖' : sc?.kind === 'feed' && sc.stage === 'act' && sc.t > 1.2
+      ? ({ favourite: '♥', likes: '♥', neutral: '😋', dislikes: '…', hates: '✖' } as const)[this.feedTaste] : sc?.kind === 'trough' ? '?' : '';
+    if (sc?.kind === 'greet' || feedEmote) {
+      const emote = feedEmote || (this.react ? this.react.emote : MOOD_EMOTE[this.mood]);
       const bx = x + 96; const by = y - h * 0.95 - hop + Math.sin(performance.now() / 300) * 3;
       g.fillStyle = PAPER; g.strokeStyle = INK; g.lineWidth = 2.5;
       g.beginPath(); g.ellipse(bx, by, 30, 24, 0, 0, Math.PI * 2); g.fill(); g.stroke();
