@@ -4,7 +4,7 @@
 // Steering: an on-screen thumb stick (or tap-to-go), plus arrow keys / WASD.
 import type { HorseDef } from '../sim/types';
 import type { Look } from './horseBody';
-import { puppetBackFrames, puppetFrames, puppetFrontFrames } from './puppet';
+import { puppetBackFrames, puppetFrames, puppetFrontFrames, type MoodMode } from './puppet';
 import { RanchLife } from './ranchLife';
 import { drawArt, drawSway, ranchImg, ready, type RanchArt } from './ranchArt';
 import type { FriendId } from './critters';
@@ -35,8 +35,11 @@ export const STATIONS: Station[] = [
 ];
 
 type Facing = 'right' | 'left' | 'front' | 'back';
-export type Cutscene = 'rest' | 'gate' | 'feed';
-interface Scene { kind: Cutscene; stage: 'walk' | 'act' | 'exit'; t: number; goal: { x: number; y: number; face: Facing } | null; done: () => void; fired: boolean; minD?: number }
+export type Cutscene = 'rest' | 'gate' | 'feed' | 'greet';
+/** Post-race moods (see sim/personality) and how each shows on the ranch. */
+export type RanchMood = 'proud' | 'dejected' | 'rattled' | 'frustrated' | 'coasted' | 'overraced';
+const MOOD_EMOTE: Record<RanchMood, string> = { proud: '♪', dejected: '💧', rattled: '‼', frustrated: '💢', coasted: '💤', overraced: '💦' };
+interface Scene { kind: Cutscene; stage: 'walk' | 'act' | 'exit' | 'mood' | 'react'; t: number; goal: { x: number; y: number; face: Facing } | null; done: () => void; fired: boolean; minD?: number }
 type Gait = 'stand' | 'walk' | 'trot' | 'canter';
 const GAIT_SPEED: Record<Exclude<Gait, 'stand'>, number> = { walk: 95, trot: 185, canter: 300 };
 const STRIDE: Record<Gait, number> = { stand: 1, walk: 80, trot: 105, canter: 140 };
@@ -119,6 +122,13 @@ export class Ranch {
   private fade = 0; // 0..1 paper wipe / dusk dim
   private dim = 0;
   private bits: { x: number; y: number; vx: number; vy: number; life: number; txt?: string; c?: string }[] = [];
+  // Post-race greeting moment.
+  private def: HorseDef | null = null;
+  private look: Look | null = null;
+  private moodFrames = new Map<string, CanvasImageSource[]>();
+  private zoom = 1;
+  private mood: RanchMood = 'proud';
+  private react: { tier: number; anim: MoodMode | 'stand' | 'back'; hop: boolean; emote: string } | null = null;
   // Input
   private stick = { x: 0, y: 0 };
   private keys = new Set<string>();
@@ -200,8 +210,10 @@ export class Ranch {
   async setHorse(def: HorseDef, look: Look): Promise<void> {
     const key = JSON.stringify([def.coat, def.marking, def.color, look]);
     this.horseName = def.name;
+    this.def = def; this.look = look;
     if (key === this.spriteKey) return;
     this.spriteKey = key;
+    this.moodFrames.clear();
     const sw = 340;
     // The felt puppet: side, front and back.
     const base = 266 / 290;
@@ -241,6 +253,40 @@ export class Ranch {
     this.scene = { kind, stage: 'walk', t: 0, goal, done, fired: false };
     this.target = null; this.stick = { x: 0, y: 0 }; this.keys.clear();
     this.hooks.onNear(null); this.near = null;
+  }
+
+  private async moodImgs(mode: MoodMode): Promise<void> {
+    if (this.moodFrames.has(mode) || !this.def) return;
+    this.moodFrames.set(mode, []);
+    const frames = await puppetFrames(this.def, null, 8, 340, { mode, base: 266 / 290, look: this.look ?? undefined });
+    this.moodFrames.set(mode, frames);
+  }
+
+  /** After a race: the horse stands in the pasture showing how it feels, waiting for you. */
+  greetStart(mood: RanchMood): void {
+    this.place(980, 560, 'right');
+    this.still = 0;
+    this.mood = mood;
+    this.react = null;
+    this.scene = { kind: 'greet', stage: 'mood', t: 0, goal: null, done: () => {}, fired: false };
+    this.hooks.onNear(null); this.near = null;
+    for (const m of ['proud', 'dejected', 'rattled', 'frustrated', 'overraced', 'nod', 'rear', 'kick'] as MoodMode[]) void this.moodImgs(m);
+  }
+
+  /**
+   * How the horse takes your greeting: tier +2 (a happy hop and hearts) down to
+   * -2 (rears or kicks out). `done` runs when the reaction has played.
+   */
+  greetReact(tier: number, hotshot: boolean, done: () => void): void {
+    const sc = this.scene;
+    if (!sc || sc.kind !== 'greet') { done(); return; }
+    const anim = tier >= 2 ? 'proud' : tier === 1 ? 'nod' : tier === 0 ? 'stand' : tier === -1 ? 'back' : hotshot ? 'rear' : 'kick';
+    const emote = tier >= 2 ? '♥' : tier === 1 ? '♥' : tier === 0 ? '…' : tier === -1 ? '😤' : '⚡';
+    this.react = { tier, anim, hop: tier >= 2, emote };
+    sc.stage = 'react'; sc.t = 0; sc.done = done;
+    const hx = this.x + 70; const hy = this.sy(this.y) - 130;
+    const n = tier >= 2 ? 9 : tier === 1 ? 3 : 0;
+    for (let i = 0; i < n; i++) this.bits.push({ x: hx + (Math.random() - 0.5) * 60, y: hy + Math.random() * 20, vx: (Math.random() - 0.5) * 50, vy: -60 - Math.random() * 50, life: 1.4 + Math.random() * 0.6, txt: '♥', c: '#E2577A' });
   }
 
   /** Put the horse somewhere (e.g. under the tree after a rest). */
@@ -325,6 +371,11 @@ export class Ranch {
         if (sc.kind === 'gate') { this.speed = GAIT_SPEED.trot; this.gait = 'trot'; this.hooks.onGait?.('trot'); }
       }
       return false; // normal movement code walks the horse there
+    }
+    if (sc.kind === 'greet') {
+      if (sc.stage === 'mood' && this.mood === 'overraced' && Math.random() < dt * 3) this.bits.push({ x: this.x + (Math.random() - 0.3) * 80, y: this.sy(this.y) - 90, vx: 0, vy: -10, life: 0.7, c: '#9CC3D5' });
+      if (sc.stage === 'react' && sc.t > 2.6) { const done = sc.done; this.scene = null; this.react = null; this.still = 0; done(); }
+      return true;
     }
     if (sc.kind === 'gate') {
       // Trot out through the open gate, then a paper wipe.
@@ -447,12 +498,15 @@ export class Ranch {
     if (!cw || !ch) return;
     if (c.width !== Math.round(cw * dpr) || c.height !== Math.round(ch * dpr)) { c.width = Math.round(cw * dpr); c.height = Math.round(ch * dpr); }
     // About 500 world units across on a phone (the ranch is ~5 phone-widths), up to 1100 on a big screen.
-    const viewW = Math.max(480, Math.min(1100, cw * 1.3));
+    // Close in on the horse for the after-race moment.
+    const zoomTo = this.scene?.kind === 'greet' ? 0.66 : 1;
+    this.zoom += (zoomTo - this.zoom) * Math.min(1, dt * 2.5);
+    const viewW = Math.max(480, Math.min(1100, cw * 1.3)) * this.zoom;
     this.k = cw / viewW;
     const viewH = ch / this.k;
     const worldH = TOP + D * TILT + 40;
     const tx = Math.max(0, Math.min(W - viewW, this.x - viewW / 2));
-    const ty = viewH >= worldH ? (worldH - viewH) / 2 : Math.max(0, Math.min(worldH - viewH, this.sy(this.y) - viewH * 0.55));
+    const ty = viewH >= worldH ? (worldH - viewH) / 2 : Math.max(0, Math.min(worldH - viewH, this.sy(this.y) - viewH * (this.scene?.kind === 'greet' ? 0.42 : 0.55)));
     const ease = this.camInit ? Math.min(1, dt * 4) : 1;
     this.camInit = true;
     this.camX += (tx - this.camX) * ease;
@@ -462,11 +516,11 @@ export class Ranch {
     g.setTransform(dpr * this.k, 0, 0, dpr * this.k, -this.camX * dpr * this.k, -this.camY * dpr * this.k);
     this.drawWorld(g, now / 1000, dt, viewW, viewH);
     // Floating bits (Zzz, munched hay).
-    for (const b of this.bits) { b.life -= dt; b.x += b.vx * dt; b.y += b.vy * dt; if (!b.txt) b.vy += 160 * dt; }
+    for (const b of this.bits) { b.life -= dt; b.x += b.vx * dt; b.y += b.vy * dt; if (!b.txt && !b.c?.startsWith('#9C')) b.vy += 160 * dt; }
     this.bits = this.bits.filter((b) => b.life > 0);
     for (const b of this.bits) {
       g.globalAlpha = Math.min(1, b.life * 1.5);
-      if (b.txt) { g.fillStyle = PAPER; g.strokeStyle = INK; g.lineWidth = 3; g.font = `900 ${Math.round(22 + (1.6 - b.life) * 14)}px system-ui, sans-serif`; g.textAlign = 'center'; g.strokeText(b.txt, b.x, b.y); g.fillText(b.txt, b.x, b.y); }
+      if (b.txt) { g.fillStyle = b.c ?? PAPER; g.strokeStyle = INK; g.lineWidth = 3; g.font = `900 ${Math.round(22 + (1.6 - b.life) * 14)}px system-ui, sans-serif`; g.textAlign = 'center'; g.strokeText(b.txt, b.x, b.y); g.fillText(b.txt, b.x, b.y); }
       else { g.fillStyle = b.c!; g.fillRect(b.x - 3, b.y - 3, 6, 6); }
     }
     g.globalAlpha = 1;
@@ -597,14 +651,39 @@ export class Ranch {
       img = lying ? this.lieImg : grazing ? this.graze : this.gait === 'stand' && !this.jump ? this.stand : cycle[Math.floor(pose * SIDE_FRAMES) % SIDE_FRAMES];
       w = SIDE_W; h = 290 * K; ax = 150 / 320; ay = 266 / 290;
     }
+    let hop = 0;
+    let shiver = 0;
+    if (sc?.kind === 'greet') {
+      const r = this.react;
+      const mode: string = r ? r.anim : this.mood === 'coasted' ? 'graze' : this.mood;
+      const frames = this.moodFrames.get(mode);
+      const fr = Math.floor((sc.t / (mode === 'rattled' ? 0.5 : mode === 'kick' || mode === 'rear' ? 1.1 : 1.3)) * 8) % 8;
+      if (mode === 'graze') img = this.graze;
+      else if (mode === 'stand') img = this.stand;
+      else if (mode === 'back') { img = this.back[0]; w = 200 * K; h = 270 * K; ax = 0.5; ay = 258 / 270; }
+      else if (frames && frames.length) img = frames[fr];
+      if (r?.hop) hop = Math.abs(Math.sin(sc.t * Math.PI * 1.6)) * 26 * (sc.t < 1.9 ? 1 : 0);
+      if (!r && this.mood === 'rattled') shiver = Math.sin(performance.now() / 22) * 1.6;
+    }
     if (!img) return;
-    const jig = this.paw > 0 ? Math.sin(this.paw * 30) * 1.5 : eating ? Math.sin(performance.now() / 70) * 1.2 : 0;
+    const jig = shiver || (this.paw > 0 ? Math.sin(this.paw * 30) * 1.5 : eating ? Math.sin(performance.now() / 70) * 1.2 : 0);
     g.save();
-    g.translate(x + jig, y - lift);
+    g.translate(x + jig, y - lift - hop);
     if (this.jump && (this.facing === 'left' || this.facing === 'right')) g.rotate((this.facing === 'right' ? -1 : 1) * Math.cos(Math.PI * this.jump.t / this.jump.dur) * 0.22);
     if (this.facing === 'left' || (grazing && this.facing === 'front' && this.heading > Math.PI / 2)) g.scale(-1, 1);
     g.drawImage(img, -w * ax, -h * ay, w, h);
     g.restore();
+    // A paper thought bubble shows how it feels (and then how it took your greeting).
+    if (sc?.kind === 'greet') {
+      const emote = this.react ? this.react.emote : MOOD_EMOTE[this.mood];
+      const bx = x + 96; const by = y - h * 0.95 - hop + Math.sin(performance.now() / 300) * 3;
+      g.fillStyle = PAPER; g.strokeStyle = INK; g.lineWidth = 2.5;
+      g.beginPath(); g.ellipse(bx, by, 30, 24, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.beginPath(); g.arc(bx - 26, by + 26, 6, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.beginPath(); g.arc(bx - 36, by + 38, 3.5, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.fillStyle = emote === '♥' ? '#E2577A' : INK; g.font = '900 26px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(emote, bx, by + 1);
+    }
   }
 
   // ---------- paper props ----------

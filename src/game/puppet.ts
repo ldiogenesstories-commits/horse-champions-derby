@@ -146,7 +146,10 @@ const BACK: Part[] = [
 ];
 const drawOrder = (parts: Part[]) => parts.filter((p) => p.src || p.paint).sort((a, b) => (a.z ?? 0) - (b.z ?? 0));
 
-export type PuppetMode = 'gallop' | 'walk' | 'stand' | 'graze' | 'lie';
+export type PuppetMode = 'gallop' | 'walk' | 'stand' | 'graze' | 'lie' | MoodMode;
+/** Post-race moods and reactions (side view, looping cycles). */
+export type MoodMode = 'proud' | 'dejected' | 'rattled' | 'frustrated' | 'overraced' | 'rear' | 'kick' | 'nod';
+const MOOD_MODES = new Set<string>(['proud', 'dejected', 'rattled', 'frustrated', 'overraced', 'rear', 'kick', 'nod']);
 type Pose = Record<string, number>;
 
 /** Side-on joint angles (degrees; `.y` = lift in px) for a point in the cycle, ph in [0, 1). */
@@ -160,6 +163,7 @@ function sidePose(ph: number, mode: PuppetMode = 'gallop'): Pose {
   if (mode === 'lie') {
     return { ...LIE, tail: LIE.tail + 4 * s(a), neck: LIE.neck + 2 * s(a) };
   }
+  if (MOOD_MODES.has(mode)) return { ...REST, ...STAND_FAR, ...moodPose(a, mode as MoodMode) };
   // Gallop at full stride; walk is the same cycle, gentler; stand is its rest pose.
   const k = mode === 'gallop' ? 1 : mode === 'walk' ? 0.42 : 0;
   const lift = mode === 'gallop' ? 1 : 0.3;
@@ -175,6 +179,33 @@ function sidePose(ph: number, mode: PuppetMode = 'gallop'): Pose {
     'jHips.y': 6 * k * s(2 * a + 1), jTorso: 3 * k * s(2 * a + 1), jUArm: 6 * k * s(a + 0.5), jFArm: -6 * k * s(a + 0.5), jHair: 8 * k * s(2 * a + 2),
     ...(mode === 'stand' ? STAND_FAR : {}),
   };
+}
+/** Body language after a race. Angles in degrees; neck/head up is positive. */
+function moodPose(a: number, mode: MoodMode): Pose {
+  const s = Math.sin;
+  const up = (x: number) => Math.max(0, s(x));
+  switch (mode) {
+    case 'proud': // head high, prancing on the spot, tail flagged
+      return { neck: 16 + 3 * s(a), head: -10, tail: 26 + 6 * s(a * 2), mane: 8 * s(a + 1),
+        frontU: -16 + 34 * up(a), frontL: 14 - 80 * up(a), farFrontU: 4 + 34 * up(a + Math.PI), farFrontL: 4 - 80 * up(a + Math.PI), 'hips.y': -6 * Math.abs(s(a)) };
+    case 'dejected': // head hanging, tail limp
+      return { neck: -62 + 2 * s(a), 'neck.y': 24, head: 28, tail: -16, mane: 12, hips: -1.5, 'hips.y': 4 };
+    case 'rattled': // head up and back, tail clamped, trembling
+      return { neck: 22 + 2 * s(a * 6), head: -16 + 2 * s(a * 6), tail: -20, hips: -2 + 1.2 * s(a * 6), frontU: -8, farFrontU: 8, 'hips.y': 1.5 * s(a * 6) };
+    case 'frustrated': // stamping a front hoof, tossing the head, swishing the tail
+      return { neck: -6 + 14 * up(a + 1), head: 6 - 10 * up(a + 1), tail: 24 * s(a * 2), mane: 10 * s(a + 1),
+        frontU: -16 + 44 * up(a), frontL: 14 - 96 * up(a) };
+    case 'overraced': // head out low, sides heaving
+      return { neck: -22 + 3 * s(a * 2), head: 8, tail: 4 * s(a), 'hips.y': 5 * s(a * 2), hips: 1.5 * s(a * 2) };
+    case 'nod': // a happy nod toward you
+      return { neck: -14 + 18 * s(a), head: 10 - 8 * s(a), tail: 14 * s(a * 2), mane: 6 * s(a) };
+    case 'rear': // up on the hind legs, forelegs pawing the air
+      return { hips: 22, 'hips.y': 26, neck: 8, head: -8, tail: -6,
+        frontU: 40 + 14 * s(a), frontL: -100 + 20 * s(a), farFrontU: 30 + 14 * s(a + 1.5), farFrontL: -90 + 20 * s(a + 1.5), hindU: -22, farHindU: -14, hindL: 10, farHindL: 6 };
+    case 'kick': // weight on the forehand, both hind legs fire out
+      return { hips: -12, 'hips.y': -6, neck: -30, head: 16, tail: 34, frontU: 6, farFrontU: 14,
+        hindU: 18 - 56 * up(a), hindL: -30 * up(a), farHindU: 30 - 52 * up(a), farHindL: -26 * up(a) };
+  }
 }
 const REST = { frontU: -16, frontL: 14, farFrontU: -16, farFrontL: 14, hindU: 18, farHindU: 18 };
 // Standing still, the far legs stand a little apart from the near ones so all four hooves show.
