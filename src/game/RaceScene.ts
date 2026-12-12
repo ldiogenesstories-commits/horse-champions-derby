@@ -113,8 +113,8 @@ export class RaceScene extends Phaser.Scene {
 
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.onDown(p));
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.onMove(p));
-    this.input.on('pointerup', () => this.onUp());
-    this.input.on('pointerupoutside', () => this.onUp());
+    this.input.on('pointerup', (p: Phaser.Input.Pointer) => this.onUp(p));
+    this.input.on('pointerupoutside', (p: Phaser.Input.Pointer) => this.onUp(p));
   }
 
   private buildLabels(): void {
@@ -302,8 +302,15 @@ export class RaceScene extends Phaser.Scene {
     } else if (pl && !pl.finished && Math.abs(pl.targetLane - pl.lane) > 0.3) {
       // Show a pending lane request.
       const target = this.point(pl.dist + 6, pl.targetLane);
-      g.lineStyle(2 * this.dpr, 0xffd23f, 0.8);
+      // Red ring = a horse is in the way; the request stays and goes through when a gap opens.
+      const blocked = this.race.laneBlocked(pl, Math.sign(pl.targetLane - pl.lane));
+      g.lineStyle(2 * this.dpr, blocked ? 0xff5a3c : 0xffd23f, 0.85);
       g.strokeCircle(target.x, target.y, this.tokR);
+      if (blocked) {
+        const cur = this.point(pl.dist, pl.lane);
+        g.lineStyle(2 * this.dpr, 0xff5a3c, 0.5);
+        g.lineBetween(cur.x, cur.y, target.x, target.y);
+      }
     }
   }
 
@@ -312,7 +319,7 @@ export class RaceScene extends Phaser.Scene {
     const pl = this.race?.player;
     if (!pl || pl.finished || pl.auto) return;
     const pos = this.point(pl.dist, pl.lane);
-    if (Phaser.Math.Distance.Between(p.x, p.y, pos.x, pos.y) > Math.max(40 * this.dpr, this.tokR * 4)) return;
+    if (Phaser.Math.Distance.Between(p.x, p.y, pos.x, pos.y) > Math.max(56 * this.dpr, this.tokR * 5)) return;
     this.dragging = true;
     this.dragStart = { x: p.x, y: p.y };
     this.dragBaseLane = Math.round(pl.lane);
@@ -320,19 +327,29 @@ export class RaceScene extends Phaser.Scene {
   }
 
   private onMove(p: Phaser.Input.Pointer): void {
+    if (!this.dragging) return;
+    this.updateDragLane(p.x, p.y);
+  }
+
+  /** Where the finger is, as a lane. ~14px per lane; a quick flick of 8px+ always moves at least one lane. */
+  private updateDragLane(x: number, y: number): void {
     const pl = this.race?.player;
-    if (!this.dragging || !pl) return;
+    if (!pl) return;
     const a = this.point(pl.dist, 0);
     const b = this.point(pl.dist, 1);
     const nx = b.x - a.x;
     const ny = b.y - a.y;
     const len = Math.hypot(nx, ny) || 1;
-    const proj = ((p.x - this.dragStart.x) * nx + (p.y - this.dragStart.y) * ny) / len;
-    this.dragLane = Phaser.Math.Clamp(this.dragBaseLane + Math.round(proj / (18 * this.dpr)), 0, MAX_LANE);
+    const proj = ((x - this.dragStart.x) * nx + (y - this.dragStart.y) * ny) / len;
+    let steps = Math.round(proj / (14 * this.dpr));
+    if (steps === 0 && Math.abs(proj) >= 8 * this.dpr) steps = Math.sign(proj);
+    this.dragLane = Phaser.Math.Clamp(this.dragBaseLane + steps, 0, MAX_LANE);
   }
 
-  private onUp(): void {
+  private onUp(p?: Phaser.Input.Pointer): void {
     if (!this.dragging) return;
+    // A fast flick can lift before the last move event, so read where the finger ended.
+    if (p) this.updateDragLane(p.x, p.y);
     this.dragging = false;
     if (this.dragLane !== this.dragBaseLane) this.hooks.onLaneRequest(this.dragLane);
   }

@@ -4,14 +4,15 @@ import Phaser from 'phaser';
 import './style.css';
 import { Race, ordinal } from './sim/race';
 import { Narrator } from './sim/narrator';
-import { GREETING_LABEL, IN_FORM_TEXT, MOOD_HINT, NEED_INFO, TEMPERAMENT_INFO, greetOutcome, moodOf, temperamentOf, type Greeting, type Mood } from './sim/personality';
+import { GREETING_LABEL, IN_FORM_TEXT, MOOD_HINT, NEED_INFO, TEMPERAMENT_INFO, greetOutcome, moodOf, temperamentOf, type Greeting, type GreetingResult, type Mood } from './sim/personality';
 import type { Buff } from './sim/types';
 import { makeField, PLAYER_HORSE } from './sim/field';
 import { DISTANCES, type DistanceKey } from './sim/track';
 import { DEFAULT_TUNING, type ClosePlan, type Entrant, type HorseDef, type LanePref, type RacePlan, type StartPlan, type TrackPlan, type Tuning } from './sim/types';
 import { RaceScene, type StageLayout } from './game/RaceScene';
 import { portraitSVG } from './game/portrait';
-import { RaceAmbience, SceneAmbience, bugle, gateBell, hoofClop, isMuted, setMuted, unlockAudio } from './game/sfx';
+import { RaceAmbience, SceneAmbience, bugle, gateBell, hoofClop, isMuted, setMuted, unlockAudio, victoryFanfare, achievementChime, coinSound } from './game/sfx';
+import { stopMusic } from './game/audioAssets';
 import { playFinishSplash, playTransition, transitionDone, type TransitionKind } from './game/transitions';
 import { runGateDrill, type DrillResult } from './training/gateDrill';
 import { runStretchDuel } from './training/stretchDuel';
@@ -21,7 +22,7 @@ import { runSwimSession } from './training/swimSession';
 import { runPacePartner } from './training/pacePartner';
 import { runGrooming, type CareKind } from './training/grooming';
 import { DEFAULT_LOOK, type Look } from './game/horseBody';
-import { puppetFrames } from './game/puppet';
+import { puppetFrames, type PuppetMode } from './game/puppet';
 import { CAREER_RACES, NEW_CAREER, badgesFor, cardHTML, paintCardArt, careerPoints, makeCode, rankFor, type CareerLog, type RetiredCard } from './career/career';
 import { makeFoal } from './sim/field';
 import { runBreeding } from './career/breedingScreen';
@@ -30,7 +31,10 @@ import { deviceId, type Member, type Msg, type Room } from './net/room';
 import { applySnapshot, buildEntrants, horseIdFor, makeSnapshot, type Snapshot } from './net/netRace';
 import { cleanName } from './game/names';
 import { potentialOf, sparksOf } from './sim/growth';
-import { CRITTER_SVG, FRIENDS, rosetteSVG, webSVG, type FriendId } from './game/critters';
+import { critterHTML, FRIENDS, rosetteSVG, setChickName, webSVG, type FriendId } from './game/critters';
+import { artImg } from './game/friendArt';
+import { NEW_HEN, eggReady, hasEgg, hatch as hatchEgg, henWeek, type HenState } from './sim/hen';
+import { runHatching } from './career/hatching';
 import { DEFAULT_JOCKEY, silksBadge, type Jockey } from './game/jockey';
 import { runJockeyRoom } from './training/jockeyRoom';
 import { Broadcast } from './game/broadcast';
@@ -52,9 +56,11 @@ import { canEnterUp, currentClass, ladderLine, recordFinish, termsFor, CLASSES, 
 import { bigRaceOn, nextBigRace, type BigRace } from './career/bigRaces';
 import { addRivals, recordRivals, rivalsFor, rivalOf } from './career/rivals';
 import { owns } from './profile/profile';
-import { CAREER_WEEKS, DECLINE_EVERY, MAX_DECLINE, PAST_PEAK_GAIN, PEAK_WEEK, arcOf } from './sim/arc';
+import { CAREER_WEEKS, DECLINE_EVERY, FORM_LABEL, MAX_DECLINE, PAST_PEAK_GAIN, PEAK_WEEK, arcOf, formOf, trainerTell } from './sim/arc';
 import { qrSVG } from './career/career';
+import { runGrowingUp } from './career/growingUp';
 import { GRADE_GAIN, TREATS, type TreatId } from './training/grades';
+import { FOODS, TASTE, tasteLine, tastesFor, weeklyBoard, type FoodId, type Taste } from './career/feeds';
 
 // ---------- State ----------
 const player: HorseDef = structuredClone(PLAYER_HORSE);
@@ -166,7 +172,14 @@ function show(id: Screen): void {
   }
   showNow(id);
 }
+let fanfareDue = false;
+let prizeDue = false;
 function showNow(id: Screen): void {
+  if (id === 'results' && fanfareDue) victoryFanfare('big');
+  else if (id !== 'results') stopMusic(0.4);
+  if (id === 'results' && prizeDue) coinSound();
+  fanfareDue = false;
+  prizeDue = false;
   if (id === 'menu') homeMenu?.refresh();
   if (id === 'stable' || id === 'ranch') renderStable();
   for (const s of SCREENS) $(s).classList.toggle('active', s === id);
@@ -176,6 +189,26 @@ function showNow(id: Screen): void {
   sceneAmb.set(id === 'ranch' ? 'ranch' : id === 'stable' ? 'barn' : null);
   if (id === 'ranch') enterRanch(); else ranch?.stop();
   window.scrollTo(0, 0);
+  if (id === 'stable' || id === 'ranch') { maybeGrowUp(); maybeHatch(); }
+}
+
+/** A newly bred foal grows up (birth, care, gate school, ready) before its career starts. */
+let growing = false;
+function maybeGrowUp(): void {
+  if (growing || hatching || !player.stage || player.stage === 'racer' || activeRetired()) return;
+  growing = true;
+  void runGrowingUp({
+    horse: player,
+    look,
+    jockey,
+    onChange: (p) => {
+      if (p.stage) player.stage = p.stage;
+      if (p.need) player.need = p.need;
+      if (p.gateBonus) player.stats.gate = Math.min(potentialOf(player, 'gate'), player.stats.gate + p.gateBonus);
+      save();
+    },
+    onDone: () => { growing = false; renderStable(); },
+  });
 }
 
 // ---------- Paddock ----------
@@ -552,10 +585,14 @@ function showResults(r: Race): void {
   // Confidence carries into the next race, eased toward the horse's natural level.
   confidence = Math.min(confCap, Math.round(p.confidence * 0.6 + player.boldness * 0.4));
   fatigue = Math.min(100, fatigue + RACE_FATIGUE);
+  hungerWeekEnd();
   day++;
   rustWeeks = 0;
   rustApplied = 0;
   weekPassed();
+  weeklyTell();
+  const barnNews = barnWeek();
+  if (barnNews) growthLog.push({ text: barnNews, cls: 'big' });
   actionsLeft = ACTIONS_PER_DAY;
   // Gifts: fans cheer up a last-place horse; event winners earn a prize meal.
   pendingGift = null;
@@ -591,22 +628,27 @@ function showResults(r: Race): void {
   renderGrowthLog();
   renderGift();
   const done = careerOver();
-  $('race-again').hidden = done || !!net;
+  // Solo: the greeting happens on the ranch after the results (family races keep it here).
+  $('praise-card').hidden = !net;
+  pendingGreet = !net && !done;
+  $('race-again').hidden = true;
   $('to-paddock').textContent = net ? 'Back to the family room' : done ? 'Retirement ceremony 🎉' : 'Back to stable';
   if (done) $('res-title').textContent += ` · Farewell race`;
+  prizeDue = prize > 0; // coin clink when the results land
+  fanfareDue = !net && !!ranBig && p.place === 1; // marquee-race win: fanfare when the screen lands
   show('results');
 }
 
 function renderGift(): void {
   const card = $('gift-card');
-  card.hidden = !pendingGift;
+  card.hidden = !pendingGift || (pendingGift.from === 'crowd' && !net);
   if (!pendingGift) return;
   const f = FOODS[pendingGift.food];
   $('gift-ico').textContent = f.ico;
   $('gift-btns').hidden = false;
   if (pendingGift.from === 'prize') {
     $('gift-title').textContent = `${raceEvent?.name ?? 'Event'} prize!`;
-    $('gift-text').innerHTML = `The winner's table serves <b>${f.name}</b> (${f.effect}). ${player.name} eats it right away, so no feeding needed this week.`;
+    $('gift-text').innerHTML = `The winner's prize: <b>${f.name}</b> (${f.effect}). It goes in the treat bag and keeps until you need it.`;
   } else {
     $('gift-title').textContent = 'A gift from the crowd';
     $('gift-text').innerHTML = `Fans felt for ${player.name} and sent <b>${f.name}</b> (${f.effect}). Accept and ${player.name} eats it now, saving you a feeding action.`;
@@ -617,7 +659,11 @@ function renderGift(): void {
 function answerGift(accept: boolean): void {
   if (!pendingGift) return;
   if (accept && pendingGift.from === 'crowd') career.crowdGifts++;
-  if (accept) {
+  if (accept && pendingGift.from === 'prize') {
+    bag[pendingGift.food] = (bag[pendingGift.food] ?? 0) + 1;
+    $('gift-text').textContent = `${FOODS[pendingGift.food].name} is in the treat bag.`;
+  } else if (accept) {
+    fedDay = day; // the crowd's gift is this week's meal
     const { lead, notes } = eat(pendingGift.food);
     $('gift-text').textContent = `${lead} ${notes.join(' ')}`;
   } else {
@@ -628,8 +674,8 @@ function answerGift(accept: boolean): void {
   save();
 }
 
-function greet(g: Greeting): void {
-  if (greeted || !race) return;
+function greet(g: Greeting): GreetingResult | null {
+  if (greeted) return null;
   greeted = true;
   const out = greetOutcome(player, lastMood, g);
   confidence = Math.max(0, Math.min(confCap, confidence + out.confidence));
@@ -643,8 +689,9 @@ function greet(g: Greeting): void {
   save();
   for (const b of document.querySelectorAll<HTMLButtonElement>('.greet')) {
     b.disabled = true;
-    b.classList.toggle('picked', b.dataset.g === g);
+    b.classList.toggle('picked', (b.dataset.g ?? b.dataset.rg) === g);
   }
+  return out;
 }
 
 // ---------- Wiring ----------
@@ -688,9 +735,9 @@ $('to-paddock').addEventListener('click', () => {
   save();
   if (net && lobby) { show('family'); lobby.backToRoom(); return; }
   if (careerOver()) retire();
-  else show('stable');
+  else { if (pendingGreet) home = 'ranch'; show('stable'); }
 });
-for (const b of document.querySelectorAll<HTMLButtonElement>('.greet')) b.addEventListener('click', () => greet(b.dataset.g as Greeting));
+for (const b of document.querySelectorAll<HTMLButtonElement>('.greet[data-g]')) b.addEventListener('click', () => greet(b.dataset.g as Greeting));
 
 $('pm-track').addEventListener('change', (e) => myInput({ track: (e.target as HTMLSelectElement).value as TrackPlan }));
 $('pm-close').addEventListener('change', (e) => myInput({ close: (e.target as HTMLSelectElement).value as ClosePlan }));
@@ -748,29 +795,24 @@ let cleanupDrill: (() => void) | null = null;
 const RACE_FATIGUE = 35;
 const DRILL_FATIGUE = 25;
 
-// ---------- Feed bin ----------
-type FeedId = 'hay' | 'oats' | 'carrots';
-type FoodId = FeedId | 'apples' | 'goldenOats' | 'honeyMash' | 'starfruit';
-const FOODS: Record<FoodId, { name: string; ico: string; effect: string }> = {
-  hay: { name: 'Hay', ico: '🌾', effect: 'Fatigue −15' },
-  oats: { name: 'Oats', ico: '🥣', effect: 'Next drill gains +25%' },
-  carrots: { name: 'Carrots', ico: '🥕', effect: 'Trust +2' },
-  apples: { name: 'Apples', ico: '🍎', effect: '+5 Confidence next race' },
-  goldenOats: { name: 'Golden Oats', ico: '✨', effect: 'Next drill gains +50%' },
-  starfruit: { name: 'Starfruit', ico: '⭐', effect: "Raises a stat's hidden peak by 3" },
-  honeyMash: { name: 'Honey Mash', ico: '🍯', effect: 'Fatigue −30 and Trust +2' },
-};
-const FEEDS = FOODS; // the bin shows the first three
-const BIN: FeedId[] = ['hay', 'oats', 'carrots'];
+// ---------- Feed board ----------
+// A rotating weekly board (3 free meals + 1 special bought with Horse Dollars) and each
+// horse's tastes, from "hates it" to "favourite" (see career/feeds.ts).
+type FeedId = FoodId;
 // What fans can send after a last-place finish, and what event winners receive.
-const CROWD_POOL: FoodId[] = ['hay', 'carrots', 'apples'];
-const PRIZE_POOL: FoodId[] = ['goldenOats', 'honeyMash', 'starfruit'];
-// Each horse has a favourite, tied to its Need (hidden until it eats it).
-const FAVORITE_BY_NEED: Record<string, FeedId> = { lazy: 'carrots', intense: 'oats', social: 'hay', loner: 'hay', showoff: 'carrots' };
+const CROWD_POOL: FoodId[] = ['hay', 'carrots', 'apples', 'clover'];
+const PRIZE_POOL: FoodId[] = ['goldenOats', 'honeyMash', 'starfruit', 'rainbowCarrot'];
 let fedDay = 0;
-let drillBoost = 0; // from oats: extra share of drill gains on the next drill
+let drillBoost = 0; // from oats etc.: extra share of drill gains on the next drill
+let statBoost: Partial<Record<StatKey, number>> = {}; // stat-focused feeds: next drill training that stat
+let weekBoostDay = 0; // Peanut Brittle: every drill this week +15%
+let boughtDay = 0; // the board's special can be bought once a week
+let tastesKnown: Partial<Record<FoodId, Taste>> = {};
+const bag: Partial<Record<FoodId, number>> = {}; // won or bought foods: they keep
 let favKnown = false;
-const favoriteFeed = (): FeedId => FAVORITE_BY_NEED[player.need ?? 'social'];
+const tastes = () => tastesFor(player.id, player.need ?? 'social');
+const favoriteFeed = (): FoodId => (Object.keys(FOODS) as FoodId[]).find((f) => tastes()[f] === 'favourite')!;
+const board = () => weeklyBoard(player.id, day, eventToday()?.name);
 const hungry = (): boolean => fedDay !== day;
 const HUNGRY_ENERGY = 5;
 
@@ -812,6 +854,12 @@ function weekPassed(): boolean {
   declined++;
   if (declined === 1) growthLog.push({ text: PRIME_MSG(), cls: '' });
   return declined === 1;
+}
+/** The trainer's read on the new week (clues about how long the form will last), logged and returned. */
+function weeklyTell(): string | null {
+  const t = trainerTell(arcOf(player), day, player.name);
+  if (t) growthLog.push({ text: t, cls: 'big' });
+  return t;
 }
 const PRIME_MSG = () => `${player.name} is a little past their prime. Stats will slowly slip, and training gains are smaller now.`;
 
@@ -898,7 +946,7 @@ function openBreeding(preselect?: string): void {
         }
       }
       for (const c of cards.filter((x) => !x.guest)) c.horse.foals = (c.horse.foals ?? 0) + 1;
-      if (used.premier) spend(PREMIER_COST);
+      if (used.premier && spend(PREMIER_COST)) coinSound();
       saveHall();
       return newHorse(foal);
     },
@@ -980,7 +1028,14 @@ function openJockeyRoom(): void {
 // ---------- Barn friends (shared by every horse in your stable) ----------
 const BARN_KEY = 'hcd-barn-v1';
 let friends: FriendId[] = [];
-try { friends = JSON.parse(localStorage.getItem(BARN_KEY) ?? '{}').friends ?? []; } catch { friends = []; }
+let hen: HenState = NEW_HEN();
+try {
+  const b = JSON.parse(localStorage.getItem(BARN_KEY) ?? '{}');
+  friends = b.friends ?? [];
+  if (b.hen) hen = { ...NEW_HEN(), ...b.hen };
+} catch { friends = []; }
+if (hen.chick) { setChickName(hen.chick); if (!friends.includes('chick')) friends.push('chick'); }
+const saveBarn = (): void => { try { localStorage.setItem(BARN_KEY, JSON.stringify({ friends, hen })); scheduleBackup(); } catch { /* memory only */ } };
 let newFriends: FriendId[] = [];
 let lastPlace = 0;
 // Willa's word: only changes when you ask her, and the new word is ready after the next race.
@@ -992,9 +1047,10 @@ function unlockFriend(id: FriendId): void {
   if (friends.includes(id)) return;
   friends.push(id);
   newFriends.push(id);
+  achievementChime();
   const f = FRIENDS.find((x) => x.id === id)!;
   growthLog.push({ text: `New barn friend: ${f.name} the ${f.kind} moved in!`, cls: 'big' });
-  try { localStorage.setItem(BARN_KEY, JSON.stringify({ friends })); scheduleBackup(); } catch { /* memory only */ }
+  saveBarn();
 }
 
 function checkFriends(): void {
@@ -1003,6 +1059,36 @@ function checkFriends(): void {
   if (record.w >= 3) unlockFriend('hen');
   if (career.eventWins.includes('Night Race')) unlockFriend('owl');
   if (favKnown) unlockFriend('goat');
+}
+
+/** A barn week passes: Clementine's egg (laid after 5 weeks, hatches 3–4 weeks later) moves along. */
+function barnWeek(): string | null {
+  if (!friends.includes('hen') || hen.chick) return null;
+  const r = henWeek(hen);
+  hen = r.state;
+  saveBarn();
+  const name = FRIENDS.find((f) => f.id === 'hen')!.name;
+  if (r.event === 'laid') return `${name} laid an egg! She'll keep it warm for a few weeks.`;
+  if (r.event === 'ready') return `${name}'s egg is wobbling! Something is about to hatch.`;
+  return null;
+}
+
+let hatching = false;
+/** The hatching cinematic plays the next time you are at the barn or on the ranch. */
+function maybeHatch(): void {
+  const scr = document.body.dataset.screen;
+  if (hatching || growing || (scr !== 'stable' && scr !== 'ranch') || !friends.includes('hen') || !eggReady(hen)) return;
+  hatching = true;
+  void runHatching(FRIENDS.find((f) => f.id === 'hen')!.name).then((name) => {
+    hen = hatchEgg(hen, name);
+    setChickName(name);
+    if (!friends.includes('chick')) { friends.push('chick'); newFriends.push('chick'); }
+    saveBarn();
+    hatching = false;
+    renderStable();
+    ranch?.setEgg(false);
+    ranch?.setFriends(friends);
+  });
 }
 
 const STAT_WORD: Record<string, string> = { speed: 'SPEEDY', stamina: 'TIRELESS', accel: 'ZIPPY', guts: 'GRITTY', gate: 'SHARP', agility: 'NIMBLE' };
@@ -1040,7 +1126,9 @@ function renderBarn(): void {
   $('st-rosettes').hidden = ros.length === 0;
   $('st-rosettes').title = `${record.w} win${record.w === 1 ? '' : 's'}`;
   // Critters.
-  $('st-friends').innerHTML = friends.filter((f) => f !== 'spider').map((f) => `<button class="critter c-${f}${newFriends.includes(f) ? ' new' : ''}" data-friend="${f}" aria-label="${FRIENDS.find((x) => x.id === f)!.name}">${CRITTER_SVG[f]}</button>`).join('');
+  const brooding = friends.includes('hen') && hasEgg(hen);
+  $('st-friends').innerHTML = friends.filter((f) => f !== 'spider').map((f) => `<button class="critter c-${f}${f === 'hen' && brooding ? ' brood' : ''}${newFriends.includes(f) ? ' new' : ''}" data-friend="${f}" aria-label="${FRIENDS.find((x) => x.id === f)!.name}">${critterHTML(f, f === 'hen' && brooding ? 'hen_nest' : undefined)}</button>`).join('')
+    + (brooding ? `<button class="critter c-egg" data-egg="1" aria-label="Clementine's egg">${artImg('egg')}</button>` : '');
   const web = $('st-web');
   web.hidden = !friends.includes('spider');
   if (!web.hidden) {
@@ -1052,7 +1140,7 @@ function renderBarn(): void {
   // Album.
   $('friends-count').textContent = `${friends.length} of ${FRIENDS.length}`;
   $('album-list').innerHTML = FRIENDS.map((f) => friends.includes(f.id)
-    ? `<li class="got"><span class="al-ico">${f.id === 'spider' ? '🕸️' : CRITTER_SVG[f.id]}</span><span><b>${f.name}</b> the ${f.kind}</span></li>`
+    ? `<li class="got"><span class="al-ico">${critterHTML(f.id)}</span><span><b>${f.name}</b> the ${f.kind}</span></li>`
     : `<li><span class="al-ico">?</span><span><b>???</b> ${f.unlock}</span></li>`).join('');
   if (newFriends.length) {
     const f = FRIENDS.find((x) => x.id === newFriends[newFriends.length - 1])!;
@@ -1062,6 +1150,7 @@ function renderBarn(): void {
     setTimeout(() => ids.forEach((id) => document.querySelector(`[data-friend="${id}"]`)?.classList.remove('new')), 2500);
   }
   if (barnNews.length) stableMsg(barnNews.join(' '));
+  if (eggReady(hen)) setTimeout(maybeHatch, 900); // the egg is ready: let the week's message land first
 }
 
 // ---------- Special events ----------
@@ -1130,7 +1219,7 @@ function openGrooming(): void {
 
 type FatigueState = 'Fresh' | 'Ready' | 'Tired' | 'Exhausted';
 const fatigueState = (): FatigueState => (fatigue < 40 ? 'Fresh' : fatigue < 70 ? 'Ready' : fatigue < 90 ? 'Tired' : 'Exhausted');
-const startEnergy = (): number => Math.round(100 - Math.max(0, fatigue - 40) * 0.5 - (hungry() ? HUNGRY_ENERGY : 0));
+const startEnergy = (): number => Math.round(100 - Math.max(0, fatigue - 40) * 0.5 - (hungry() ? HUNGRY_ENERGY : 0) - (hungerStreak >= 3 ? 5 : 0));
 const FATIGUE_MOOD: Record<FatigueState, string> = {
   Fresh: 'Perky and ready', Ready: 'Warmed up', Tired: 'Ears drooping a little', Exhausted: 'Needs a nap',
 };
@@ -1158,6 +1247,11 @@ function renderStable(): void {
   void stableHorse(player, look, groomToday().brush);
   const wl = weeksLeft();
   $('st-day').textContent = `Week ${Math.min(day, CAREER_WEEKS)} of ${CAREER_WEEKS}`;
+  const form = formOf(arcOf(player), day);
+  const formEl = $('st-form');
+  formEl.textContent = FORM_LABEL[form];
+  formEl.dataset.form = form;
+  formEl.hidden = activeRetired();
   const tight = wl <= racesLeft();
   $('st-weeks').textContent = tight
     ? `Only ${wl} week${wl === 1 ? '' : 's'} left for ${racesLeft()} race${racesLeft() === 1 ? '' : 's'}: race every week!`
@@ -1183,8 +1277,8 @@ function renderStable(): void {
   // Stretch the gradient across the whole track so the colour shows how tired, not just how full.
   $('st-fatigue').style.backgroundSize = `${(100 / Math.max(fatigue, 1)) * 100}% 100%`;
   $('st-fatigue-num').textContent = fs;
-  const n = treats.treatA + treats.treatB;
-  $('treat-count').textContent = n ? `${n} treat${n > 1 ? 's' : ''}` : 'Empty';
+  const n = treats.treatA + treats.treatB + treats.starfruit + bagCount();
+  $('treat-count').textContent = n ? `${n} item${n > 1 ? 's' : ''}` : 'Empty';
   $('train-panel').hidden = true;
   $('treat-panel').hidden = true;
   $('jockey-status').innerHTML = `${silksBadge(jockey, 16)} ${jockey.name}`;
@@ -1220,53 +1314,167 @@ function openTreats(): void {
   $('train-panel').hidden = true;
   $('feed-panel').hidden = true;
   const ids = (Object.keys(TREATS) as TreatId[]).filter((t) => treats[t] > 0);
-  $('treat-list').innerHTML = ids.length
+  const foods = (Object.keys(bag) as FoodId[]).filter((f) => (bag[f] ?? 0) > 0);
+  $('treat-list').innerHTML = ids.length || foods.length
     ? ids.map((t) => `<li><button data-treat="${t}"><b>${TREATS[t].name} ×${treats[t]}</b><span>${TREATS[t].effect} · tap to give</span></button></li>`).join('')
-    : '<li><button disabled><b>No treats yet</b><span>Score an S in training to earn one</span></button></li>';
+      + foods.map((f) => `<li><button data-bagfood="${f}"><b><span class="feed-ico">${FOODS[f].ico}</span>${FOODS[f].name} ×${bag[f]}${tasteTag(f)}</b><span>${FOODS[f].effect} · tap to give (no action, doesn't count as the weekly meal)</span></button></li>`).join('')
+    : '<li><button disabled><b>The bag is empty</b><span>Score an S in training, win an event, or buy the special on the feed board</span></button></li>';
   $('treat-panel').hidden = false;
   $('treat-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
+const tasteTag = (f: FoodId): string => {
+  const t = tastesKnown[f];
+  return t && t !== 'neutral' ? ` <span class="taste ${t}">${TASTE[t].tag} ${TASTE[t].label}</span>` : '';
+};
+const bagCount = (): number => Object.values(bag).reduce((a, n) => a + (n ?? 0), 0);
+
 function openFeed(): void {
   $('train-panel').hidden = true;
   $('treat-panel').hidden = true;
+  const bd = board();
   const fav = favoriteFeed();
+  const favHere = favKnown && bd.free.includes(fav);
   $('feed-note').textContent = hungry()
-    ? `One meal a week, uses an action. ${favKnown ? `${player.name} loves ${FEEDS[fav].name.toLowerCase()}.` : 'Every horse has a favourite. Try them all to find it.'} Racing hungry costs ${HUNGRY_ENERGY}% starting energy.`
-    : `${player.name} has eaten this week. Come back next week.`;
-  $('feed-list').innerHTML = BIN.map((f) => {
-    const isFav = favKnown && f === fav;
-    return `<li><button data-feed="${f}" ${hungry() ? '' : 'disabled'}><b><span class="feed-ico">${FEEDS[f].ico}</span>${FEEDS[f].name}${isFav ? ' <span class="fav">♥ favourite</span>' : ''}</b><span>${FEEDS[f].effect}${isFav ? ' · plus Trust +1' : ''}</span></button></li>`;
-  }).join('');
+    ? `This week's board. One meal a week, uses an action. ${favHere ? `♥ ${player.name}'s favourite is on the board!` : favKnown ? `${player.name} loves ${FOODS[fav].name.toLowerCase()} (not on the board this week).` : 'Every horse has favourites and foods it won\'t touch. Try them to find out.'} Racing hungry costs ${HUNGRY_ENERGY}% starting energy.`
+    : `${player.name} has eaten this week. A new board comes next week.`;
+  const sp = FOODS[bd.special];
+  const bought = boughtDay === day;
+  $('feed-list').innerHTML = bd.free.map((f) =>
+    `<li><button data-feed="${f}" ${hungry() ? '' : 'disabled'}><b><span class="feed-ico">${FOODS[f].ico}</span>${FOODS[f].name}${tasteTag(f)}</b><span>${FOODS[f].effect}</span></button></li>`).join('')
+    + `<li class="feed-special"><button data-buy="${bd.special}" ${bought ? 'disabled' : ''}><b><span class="feed-ico">${sp.ico}</span>${sp.name}${tasteTag(bd.special)} <span class="price">${bought ? 'Bought ✓' : hd(bd.price)}</span></b><span>${sp.effect} · ${sp.tier === 'rare' ? 'Rare! ' : ''}Goes in the treat bag and keeps</span></button></li>`;
+  if (onRanch() && hungry()) {
+    $('feed-note').textContent = `${player.name} noses around the trough. What will you offer? A meal uses an action; if it hates the food, it won't eat (and no action is used).${hungerStreak >= 2 ? ` It hasn't eaten in ${hungerStreak} weeks!` : ''}`;
+    // At the trough: a fans' gift (free, it's this week's meal) and a plain no-frills option.
+    const gift = pendingGift?.from === 'crowd' ? pendingGift.food : null;
+    $('feed-list').insertAdjacentHTML('afterbegin', gift ? `<li class="feed-gift"><button data-gift="${gift}"><b><span class="feed-ico">🎁</span>From the fans: ${FOODS[gift].name}${tasteTag(gift)} <span class="price">Free</span></b><span>${FOODS[gift].effect} · no action needed</span></button></li>` : '');
+    $('feed-list').insertAdjacentHTML('beforeend', `<li class="feed-skip"><button data-skipmeal="1"><b>Skip: just some plain hay</b><span>Counts as eaten, no effects either way, no action</span></button></li>`);
+  }
   $('feed-panel').hidden = false;
-  $('feed-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (!onRanch()) $('feed-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-/** Apply a food's effect. Returns the message lines. */
+// ---------- Meals at the trough (after a race, or on a visit) ----------
+let hungerStreak = 0; // weeks in a row without eating
+let hungerLoss = 0; // stat points lost to hunger this career (max 6)
+
+/** The horse walks to the trough and eats (or refuses a food it hates: no action used). */
+function serveMeal(f: FoodId, free = false): void {
+  if (!ranch) return;
+  if (!free && !needAction()) return;
+  closeSheet();
+  const t = tastes()[f];
+  const r = ranch;
+  r.troughWalk(() => {
+    if (t === 'hates') {
+      tastesKnown[f] = 'hates';
+      save();
+      r.troughRefuse(() => { ranchToast(`${player.name} sniffs the ${FOODS[f].name.toLowerCase()} and turns away. It won't touch it! The meal is skipped, no action used.`, true); endMoment(); });
+      return;
+    }
+    r.troughEat(t, () => {
+      if (free) { fedDay = day; const { lead, notes } = eat(f); stableMsg(`${lead} ${notes.join(' ')}`); save(); renderStable(); }
+      else feed(f);
+      renderRanchHud();
+      setTimeout(endMoment, 1500);
+    });
+  });
+}
+function skipMeal(): void {
+  if (!ranch) return;
+  closeSheet();
+  const r = ranch;
+  r.troughWalk(() => r.troughEat('neutral', () => {
+    fedDay = day;
+    stableMsg(`${player.name} munched some plain hay.`);
+    save();
+    renderRanchHud();
+    setTimeout(endMoment, 1500);
+  }));
+}
+/** The after-race sequence is over: back to free roaming. */
+function endMoment(): void {
+  if (ranch) ranch.moment = false;
+  $('rn-stage').classList.remove('moment');
+  renderRanchHud();
+}
+/** End of a week: count weeks without a meal (3 in a row: distracted; 4+: stats slip). */
+function hungerWeekEnd(): void {
+  if (fedDay === day) { hungerStreak = 0; return; }
+  hungerStreak++;
+  if (hungerStreak === 2) growthLog.push({ text: `${player.name} hasn't eaten in 2 weeks. Another hungry week and it'll be too distracted to focus.`, cls: 'big' });
+  else if (hungerStreak === 3) {
+    confidence = Math.max(0, confidence - 8);
+    growthLog.push({ text: `3 weeks without a meal: ${player.name} is distracted (−8 Confidence, a sluggish start). Next hungry week its stats start to slip!`, cls: 'big' });
+  } else if (hungerStreak >= 4 && hungerLoss < 6) {
+    const k = (Object.keys(player.stats) as StatKey[]).sort((a, b) => player.stats[b] - player.stats[a])[0];
+    player.stats[k] = Math.max(30, player.stats[k] - 1);
+    hungerLoss++;
+    growthLog.push({ text: `${hungerStreak} weeks without a meal: ${player.name}'s ${STAT_LABEL[k]} slipped by 1. Feed it at the trough!`, cls: 'big' });
+  }
+}
+
+function buySpecial(): void {
+  const bd = board();
+  if (boughtDay === day) return;
+  if (wallet() < bd.price) { stableMsg(`Not enough Horse Dollars for ${FOODS[bd.special].name} (${bd.price.toLocaleString()}).`, true); return; }
+  spend(bd.price);
+  coinSound();
+  boughtDay = day;
+  bag[bd.special] = (bag[bd.special] ?? 0) + 1;
+  stableMsg(`Bought ${FOODS[bd.special].name}. It's in the treat bag, saved for when you need it.`);
+  save();
+  openFeed();
+  renderStable();
+}
+
+/** Apply a food's effect, scaled by how much the horse likes it. Returns the message lines. */
 function eat(f: FoodId): { lead: string; notes: string[] } {
-  fedDay = day;
   growthLog = [];
   const notes: string[] = [];
-  if (f === 'hay') { fatigue = Math.max(0, fatigue - 15); notes.push('Fatigue −15.'); }
-  if (f === 'oats') { drillBoost = Math.max(drillBoost, 0.25); notes.push('Next drill gains +25%.'); }
-  if (f === 'carrots') { changeTrust(2, 'carrots'); notes.push('Trust +2.'); }
-  if (f === 'apples') { pendingConfBoost += 5; notes.push('+5 Confidence next race.'); }
-  if (f === 'goldenOats') { drillBoost = 0.5; notes.push('Next drill gains +50%.'); }
-  if (f === 'starfruit') notes.push(raisePeakNearest(3));
-  if (f === 'honeyMash') { fatigue = Math.max(0, fatigue - 30); changeTrust(2, 'honey mash'); notes.push('Fatigue −30. Trust +2.'); }
-  let lead = `${player.name} munches the ${FOODS[f].name.toLowerCase()}.`;
-  if (f === favoriteFeed()) {
-    changeTrust(1, 'a favourite meal');
-    lead = favKnown ? `${player.name} gobbles up its favourite!` : `${player.name} LOVES ${FOODS[f].name.toLowerCase()}! Favourite found.`;
-    notes.push('Trust +1.');
-    favKnown = true;
+  const t = tastes()[f];
+  const first = !tastesKnown[f];
+  tastesKnown[f] = t;
+  const m = TASTE[t].mult;
+  const n = (x: number) => Math.max(1, Math.round(x * m));
+  const tired = (x: number) => { fatigue = Math.max(0, fatigue - n(x)); notes.push(`Fatigue −${n(x)}.`); };
+  const conf = (x: number) => { pendingConfBoost += n(x); notes.push(`+${n(x)} Confidence next race.`); };
+  const trustUp = (x: number, why: string) => { changeTrust(n(x), why); notes.push(`Trust +${n(x)}.`); };
+  const boost = (x: number) => { const v = Math.round(x * m * 100) / 100; drillBoost = Math.max(drillBoost, v); notes.push(`Next drill gains +${Math.round(v * 100)}%.`); };
+  const food = FOODS[f];
+  switch (f) {
+    case 'hay': tired(15); break;
+    case 'oats': boost(0.25); break;
+    case 'carrots': trustUp(2, 'carrots'); break;
+    case 'apples': conf(5); break;
+    case 'clover': tired(10); trustUp(1, 'clover'); break;
+    case 'bran': tired(20); break;
+    case 'watermelon': tired(20); conf(3); break;
+    case 'molasses': boost(0.6); fatigue = Math.min(100, fatigue + 10); notes.push('Sugar rush: Fatigue +10.'); break;
+    case 'flaxseed': conf(3); trustUp(1, 'a glossy coat'); break;
+    case 'chamomile': tired(10); conf(4); break;
+    case 'brittle': weekBoostDay = day; notes.push(`Every drill this week +${Math.round(15 * m)}%.`); break;
+    case 'goldenOats': boost(0.5); break;
+    case 'honeyMash': tired(30); trustUp(2, 'honey mash'); break;
+    case 'starfruit': notes.push(raisePeakNearest(Math.max(1, Math.round(3 * m)))); break;
+    case 'rainbowCarrot': trustUp(4, 'a rainbow carrot'); if (!needRevealed && player.need) { needRevealed = true; notes.push(`The colours make it all clear: ${player.name} is ${NEED_INFO[player.need].label}.`); } break;
+    case 'moonMelon': conf(8); break;
+    case 'roseHip': trustUp(3, 'rose hip tea'); break;
+    case 'pumpkin': tired(25); trustUp(1, 'pumpkin'); break;
+    default:
+      if (food.stat) { const v = Math.round(0.4 * m * 100) / 100; statBoost[food.stat] = Math.max(statBoost[food.stat] ?? 0, v); notes.push(`Next ${STAT_LABEL[food.stat]} drill +${Math.round(v * 100)}%.`); }
   }
-  return { lead, notes };
+  // How it felt about it.
+  const tr = TASTE[t].trust;
+  if (tr) { changeTrust(tr, tr > 0 ? 'a tasty meal' : 'a meal it disliked'); notes.push(`Trust ${tr > 0 ? '+' : '−'}${Math.abs(tr)}.`); }
+  if (t === 'favourite') favKnown = true;
+  return { lead: tasteLine(player.name, food.name, t, first), notes };
 }
 
 function feed(f: FeedId): void {
   if (!hungry() || !needAction()) return;
   spendAction();
+  fedDay = day;
   const { lead, notes } = eat(f);
   stableMsg(`${lead} ${notes.join(' ')}`);
   save();
@@ -1351,8 +1559,11 @@ function finishDrill(d: DrillDef, r: DrillResult & { margin?: string; overWhips?
   } else {
     // Swimming is gentle, so being tired doesn't hurt it.
     const tired = fatigueState() === 'Tired' && d.id !== 'swim';
-    const fueled = drillBoost;
+    // Meals: the general boost, a stat-focused feed for this drill's stats, and Peanut Brittle week.
+    const fueled = drillBoost + (statBoost[d.main!] ?? 0) + (d.side ? statBoost[d.side] ?? 0 : 0) + (weekBoostDay === day ? 0.15 : 0);
     drillBoost = 0;
+    delete statBoost[d.main!];
+    if (d.side) delete statBoost[d.side];
     // Social horses thrive with a partner; loners would rather work alone.
     const company = d.id === 'partner' ? (player.need === 'social' ? 1.2 : player.need === 'loner' ? 0.8 : 1) : 1;
     const gain = GRADE_GAIN[r.grade] * (tired ? 0.5 : 1) * (1 + fueled) * company * (owns('facility:track') ? 1.1 : 1);
@@ -1385,6 +1596,7 @@ function finishDrill(d: DrillDef, r: DrillResult & { margin?: string; overWhips?
       if (!had) log.push('Two ducklings followed you home from the pool!');
     }
     if (r.grade === 'S') {
+      achievementChime();
       // Rarely, an S drops a Starfruit (raises a hidden peak).
       const t: TreatId = Math.random() < 0.125 ? 'starfruit' : Math.random() < 0.5 ? 'treatA' : 'treatB';
       treats[t]++;
@@ -1407,7 +1619,7 @@ function save(): void {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       horse: player, career, retiredCard, lastPlace, webWord, webPending, webFresh,
       stats: player.stats, confidence, confCap, trust, needRevealed, pendingBuff, raceCount, record,
-      fatigue, day, rustWeeks, rustApplied, declined, treats, pendingConfBoost, best, fedDay, drillBoost, favKnown, look, groomed, actionsLeft,
+      fatigue, day, rustWeeks, rustApplied, declined, treats, pendingConfBoost, best, fedDay, drillBoost, favKnown, statBoost, weekBoostDay, boughtDay, tastesKnown, bag, hungerStreak, hungerLoss, look, groomed, actionsLeft,
     }));
     scheduleBackup();
   } catch { /* storage unavailable: play on without saving */ }
@@ -1445,6 +1657,15 @@ function load(): void {
     drillBoost = d.drillBoost ?? (d.oatsBuff ? 0.25 : 0);
     actionsLeft = d.actionsLeft ?? ACTIONS_PER_DAY;
     favKnown = !!d.favKnown;
+    statBoost = d.statBoost ?? {};
+    weekBoostDay = d.weekBoostDay ?? 0;
+    boughtDay = d.boughtDay ?? 0;
+    tastesKnown = d.tastesKnown ?? {};
+    hungerStreak = d.hungerStreak ?? 0;
+    hungerLoss = d.hungerLoss ?? 0;
+    for (const k of Object.keys(bag) as FoodId[]) delete bag[k];
+    Object.assign(bag, d.bag ?? {});
+    if (favKnown) tastesKnown[favoriteFeed()] = 'favourite';
     look = { ...DEFAULT_LOOK, ...(d.look ?? {}) };
     player.look = look;
     Object.assign(groomed, d.groomed ?? {});
@@ -1470,7 +1691,19 @@ $('treat-close').addEventListener('click', () => { $('treat-panel').hidden = tru
 $('treat-list').addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-treat]');
   if (b) useTreat(b.dataset.treat as TreatId);
+  const fb = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-bagfood]');
+  if (fb) giveBagFood(fb.dataset.bagfood as FoodId);
 });
+function giveBagFood(f: FoodId): void {
+  if ((bag[f] ?? 0) <= 0) return;
+  bag[f]!--;
+  if (!bag[f]) delete bag[f];
+  const { lead, notes } = eat(f);
+  stableMsg(`${lead} ${notes.join(' ')}`);
+  save();
+  renderStable();
+  openTreats();
+}
 $('go-rest').addEventListener('click', rest);
 let weekArmed = 0;
 /** Skip the race and train another week: 3 fresh actions, one week gone, and a little rust. */
@@ -1484,6 +1717,8 @@ function trainWeek(): void {
     return;
   }
   weekArmed = 0;
+  growthLog = [];
+  hungerWeekEnd();
   day++;
   actionsLeft = ACTIONS_PER_DAY;
   fatigue = Math.max(0, fatigue - 10);
@@ -1494,9 +1729,12 @@ function trainWeek(): void {
   const hit = Math.min(step, 15 - rustApplied);
   if (hit > 0) { confidence = Math.max(0, confidence - hit); rustApplied += hit; }
   const turned = weekPassed();
+  const tell = weeklyTell();
+  const barn = barnWeek();
   save();
   if (careerOver()) { stableMsg(`${player.name}'s ${CAREER_WEEKS} weeks are up. Time to retire!`); retire(); return; }
-  if (turned) { stableMsg(`${PRIME_MSG()}${hit > 0 ? ` Also a bit rusty (Confidence −${hit}).` : ''}`, true); renderStable(); return; }
+  if (turned) { stableMsg(`${PRIME_MSG()}${hit > 0 ? ` Also a bit rusty (Confidence −${hit}).` : ''}${barn ? ` ${barn}` : ''}`, true); renderStable(); return; }
+  if (tell || barn) { stableMsg(`${[tell, barn].filter(Boolean).join(' ')}${hit > 0 ? ` (A bit rusty: Confidence −${hit}.)` : ''}`); renderStable(); return; }
   stableMsg(hit > 0 ? `A week of training. ${player.name} is getting rusty (Confidence −${hit}). A race will shake it off.` : `A week of training. 3 fresh actions!`, hit > 0);
   renderStable();
 }
@@ -1504,15 +1742,24 @@ $('go-week').addEventListener('click', trainWeek);
 $('go-feed').addEventListener('click', openFeed);
 $('go-groom').addEventListener('click', openGrooming);
 $('go-jockey').addEventListener('click', openJockeyRoom);
-$('feed-close').addEventListener('click', () => { $('feed-panel').hidden = true; if (onRanch()) closeSheet(); });
+$('feed-close').addEventListener('click', () => { $('feed-panel').hidden = true; if (onRanch()) { closeSheet(); endMoment(); } });
 $('feed-list').addEventListener('click', (e) => {
+  if ((e.target as HTMLElement).closest('button[data-buy]')) { buySpecial(); return; }
+  if ((e.target as HTMLElement).closest('button[data-skipmeal]')) { pendingGift = null; skipMeal(); return; }
+  const gb = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-gift]');
+  if (gb) { career.crowdGifts++; pendingGift = null; serveMeal(gb.dataset.gift as FoodId, true); return; }
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-feed]');
   if (!b) return;
-  if (onRanch() && ranch) {
-    closeSheet();
-    ranch.play('feed', () => { feed(b.dataset.feed as FeedId); renderRanchHud(); });
-  } else feed(b.dataset.feed as FeedId);
+  if (onRanch() && ranch) serveMeal(b.dataset.feed as FeedId);
+  else if (tastes()[b.dataset.feed as FeedId] === 'hates') refuseInBarn(b.dataset.feed as FeedId);
+  else feed(b.dataset.feed as FeedId);
 });
+function refuseInBarn(f: FoodId): void {
+  tastesKnown[f] = 'hates';
+  stableMsg(`${player.name} sniffs the ${FOODS[f].name.toLowerCase()} and turns away. It won't touch it! No action used.`, true);
+  save();
+  openFeed();
+}
 $('go-race').addEventListener('click', () => {
   fieldSeed++;
   const n = raceCount + 1;
@@ -1741,8 +1988,14 @@ $('hall-breed').addEventListener('click', () => openBreeding());
 $('ret-print').addEventListener('click', () => { try { window.print(); } catch { /* printing blocked here */ } });
 $('go-hall').addEventListener('click', renderHall);
 $('st-friends').addEventListener('click', (e) => {
-  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-friend]');
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-friend], [data-egg]');
   if (!b) return;
+  if (b.dataset.egg) {
+    const hn = FRIENDS.find((x) => x.id === 'hen')!.name;
+    stableMsg([`${hn}'s egg is warm. Something is growing in there!`, `${hn} fluffs the straw around her egg. Shh!`, 'The egg gives a tiny wiggle. Not yet!'][Math.floor(Math.random() * 3)]);
+    b.classList.remove('hop'); void b.offsetWidth; b.classList.add('hop');
+    return;
+  }
   const f = FRIENDS.find((x) => x.id === b.dataset.friend)!;
   stableMsg(f.lines[Math.floor(Math.random() * f.lines.length)]);
   b.classList.remove('hop'); void b.offsetWidth; b.classList.add('hop');
@@ -1846,12 +2099,52 @@ function renderRanchHud(): void {
   ranch?.setTimeOfDay((ACTIONS_PER_DAY - actionsLeft) / ACTIONS_PER_DAY);
   sceneAmb.tod = (ACTIONS_PER_DAY - actionsLeft) / ACTIONS_PER_DAY;
   ranch?.setFriends(friends);
+  ranch?.setEgg(friends.includes('hen') && hasEgg(hen));
   $('rn-name').textContent = player.name;
   const ev = eventToday();
-  $('rn-day').textContent = `Week ${Math.min(day, CAREER_WEEKS)} of ${CAREER_WEEKS}${ev ? ` · ${ev.name}!` : ''}`;
+  $('rn-day').textContent = `Week ${Math.min(day, CAREER_WEEKS)} of ${CAREER_WEEKS}${ev ? ` · ${ev.name}!` : ''}${hungry() ? ' · Hungry' : ''}`;
+  if (ranch) ranch.hungry = hungry();
   $('rn-actions').innerHTML = Array.from({ length: ACTIONS_PER_DAY }, (_, i) => `<i class="${i < actionsLeft ? 'on' : ''}"></i>`).join('');
   ($('rn-fatigue') as HTMLElement).style.width = `${Math.round(fatigue)}%`;
 }
+
+// ---------- After the race: greeting moment on the ranch ----------
+let pendingGreet = false;
+const MOOD_SAY: Record<string, string> = {
+  proud: 'is prancing, head high. Proud of that run!', dejected: 'stands with its head hanging low.', rattled: 'is wide-eyed and trembling.',
+  frustrated: 'is stamping and snorting. It still wants to run!', coasted: 'is grazing, barely out of breath.', overraced: 'is blowing hard, still fizzing.',
+};
+function startGreetMoment(): void {
+  if (!ranch || !pendingGreet) return;
+  pendingGreet = false;
+  ranch.greetStart(lastMood);
+  $('rn-mood').innerHTML = `<b>${player.name}</b> ${MOOD_SAY[lastMood] ?? `is ${MOOD_HINT[lastMood]}.`}<br>How do you greet it?`;
+  for (const b of document.querySelectorAll<HTMLButtonElement>('.greet[data-rg]')) { b.disabled = false; b.classList.remove('picked'); }
+  $('rn-greet').hidden = false;
+  $('rn-stage').classList.add('moment');
+}
+function finishGreet(out: GreetingResult | null, g: Greeting | null): void {
+  for (const b of document.querySelectorAll<HTMLButtonElement>('.greet[data-rg]')) b.disabled = true;
+  $('rn-greet-skip').setAttribute('disabled', '');
+  const tier = out ? out.tier : 0;
+  ranch?.greetReact(tier, temperamentOf(player) === 'hotshot', () => {
+    $('rn-greet').hidden = true;
+    $('rn-greet-skip').removeAttribute('disabled');
+    if (!hungry() || !ranch) { endMoment(); return; }
+    // Next beat: the horse walks over to the trough to see what's on offer.
+    const r = ranch;
+    r.troughWalk(() => { sheet('feed-panel'); openFeed(); });
+  });
+  setTimeout(() => {
+    if (out) ranchToast(`${out.text}${out.why ? ` ${out.why}.` : ''}${g && out.trust ? ` (Trust ${out.trust > 0 ? '+' : ''}${out.trust})` : ''}`, out.tier < 0);
+    else ranchToast(`You gave ${player.name} a friendly pat.`);
+  }, 500);
+}
+for (const b of document.querySelectorAll<HTMLButtonElement>('.greet[data-rg]')) b.addEventListener('click', () => {
+  const g = b.dataset.rg as Greeting;
+  finishGreet(greet(g), g);
+});
+$('rn-greet-skip').addEventListener('click', () => { greeted = true; finishGreet(null, null); });
 
 function enterRanch(): void {
   if (!ranch) {
@@ -1873,7 +2166,7 @@ function enterRanch(): void {
   if (returnAtGate) { returnAtGate = false; ranch.place(2230, 480, 'left'); }
   renderRanchHud();
   ranch.setTimeOfDay((ACTIONS_PER_DAY - actionsLeft) / ACTIONS_PER_DAY, true);
-  void ranch.setHorse(player, look);
+  void ranch.setHorse(player, look).then(startGreetMoment);
   ranch.start();
   const msg = $('st-msg').textContent ?? '';
   if (msg && msg !== toasted) ranchToast(msg, $('st-msg').classList.contains('warn'));
@@ -2074,6 +2367,8 @@ else show('menu');
   if (card) { renderHall(); ($('card-code') as HTMLInputElement).value = card; void findCard(card); }
   else if (rest) { openBarn(); ($('backup-box') as HTMLDetailsElement).open = true; renderBackup(); void findBackup(rest); setTimeout(() => $('backup-box').scrollIntoView({ block: 'start' }), 100); }
 }
+// Dev only: ?growtest replays the foal growing-up scenes for the current horse.
+if (import.meta.env.DEV && new URLSearchParams(location.search).has('growtest')) { player.stage = 'newborn'; show('stable'); }
 // Opening sequence on every launch (Skip button), then the home menu.
 if (!nextScreen && shouldPlayIntro()) {
   sceneAmb.set(null); // keep the barn ambience out of the score
@@ -2083,3 +2378,25 @@ if (!nextScreen && shouldPlayIntro()) {
 $('st-home').addEventListener('click', () => show('menu'));
 $('rn-home').addEventListener('click', () => show('menu'));
 setTimeout(() => { void backupNow(); void shareCards(); }, 2500);
+// Dev only: ?posetest draws every post-race body-language pose for the current horse.
+if (import.meta.env.DEV && new URLSearchParams(location.search).has('posetest')) {
+  void (async () => {
+    const { puppetFrames } = await import('./game/puppet');
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:99;background:#7FB069;display:flex;flex-wrap:wrap;gap:4px;overflow:auto';
+    document.body.append(wrap);
+    for (const mode of (new URLSearchParams(location.search).get('posetest') || 'stand,proud,dejected,rattled,frustrated,overraced,nod,rear,kick').split(',') as PuppetMode[]) {
+      for (const c of await puppetFrames(player, null, 4, 220, { mode, base: 266 / 290, look })) {
+        const box = document.createElement('div'); box.style.cssText = 'font:12px sans-serif;background:#8cc07a'; box.textContent = mode; box.append(c); c.style.display = 'block'; wrap.append(box);
+      }
+    }
+  })();
+}
+// Dev only: ?greettest=proud plays the after-race greeting on the ranch with that mood.
+if (import.meta.env.DEV && new URLSearchParams(location.search).get('greettest')) {
+  lastMood = new URLSearchParams(location.search).get('greettest') as Mood;
+  pendingGreet = true;
+  greeted = false;
+  home = 'ranch';
+  show('ranch');
+}
