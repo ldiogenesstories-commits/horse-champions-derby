@@ -71,7 +71,7 @@ const SIDE: Part[] = [
   { id: 'farFrontU', src: 'front_upper', parent: 'body', pivot: [216, 51], at: [168, 342], z: 3, tint: 'coat', far: true },
   { id: 'farFrontL', src: 'front_lower', parent: 'farFrontU', pivot: [78, 341], at: [78, 341], z: 4, tint: 'coat', far: true },
   { id: 'neck', src: 'neck', parent: 'body', pivot: [244, 310], at: [163, 89], z: 8, rot: -6, tint: 'coat' },
-  { id: 'mane', src: 'mane', parent: 'neck', pivot: [22, 58], at: [110, 20], z: 12, s: 0.9, rot: 14, tint: 'mane', show: (l) => l.mane === 'loose' },
+  { id: 'mane', src: 'mane', parent: 'neck', pivot: [22, 58], at: [60, 20], z: 12, s: 0.8, rot: 20, tint: 'mane', show: (l) => l.mane === 'loose' },
   { id: 'maneRun', src: 'g_mane_running', parent: 'neck', pivot: [40, 70], at: [78, 12], z: 12, s: 0.44, rot: 6, tint: 'mane', show: (l) => l.mane === 'running' },
   { id: 'maneBtn', src: 'g_mane_buttons', parent: 'neck', pivot: [30, 70], at: [80, 8], z: 12, s: 0.52, rot: 14, tint: 'mane', show: (l) => l.mane === 'buttons' },
   { id: 'maneLocs', src: 'g_mane_locs', parent: 'neck', pivot: [70, 50], at: [84, 10], z: 12, s: 0.5, rot: 4, tint: 'mane', show: (l) => l.mane === 'locs' },
@@ -146,7 +146,10 @@ const BACK: Part[] = [
 ];
 const drawOrder = (parts: Part[]) => parts.filter((p) => p.src || p.paint).sort((a, b) => (a.z ?? 0) - (b.z ?? 0));
 
-export type PuppetMode = 'gallop' | 'walk' | 'stand' | 'graze' | 'lie';
+export type PuppetMode = 'gallop' | 'walk' | 'stand' | 'graze' | 'lie' | MoodMode;
+/** Post-race moods and reactions (side view, looping cycles). */
+export type MoodMode = 'proud' | 'dejected' | 'rattled' | 'frustrated' | 'overraced' | 'rear' | 'kick' | 'nod';
+const MOOD_MODES = new Set<string>(['proud', 'dejected', 'rattled', 'frustrated', 'overraced', 'rear', 'kick', 'nod']);
 type Pose = Record<string, number>;
 
 /** Side-on joint angles (degrees; `.y` = lift in px) for a point in the cycle, ph in [0, 1). */
@@ -160,6 +163,7 @@ function sidePose(ph: number, mode: PuppetMode = 'gallop'): Pose {
   if (mode === 'lie') {
     return { ...LIE, tail: LIE.tail + 4 * s(a), neck: LIE.neck + 2 * s(a) };
   }
+  if (MOOD_MODES.has(mode)) return { ...REST, ...STAND_FAR, ...moodPose(a, mode as MoodMode) };
   // Gallop at full stride; walk is the same cycle, gentler; stand is its rest pose.
   const k = mode === 'gallop' ? 1 : mode === 'walk' ? 0.42 : 0;
   const lift = mode === 'gallop' ? 1 : 0.3;
@@ -175,6 +179,33 @@ function sidePose(ph: number, mode: PuppetMode = 'gallop'): Pose {
     'jHips.y': 6 * k * s(2 * a + 1), jTorso: 3 * k * s(2 * a + 1), jUArm: 6 * k * s(a + 0.5), jFArm: -6 * k * s(a + 0.5), jHair: 8 * k * s(2 * a + 2),
     ...(mode === 'stand' ? STAND_FAR : {}),
   };
+}
+/** Body language after a race. Angles in degrees; neck/head up is positive. */
+function moodPose(a: number, mode: MoodMode): Pose {
+  const s = Math.sin;
+  const up = (x: number) => Math.max(0, s(x));
+  switch (mode) {
+    case 'proud': // head high, prancing on the spot, tail flagged
+      return { neck: 16 + 3 * s(a), head: -10, tail: 26 + 6 * s(a * 2), mane: 8 * s(a + 1),
+        frontU: -16 + 34 * up(a), frontL: 14 - 80 * up(a), farFrontU: 4 + 34 * up(a + Math.PI), farFrontL: 4 - 80 * up(a + Math.PI), 'hips.y': -6 * Math.abs(s(a)) };
+    case 'dejected': // head hanging, tail limp
+      return { neck: -62 + 2 * s(a), 'neck.y': 24, head: 28, tail: -16, mane: 12, hips: -1.5, 'hips.y': 4 };
+    case 'rattled': // head up and back, tail clamped, trembling
+      return { neck: 22 + 2 * s(a * 6), head: -16 + 2 * s(a * 6), tail: -20, hips: -2 + 1.2 * s(a * 6), frontU: -8, farFrontU: 8, 'hips.y': 1.5 * s(a * 6) };
+    case 'frustrated': // stamping a front hoof, tossing the head, swishing the tail
+      return { neck: -6 + 14 * up(a + 1), head: 6 - 10 * up(a + 1), tail: 24 * s(a * 2), mane: 10 * s(a + 1),
+        frontU: -16 + 44 * up(a), frontL: 14 - 96 * up(a) };
+    case 'overraced': // head out low, sides heaving
+      return { neck: -22 + 3 * s(a * 2), head: 8, tail: 4 * s(a), 'hips.y': 5 * s(a * 2), hips: 1.5 * s(a * 2) };
+    case 'nod': // a happy nod toward you
+      return { neck: -14 + 18 * s(a), head: 10 - 8 * s(a), tail: 14 * s(a * 2), mane: 6 * s(a) };
+    case 'rear': // up on the hind legs, forelegs pawing the air
+      return { hips: 22, 'hips.y': 26, neck: 8, head: -8, tail: -6,
+        frontU: 40 + 14 * s(a), frontL: -100 + 20 * s(a), farFrontU: 30 + 14 * s(a + 1.5), farFrontL: -90 + 20 * s(a + 1.5), hindU: -22, farHindU: -14, hindL: 10, farHindL: 6 };
+    case 'kick': // weight on the forehand, both hind legs fire out
+      return { hips: -12, 'hips.y': -6, neck: -30, head: 16, tail: 34, frontU: 6, farFrontU: 14,
+        hindU: 18 - 56 * up(a), hindL: -30 * up(a), farHindU: 30 - 52 * up(a), farHindL: -26 * up(a) };
+  }
 }
 const REST = { frontU: -16, frontL: 14, farFrontU: -16, farFrontL: 14, hindU: 18, farHindU: 18 };
 // Standing still, the far legs stand a little apart from the near ones so all four hooves show.
@@ -355,8 +386,10 @@ async function partsFor(def: HorseDef, j: Jockey | null, order: Part[], look: Lo
 }
 
 /** World matrix of every part for one pose. */
-function poseWorld(rig: Rig, ph: number, mode: PuppetMode, k: number, root: Vec): Map<string, M> {
-  const po = rig.pose(ph, mode);
+function poseWorld(rig: Rig, ph: number, mode: PuppetMode, k: number, root: Vec, extra?: Pose): Map<string, M> {
+  let po = rig.pose(ph, mode);
+  // Extra adjustments replace a joint's value, except body height, which adds on.
+  if (extra) po = { ...po, ...extra, 'hips.y': (po['hips.y'] ?? 0) + (extra['hips.y'] ?? 0) };
   const get = (key: string, d = 0) => po[key] ?? d;
   const world = new Map<string, M>();
   for (const p of rig.parts) {
@@ -367,7 +400,7 @@ function poseWorld(rig: Rig, ph: number, mode: PuppetMode, k: number, root: Vec)
       const at = p.at ?? [0, 0];
       m = mul(world.get(p.parent)!, T(at[0] + get(`${p.id}.x`), at[1] + get(`${p.id}.y`)));
       m = mul(m, R((p.rot ?? 0) + get(p.id)));
-      const s = p.s ?? 1;
+      const s = (p.s ?? 1) * get(`${p.id}.s`, 1);
       m = mul(m, S(p.flip ? -s : s, s * (p.sy ?? 1) * get(`${p.id}.sy`, 1)));
       if (p.pivot) m = mul(m, T(-p.pivot[0], -p.pivot[1]));
     }
@@ -376,13 +409,13 @@ function poseWorld(rig: Rig, ph: number, mode: PuppetMode, k: number, root: Vec)
   return world;
 }
 
-function bake(rig: Rig, parts: Map<string, Src>, order: Part[], frames: number, W: number, H: number, mode: PuppetMode, base: number, look: Look = DEFAULT_LOOK, j: Jockey | null = null): HTMLCanvasElement[] {
+function bake(rig: Rig, parts: Map<string, Src>, order: Part[], frames: number, W: number, H: number, mode: PuppetMode, base: number, look: Look = DEFAULT_LOOK, j: Jockey | null = null, extra?: Pose): HTMLCanvasElement[] {
   const { k, root } = rig.fit(W, H, base);
   return Array.from({ length: frames }, (_, f) => {
     const c = document.createElement('canvas');
     c.width = W; c.height = H;
     const g = c.getContext('2d')!;
-    const world = poseWorld(rig, f / frames, mode, k, root);
+    const world = poseWorld(rig, f / frames, mode, k, root, extra);
     for (const p of order) {
       if (p.show && !p.show(look, j)) continue;
       const m = world.get(p.id)!;
@@ -407,7 +440,27 @@ export interface PuppetOpts {
   base?: number;
   /** Grooming look (mane, tail, bows, extras); defaults to the horse's own. */
   look?: Look;
+  /** How grown up (0 = newborn foal, 1 = full grown): foals get a bigger head and shorter legs. Side-on only. */
+  grow?: number;
 }
+
+/** Foal proportions for a growth fraction g (0..1): big head, short chubby legs. */
+function growPose(g: number, mode: PuppetMode): Pose {
+  const f = 1 - Math.max(0, Math.min(1, g));
+  if (f <= 0) return {};
+  const head = { 'head.s': 1 + 0.45 * f, 'neck.s': 1 - 0.12 * f };
+  // Lying or grazing keeps the grown-up pose; only the head is bigger.
+  if (mode === 'lie' || mode === 'graze') return head;
+  const leg = 1 - LEG_CUT * f;
+  return {
+    ...head,
+    'hips.y': HIP_DROP * f,
+    'frontU.s': leg, 'farFrontU.s': leg, 'hindU.s': leg, 'farHindU.s': leg,
+  };
+}
+/** How much shorter a newborn's legs are, and how far its body drops to keep the hooves on the ground. */
+const LEG_CUT = 0.35;
+const HIP_DROP = 210;
 
 /**
  * Bake `frames` side-on poses for one horse (and rider, if given) onto canvases sized
@@ -416,7 +469,7 @@ export interface PuppetOpts {
 export async function puppetFrames(def: HorseDef, j: Jockey | null, frames: number, width: number, o: PuppetOpts = {}): Promise<HTMLCanvasElement[]> {
   const order = orderFor(SIDE, !!j);
   const look = { ...DEFAULT_LOOK, ...(o.look ?? def.look ?? {}) };
-  return bake(RIGS.side, await partsFor(def, j, order, look), order, frames, width, Math.round(width * 290 / 320), o.mode ?? 'gallop', o.base ?? 0.93, look, j);
+  return bake(RIGS.side, await partsFor(def, j, order, look), order, frames, width, Math.round(width * 290 / 320), o.mode ?? 'gallop', o.base ?? 0.93, look, j, o.grow !== undefined && o.grow < 1 ? growPose(o.grow, o.mode ?? 'gallop') : undefined);
 }
 
 /** Head-on poses, width × height, hooves on 96% of the height by default. */

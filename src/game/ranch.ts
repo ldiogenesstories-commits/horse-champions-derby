@@ -4,8 +4,9 @@
 // Steering: an on-screen thumb stick (or tap-to-go), plus arrow keys / WASD.
 import type { HorseDef } from '../sim/types';
 import type { Look } from './horseBody';
-import { puppetBackFrames, puppetFrames, puppetFrontFrames } from './puppet';
+import { puppetBackFrames, puppetFrames, puppetFrontFrames, type MoodMode } from './puppet';
 import { RanchLife } from './ranchLife';
+import { drawArt, drawSway, ranchImg, ready, type RanchArt } from './ranchArt';
 import type { FriendId } from './critters';
 
 const INK = '#2B2118';
@@ -34,8 +35,12 @@ export const STATIONS: Station[] = [
 ];
 
 type Facing = 'right' | 'left' | 'front' | 'back';
-export type Cutscene = 'rest' | 'gate' | 'feed';
-interface Scene { kind: Cutscene; stage: 'walk' | 'act' | 'exit'; t: number; goal: { x: number; y: number; face: Facing } | null; done: () => void; fired: boolean }
+export type Cutscene = 'rest' | 'gate' | 'feed' | 'greet' | 'trough' | 'refuse';
+export type FeedTaste = 'hates' | 'dislikes' | 'neutral' | 'likes' | 'favourite';
+/** Post-race moods (see sim/personality) and how each shows on the ranch. */
+export type RanchMood = 'proud' | 'dejected' | 'rattled' | 'frustrated' | 'coasted' | 'overraced';
+const MOOD_EMOTE: Record<RanchMood, string> = { proud: '♪', dejected: '💧', rattled: '‼', frustrated: '💢', coasted: '💤', overraced: '💦' };
+interface Scene { kind: Cutscene; stage: 'walk' | 'act' | 'exit' | 'mood' | 'react'; t: number; goal: { x: number; y: number; face: Facing } | null; done: () => void; fired: boolean; minD?: number }
 type Gait = 'stand' | 'walk' | 'trot' | 'canter';
 const GAIT_SPEED: Record<Exclude<Gait, 'stand'>, number> = { walk: 95, trot: 185, canter: 300 };
 const STRIDE: Record<Gait, number> = { stand: 1, walk: 80, trot: 105, canter: 140 };
@@ -44,11 +49,16 @@ interface Circle { x: number; y: number; r: number }
 const OBSTACLES: Circle[] = [
   { x: 700, y: 245, r: 60 }, // trough
   { x: 1290, y: 245, r: 34 }, // tree trunk
+  { x: 1580, y: 170, r: 52 }, // hay rack
+  { x: 470, y: 292, r: 40 }, // wheelbarrow
 ];
 // Hay bales and the pond can be jumped with a running start (a canter).
-const BALES: { x: number; y: number }[] = [{ x: 960, y: 140 }, { x: 1030, y: 160 }, { x: 520, y: 640 }, { x: 1080, y: 720 }, { x: 2000, y: 560 }];
+const BALES: { x: number; y: number; art: RanchArt; w: number }[] = [
+  { x: 960, y: 140, art: 'bale_a', w: 104 }, { x: 1030, y: 160, art: 'bale_b', w: 86 }, { x: 520, y: 640, art: 'roll_front', w: 90 },
+  { x: 1080, y: 720, art: 'bale_stack', w: 140 }, { x: 2000, y: 560, art: 'roll_side', w: 112 },
+];
 const BALE_R = 46;
-const POND = { x: 1720, y: 660, rx: 125, ry: 75 };
+const POND = { x: 1720, y: 660, rx: 150, ry: 120 };
 const JUMP_SPEED = 230; // need at least this much pace to take off
 const JUMP_MAX = 380; // longest leap
 const BARN = { x0: 140, x1: 520, y0: 60, y1: 160 };
@@ -113,6 +123,17 @@ export class Ranch {
   private fade = 0; // 0..1 paper wipe / dusk dim
   private dim = 0;
   private bits: { x: number; y: number; vx: number; vy: number; life: number; txt?: string; c?: string }[] = [];
+  // Post-race greeting moment.
+  private def: HorseDef | null = null;
+  private look: Look | null = null;
+  private moodFrames = new Map<string, CanvasImageSource[]>();
+  private zoom = 1;
+  /** True through the whole after-race sequence (greeting, then the trough): the camera stays close. */
+  moment = false;
+  hungry = false; // shows a bobbing hay bubble over the trough
+  private feedTaste: FeedTaste = 'neutral';
+  private mood: RanchMood = 'proud';
+  private react: { tier: number; anim: MoodMode | 'stand' | 'back'; hop: boolean; emote: string } | null = null;
   // Input
   private stick = { x: 0, y: 0 };
   private keys = new Set<string>();
@@ -133,6 +154,7 @@ export class Ranch {
   /** Current time of day (0 sunrise … 1 evening), eased. */
   get timeOfDay(): number { return this.tod; }
   private tod = 0; // time of day shown (eases toward todTarget)
+  private barnOpen = 0; // 0 shut .. 1 open (eases when the horse is near)
   private todTarget = 0;
 
   constructor(private host: HTMLElement, hooks: RanchHooks) {
@@ -180,6 +202,8 @@ export class Ranch {
 
   /** Which barn friends are out on the ranch. */
   setFriends(ids: FriendId[]): void { this.life.setFriends(ids); }
+  /** Clementine is sitting on an egg. */
+  setEgg(on: boolean): void { this.life.setEgg(on); }
 
   /** 0 = sunrise … 1 = golden evening. Eases there over a few seconds. */
   setTimeOfDay(v: number, instant = false): void { this.todTarget = Math.max(0, Math.min(1, v)); if (instant) this.tod = this.todTarget; }
@@ -191,8 +215,10 @@ export class Ranch {
   async setHorse(def: HorseDef, look: Look): Promise<void> {
     const key = JSON.stringify([def.coat, def.marking, def.color, look]);
     this.horseName = def.name;
+    this.def = def; this.look = look;
     if (key === this.spriteKey) return;
     this.spriteKey = key;
+    this.moodFrames.clear();
     const sw = 340;
     // The felt puppet: side, front and back.
     const base = 266 / 290;
@@ -227,11 +253,65 @@ export class Ranch {
    */
   play(kind: Cutscene, done: () => void): void {
     const goal = kind === 'rest' ? { x: 1215, y: 345, face: 'right' as Facing }
-      : kind === 'feed' ? { x: 606, y: 292, face: 'right' as Facing }
+      : kind === 'feed' || kind === 'trough' ? { x: 606, y: 292, face: 'right' as Facing }
       : { x: 2210, y: 480, face: 'right' as Facing };
     this.scene = { kind, stage: 'walk', t: 0, goal, done, fired: false };
     this.target = null; this.stick = { x: 0, y: 0 }; this.keys.clear();
     this.hooks.onNear(null); this.near = null;
+  }
+
+  /** Walk to the trough and wait there while you choose; `arrived` runs on arrival. */
+  troughWalk(arrived: () => void): void {
+    for (const m of ['frustrated', 'proud'] as MoodMode[]) void this.moodImgs(m);
+    if (this.scene?.kind === 'trough' && this.scene.stage === 'act') { arrived(); return; }
+    this.play('trough', arrived);
+  }
+
+  /** Eat at the trough (from wherever the horse is standing); the reaction shows its taste. */
+  troughEat(taste: FeedTaste, done: () => void): void {
+    this.feedTaste = taste;
+    if (this.scene?.kind !== 'trough') { this.play('feed', done); return; }
+    this.scene = { kind: 'feed', stage: 'act', t: 0, goal: null, done, fired: false };
+  }
+
+  /** Sniffs it, shakes its head and turns away. */
+  troughRefuse(done: () => void): void {
+    this.scene = { kind: 'refuse', stage: 'act', t: 0, goal: null, done, fired: false };
+  }
+
+  private async moodImgs(mode: MoodMode): Promise<void> {
+    if (this.moodFrames.has(mode) || !this.def) return;
+    this.moodFrames.set(mode, []);
+    const frames = await puppetFrames(this.def, null, 8, 340, { mode, base: 266 / 290, look: this.look ?? undefined });
+    this.moodFrames.set(mode, frames);
+  }
+
+  /** After a race: the horse stands in the pasture showing how it feels, waiting for you. */
+  greetStart(mood: RanchMood): void {
+    this.place(980, 560, 'right');
+    this.still = 0;
+    this.mood = mood;
+    this.react = null;
+    this.scene = { kind: 'greet', stage: 'mood', t: 0, goal: null, done: () => {}, fired: false };
+    this.hooks.onNear(null); this.near = null;
+    this.moment = true;
+    for (const m of ['proud', 'dejected', 'rattled', 'frustrated', 'overraced', 'nod', 'rear', 'kick'] as MoodMode[]) void this.moodImgs(m);
+  }
+
+  /**
+   * How the horse takes your greeting: tier +2 (a happy hop and hearts) down to
+   * -2 (rears or kicks out). `done` runs when the reaction has played.
+   */
+  greetReact(tier: number, hotshot: boolean, done: () => void): void {
+    const sc = this.scene;
+    if (!sc || sc.kind !== 'greet') { done(); return; }
+    const anim = tier >= 2 ? 'proud' : tier === 1 ? 'nod' : tier === 0 ? 'stand' : tier === -1 ? 'back' : hotshot ? 'rear' : 'kick';
+    const emote = tier >= 2 ? '♥' : tier === 1 ? '♥' : tier === 0 ? '…' : tier === -1 ? '😤' : '⚡';
+    this.react = { tier, anim, hop: tier >= 2, emote };
+    sc.stage = 'react'; sc.t = 0; sc.done = done;
+    const hx = this.x + 70; const hy = this.sy(this.y) - 130;
+    const n = tier >= 2 ? 9 : tier === 1 ? 3 : 0;
+    for (let i = 0; i < n; i++) this.bits.push({ x: hx + (Math.random() - 0.5) * 60, y: hy + Math.random() * 20, vx: (Math.random() - 0.5) * 50, vy: -60 - Math.random() * 50, life: 1.4 + Math.random() * 0.6, txt: '♥', c: '#E2577A' });
   }
 
   /** Put the horse somewhere (e.g. under the tree after a rest). */
@@ -275,7 +355,7 @@ export class Ranch {
     if (sc) {
       if (sc.stage !== 'walk' || !sc.goal) return { x: 0, y: 0 };
       const dx = sc.goal.x - this.x; const dy = sc.goal.y - this.y; const d = Math.hypot(dx, dy);
-      const p = d < 60 ? 0.3 : 0.7;
+      const p = d < 90 ? 0.3 : 0.7; // slow early so the turn circle is smaller than the arrival zone
       return { x: (dx / d) * p, y: (dy / d) * p };
     }
     let x = this.stick.x;
@@ -305,13 +385,22 @@ export class Ranch {
     sc.t += dt;
     if (sc.stage === 'walk') {
       const g = sc.goal!;
-      if (Math.hypot(g.x - this.x, g.y - this.y) < 16 || sc.t > 5) {
-        if (sc.t > 5) { this.x = g.x; this.y = g.y; }
+      const dGoal = Math.hypot(g.x - this.x, g.y - this.y);
+      sc.minD = Math.min(sc.minD ?? Infinity, dGoal);
+      // Arrived, or swung past the spot (moving away again after getting close): don't circle back around.
+      const passed = dGoal < 90 && dGoal > sc.minD + 10;
+      if (dGoal < (sc.kind === 'trough' || sc.kind === 'feed' ? 48 : 24) || passed || sc.t > 3.5) {
+        if (passed || sc.t > 3.5) { this.x = g.x; this.y = g.y; }
         this.speed = 0; this.facing = g.face; this.heading = 0; this.gait = 'stand'; this.hooks.onGait?.('stand');
         sc.stage = sc.kind === 'gate' ? 'exit' : 'act'; sc.t = 0;
         if (sc.kind === 'gate') { this.speed = GAIT_SPEED.trot; this.gait = 'trot'; this.hooks.onGait?.('trot'); }
       }
       return false; // normal movement code walks the horse there
+    }
+    if (sc.kind === 'greet') {
+      if (sc.stage === 'mood' && this.mood === 'overraced' && Math.random() < dt * 3) this.bits.push({ x: this.x + (Math.random() - 0.3) * 80, y: this.sy(this.y) - 90, vx: 0, vy: -10, life: 0.7, c: '#9CC3D5' });
+      if (sc.stage === 'react' && sc.t > 2.6) { const done = sc.done; this.scene = null; this.react = null; this.still = 0; done(); }
+      return true;
     }
     if (sc.kind === 'gate') {
       // Trot out through the open gate, then a paper wipe.
@@ -329,8 +418,17 @@ export class Ranch {
       if (sc.t > LIE) { this.scene = null; this.dim = 0; this.still = 0; }
       return true;
     }
-    // feed: head in the trough, munching.
+    if (sc.kind === 'trough') { if (!sc.fired) { sc.fired = true; sc.done(); } return true; } // at the trough, waiting for your pick
+    if (sc.kind === 'refuse') {
+      if (sc.t > 2 && !sc.fired) { sc.fired = true; this.scene = null; this.still = 0; sc.done(); }
+      return true;
+    }
+    // feed: head in the trough, munching; then how it liked it.
     const EAT = 2.2;
+    if (sc.t > 1.2 && sc.t - dt <= 1.2) {
+      const n = this.feedTaste === 'favourite' ? 8 : this.feedTaste === 'likes' ? 3 : 0;
+      for (let i = 0; i < n; i++) this.bits.push({ x: this.x + 60 + (Math.random() - 0.5) * 50, y: this.sy(this.y) - 110, vx: (Math.random() - 0.5) * 50, vy: -60 - Math.random() * 40, life: 1.3 + Math.random() * 0.5, txt: '♥', c: '#E2577A' });
+    }
     if (Math.random() < dt * 9) this.bits.push({ x: this.x + 78 + Math.random() * 16, y: this.sy(this.y) - 30, vx: (Math.random() - 0.5) * 40, vy: -40 - Math.random() * 30, life: 0.6, c: Math.random() < 0.5 ? '#E2C46A' : '#E2793B' });
     if (sc.t > 0.8 && !sc.fired) { sc.fired = true; sc.done(); }
     if (sc.t > EAT) { this.scene = null; this.still = 0; }
@@ -363,7 +461,7 @@ export class Ranch {
       let d = goal - this.heading;
       while (d > Math.PI) d -= 2 * Math.PI;
       while (d < -Math.PI) d += 2 * Math.PI;
-      const rate = this.speed < 40 ? 9 : 5.2 - this.speed / 120;
+      const rate = (this.speed < 40 ? 9 : 5.2 - this.speed / 120) * (this.scene?.stage === 'walk' ? 2.5 : 1);
       this.heading += Math.sign(d) * Math.min(Math.abs(d), rate * dt);
       this.still = 0;
     } else this.still += dt;
@@ -422,9 +520,10 @@ export class Ranch {
     this.last = now;
     this.step(dt);
     this.tod += (this.todTarget - this.tod) * Math.min(1, dt * 0.6);
+    { const near = Math.hypot(this.x - 330, (this.y - 230) * 1.2) < 300 ? 1 : 0; this.barnOpen += (near - this.barnOpen) * Math.min(1, dt * 2.2); }
     this.life.tod = this.tod;
     const grazing = !this.jump && !this.scene && this.still > 3.5 && this.gait === 'stand' && this.facing !== 'back';
-    const lv = this.life.update(dt, { x: this.x, y: this.y, speed: this.jump ? 0 : this.speed, heading: this.heading, facing: this.facing, moving: this.speed > 20 && !this.scene, grazing, flip: this.facing === 'left' || (grazing && this.facing === 'front' && this.heading > Math.PI / 2) });
+    const lv = this.life.update(dt, { x: this.x, y: this.y, speed: this.jump ? 0 : this.speed, heading: this.heading, facing: this.facing, moving: this.speed > 20 && !this.scene, grazing, lift: this.jump ? Math.sin(Math.PI * Math.min(1, this.jump.t / this.jump.dur)) * this.jump.h : 0, tilt: this.jump && (this.facing === 'left' || this.facing === 'right') ? (this.facing === 'right' ? -1 : 1) * Math.cos(Math.PI * this.jump.t / this.jump.dur) * 0.22 : 0, flip: this.facing === 'left' || (grazing && this.facing === 'front' && this.heading > Math.PI / 2) });
     if (lv.goTo && !this.scene) this.target = { x: lv.goTo.x, y: lv.goTo.y + 30 };
     const c = this.canvas;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -433,12 +532,15 @@ export class Ranch {
     if (!cw || !ch) return;
     if (c.width !== Math.round(cw * dpr) || c.height !== Math.round(ch * dpr)) { c.width = Math.round(cw * dpr); c.height = Math.round(ch * dpr); }
     // About 500 world units across on a phone (the ranch is ~5 phone-widths), up to 1100 on a big screen.
-    const viewW = Math.max(480, Math.min(1100, cw * 1.3));
+    // Close in on the horse for the after-race moment.
+    const zoomTo = this.scene?.kind === 'greet' || this.moment ? 0.66 : 1;
+    this.zoom += (zoomTo - this.zoom) * Math.min(1, dt * 2.5);
+    const viewW = Math.max(480, Math.min(1100, cw * 1.3)) * this.zoom;
     this.k = cw / viewW;
     const viewH = ch / this.k;
     const worldH = TOP + D * TILT + 40;
     const tx = Math.max(0, Math.min(W - viewW, this.x - viewW / 2));
-    const ty = viewH >= worldH ? (worldH - viewH) / 2 : Math.max(0, Math.min(worldH - viewH, this.sy(this.y) - viewH * 0.55));
+    const ty = viewH >= worldH ? (worldH - viewH) / 2 : Math.max(0, Math.min(worldH - viewH, this.sy(this.y) - viewH * (this.scene?.kind === 'greet' || this.moment ? 0.42 : 0.55)));
     const ease = this.camInit ? Math.min(1, dt * 4) : 1;
     this.camInit = true;
     this.camX += (tx - this.camX) * ease;
@@ -448,11 +550,11 @@ export class Ranch {
     g.setTransform(dpr * this.k, 0, 0, dpr * this.k, -this.camX * dpr * this.k, -this.camY * dpr * this.k);
     this.drawWorld(g, now / 1000, dt, viewW, viewH);
     // Floating bits (Zzz, munched hay).
-    for (const b of this.bits) { b.life -= dt; b.x += b.vx * dt; b.y += b.vy * dt; if (!b.txt) b.vy += 160 * dt; }
+    for (const b of this.bits) { b.life -= dt; b.x += b.vx * dt; b.y += b.vy * dt; if (!b.txt && !b.c?.startsWith('#9C')) b.vy += 160 * dt; }
     this.bits = this.bits.filter((b) => b.life > 0);
     for (const b of this.bits) {
       g.globalAlpha = Math.min(1, b.life * 1.5);
-      if (b.txt) { g.fillStyle = PAPER; g.strokeStyle = INK; g.lineWidth = 3; g.font = `900 ${Math.round(22 + (1.6 - b.life) * 14)}px system-ui, sans-serif`; g.textAlign = 'center'; g.strokeText(b.txt, b.x, b.y); g.fillText(b.txt, b.x, b.y); }
+      if (b.txt) { g.fillStyle = b.c ?? PAPER; g.strokeStyle = INK; g.lineWidth = 3; g.font = `900 ${Math.round(22 + (1.6 - b.life) * 14)}px system-ui, sans-serif`; g.textAlign = 'center'; g.strokeText(b.txt, b.x, b.y); g.fillText(b.txt, b.x, b.y); }
       else { g.fillStyle = b.c!; g.fillRect(b.x - 3, b.y - 3, 6, 6); }
     }
     g.globalAlpha = 1;
@@ -521,17 +623,9 @@ export class Ranch {
       g.fillStyle = f.c; for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; g.beginPath(); g.arc(f.x + Math.cos(a) * 3.2, y + Math.sin(a) * 2.4, 2.4, 0, Math.PI * 2); g.fill(); }
       g.fillStyle = '#E2A93B'; g.beginPath(); g.arc(f.x, y, 1.8, 0, Math.PI * 2); g.fill();
     }
-    // Pond.
-    g.fillStyle = '#5E9B5A'; g.beginPath(); g.ellipse(POND.x, this.sy(POND.y) + 4, POND.rx + 10, POND.ry * TILT + 8, 0, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#7FB6C9'; g.strokeStyle = INK; g.lineWidth = 2.5; g.beginPath(); g.ellipse(POND.x, this.sy(POND.y), POND.rx, POND.ry * TILT, 0, 0, Math.PI * 2); g.fill(); g.stroke();
-    g.strokeStyle = 'rgba(255,251,242,.7)'; g.lineWidth = 2;
-    for (let i = 0; i < 3; i++) { const w = 30 + ((t * 20 + i * 40) % 80); g.globalAlpha = 1 - w / 110; g.beginPath(); g.ellipse(POND.x - 40 + i * 40, this.sy(POND.y) - 4 + i * 6, w * 0.6, w * 0.18, 0, 0, Math.PI * 2); g.stroke(); }
-    g.globalAlpha = 1;
-    // Lily pads.
-    g.fillStyle = '#4F8A5B'; for (const [lx, ly] of [[1680, 648], [1770, 680], [1735, 628]]) { g.beginPath(); g.ellipse(lx, this.sy(ly), 14, 6, 0, 0.3, Math.PI * 2); g.lineTo(lx, this.sy(ly)); g.fill(); }
+    this.drawPond(g, t);
     // Shadows on the ground (tree shade, under the horse).
-    g.fillStyle = 'rgba(43,33,24,.16)';
-    g.beginPath(); g.ellipse(1300, this.sy(300), 190, 70, 0, 0, Math.PI * 2); g.fill();
+    drawArt(g, 'shade', 1300, this.sy(300) + 58, 380, 1, 0.34);
     // Back fence.
     this.fenceRun(g, FENCE.x0, FENCE.x1, FENCE.y0, x0, x1, null);
     // Side fences (the right one has the training gate).
@@ -540,14 +634,15 @@ export class Ranch {
 
     // Depth-sorted props and the horse.
     const items: { y: number; draw: () => void }[] = [
-      { y: BARN.y1, draw: () => this.barn(g) },
+      { y: BARN.y1, draw: () => this.barn(g, t) },
       { y: 245, draw: () => this.trough(g, 700, 245) },
-      ...BALES.map((b) => ({ y: b.y, draw: () => this.hay(g, b.x, b.y) })),
+      ...BALES.map((b) => ({ y: b.y, draw: () => this.hay(g, b) })),
+      ...this.decor(g, t),
       { y: 245, draw: () => this.bigTree(g, 1290, 245, t) },
       { y: 470, draw: () => this.gateSign(g, 2290, 470) },
-      { y: 820, draw: () => this.paperTree(g, 140, this.sy(820), 1, '#5E9B5A') },
-      { y: 760, draw: () => this.paperTree(g, 2210, this.sy(760), 0.9, '#4F8A5B') },
-      { y: 300, draw: () => this.paperTree(g, 1960, this.sy(300), 0.8, '#5E9B5A') },
+      { y: 820, draw: () => this.paperTree(g, 140, this.sy(820), 1.9, '#5E9B5A') },
+      { y: 760, draw: () => this.paperTree(g, 2210, this.sy(760), 1.7, '#4F8A5B') },
+      { y: 300, draw: () => this.paperTree(g, 1960, this.sy(300), 1.5, '#5E9B5A') },
       { y: this.y, draw: () => this.drawHorse(g) },
       ...this.life.items(g, (y) => this.sy(y), this.y),
     ];
@@ -563,10 +658,19 @@ export class Ranch {
     // Station marker: a bobbing paper arrow over the station you're next to.
     if (this.near) {
       const s = this.near;
-      const top = s.id === 'barn' ? this.sy(60) - 200 : s.id === 'shade' ? this.sy(245) - 240 : s.id === 'train' ? this.sy(470) - 120 : this.sy(245) - 70;
+      const top = s.id === 'barn' ? this.sy(60) - 150 : s.id === 'shade' ? this.sy(245) - 260 : s.id === 'train' ? this.sy(470) - 120 : this.sy(245) - 70;
       const bob = Math.sin(t * 5) * 5;
       g.fillStyle = '#FFD23F'; g.strokeStyle = INK; g.lineWidth = 2.5;
       g.beginPath(); g.moveTo(s.x - 14, top + bob); g.lineTo(s.x + 14, top + bob); g.lineTo(s.x + 14, top + 14 + bob); g.lineTo(s.x + 24, top + 14 + bob); g.lineTo(s.x, top + 36 + bob); g.lineTo(s.x - 24, top + 14 + bob); g.lineTo(s.x - 14, top + 14 + bob); g.closePath(); g.fill(); g.stroke();
+    }
+    // Hungry this week: a bobbing hay bubble over the trough.
+    if (this.hungry && !this.scene && !this.moment) {
+      const s = STATIONS.find((q) => q.id === 'feed')!;
+      const by = this.sy(245) - 110 + Math.sin(t * 3) * 5;
+      g.fillStyle = PAPER; g.strokeStyle = INK; g.lineWidth = 2.5;
+      g.beginPath(); g.ellipse(s.x, by, 26, 22, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.beginPath(); g.moveTo(s.x - 6, by + 20); g.lineTo(s.x, by + 32); g.lineTo(s.x + 6, by + 20); g.closePath(); g.fill(); g.stroke();
+      g.font = '22px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🌾', s.x, by + 1);
     }
     void viewH;
   }
@@ -576,7 +680,7 @@ export class Ranch {
     const lift = this.jump ? Math.sin(Math.PI * Math.min(1, this.jump.t / this.jump.dur)) * this.jump.h : 0;
     const sc = this.scene;
     const lying = sc?.kind === 'rest' && sc.stage === 'act' && sc.t > 0.35 && sc.t < 3.0;
-    const eating = sc?.kind === 'feed' && sc.stage === 'act';
+    const eating = sc?.kind === 'feed' && sc.stage === 'act' && (sc.t < 1.25 || this.feedTaste !== 'favourite');
     const grazing = eating || (!this.jump && !sc && this.still > 3.5 && this.gait === 'stand' && this.facing !== 'back');
     const shrink = 1 - lift / 160;
     g.fillStyle = 'rgba(43,33,24,.22)'; g.beginPath(); g.ellipse(x, y, (this.facing === 'left' || this.facing === 'right' || grazing ? 74 : 40) * shrink, 12 * shrink, 0, 0, Math.PI * 2); g.fill();
@@ -590,14 +694,51 @@ export class Ranch {
       img = lying ? this.lieImg : grazing ? this.graze : this.gait === 'stand' && !this.jump ? this.stand : cycle[Math.floor(pose * SIDE_FRAMES) % SIDE_FRAMES];
       w = SIDE_W; h = 290 * K; ax = 150 / 320; ay = 266 / 290;
     }
+    let hop = 0;
+    let shiver = 0;
+    if (sc?.kind === 'refuse') {
+      // Head shake, then a sulky turn away from the trough.
+      const frames = this.moodFrames.get('frustrated');
+      if (sc.t < 1.1 && frames?.length) img = frames[Math.floor(sc.t / 1.1 * 8) % 8];
+      else { img = this.back[0]; w = 200 * K; h = 270 * K; ax = 0.5; ay = 258 / 270; }
+    }
+    if (sc?.kind === 'feed' && sc.stage === 'act' && sc.t >= 1.25 && this.feedTaste === 'favourite') {
+      const frames = this.moodFrames.get('proud');
+      if (frames?.length) img = frames[Math.floor(sc.t / 1.3 * 8) % 8];
+    }
+    if (sc?.kind === 'greet') {
+      const r = this.react;
+      const mode: string = r ? r.anim : this.mood === 'coasted' ? 'graze' : this.mood;
+      const frames = this.moodFrames.get(mode);
+      const fr = Math.floor((sc.t / (mode === 'rattled' ? 0.5 : mode === 'kick' || mode === 'rear' ? 1.1 : 1.3)) * 8) % 8;
+      if (mode === 'graze') img = this.graze;
+      else if (mode === 'stand') img = this.stand;
+      else if (mode === 'back') { img = this.back[0]; w = 200 * K; h = 270 * K; ax = 0.5; ay = 258 / 270; }
+      else if (frames && frames.length) img = frames[fr];
+      if (r?.hop) hop = Math.abs(Math.sin(sc.t * Math.PI * 1.6)) * 26 * (sc.t < 1.9 ? 1 : 0);
+      if (!r && this.mood === 'rattled') shiver = Math.sin(performance.now() / 22) * 1.6;
+    }
     if (!img) return;
-    const jig = this.paw > 0 ? Math.sin(this.paw * 30) * 1.5 : eating ? Math.sin(performance.now() / 70) * 1.2 : 0;
+    const jig = shiver || (this.paw > 0 ? Math.sin(this.paw * 30) * 1.5 : eating ? Math.sin(performance.now() / 70) * 1.2 : 0);
     g.save();
-    g.translate(x + jig, y - lift);
+    g.translate(x + jig, y - lift - hop);
     if (this.jump && (this.facing === 'left' || this.facing === 'right')) g.rotate((this.facing === 'right' ? -1 : 1) * Math.cos(Math.PI * this.jump.t / this.jump.dur) * 0.22);
     if (this.facing === 'left' || (grazing && this.facing === 'front' && this.heading > Math.PI / 2)) g.scale(-1, 1);
     g.drawImage(img, -w * ax, -h * ay, w, h);
     g.restore();
+    // A paper thought bubble shows how it feels (and then how it took your greeting).
+    const feedEmote = sc?.kind === 'refuse' ? '✖' : sc?.kind === 'feed' && sc.stage === 'act' && sc.t > 1.2
+      ? ({ favourite: '♥', likes: '♥', neutral: '😋', dislikes: '…', hates: '✖' } as const)[this.feedTaste] : sc?.kind === 'trough' ? '?' : '';
+    if (sc?.kind === 'greet' || feedEmote) {
+      const emote = feedEmote || (this.react ? this.react.emote : MOOD_EMOTE[this.mood]);
+      const bx = x + 96; const by = y - h * 0.95 - hop + Math.sin(performance.now() / 300) * 3;
+      g.fillStyle = PAPER; g.strokeStyle = INK; g.lineWidth = 2.5;
+      g.beginPath(); g.ellipse(bx, by, 30, 24, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.beginPath(); g.arc(bx - 26, by + 26, 6, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.beginPath(); g.arc(bx - 36, by + 38, 3.5, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.fillStyle = emote === '♥' ? '#E2577A' : INK; g.font = '900 26px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(emote, bx, by + 1);
+    }
   }
 
   // ---------- paper props ----------
@@ -623,72 +764,108 @@ export class Ranch {
   }
 
   private bigTree(g: CanvasRenderingContext2D, x: number, y: number, t: number): void {
-    const sy = this.sy(y);
-    g.fillStyle = '#7A4E2E'; g.strokeStyle = INK; g.lineWidth = 3;
-    g.beginPath(); g.moveTo(x - 22, sy); g.lineTo(x - 14, sy - 140); g.lineTo(x + 14, sy - 140); g.lineTo(x + 24, sy); g.closePath(); g.fill(); g.stroke();
-    g.beginPath(); g.moveTo(x - 10, sy - 100); g.lineTo(x - 60, sy - 160); g.stroke();
-    const sway = Math.sin(t * 0.8) * 3;
-    g.fillStyle = '#4F8A5B';
-    for (const [dx, dy, r] of [[-90, -170, 60], [90, -170, 60], [-50, -230, 70], [50, -230, 70], [0, -270, 70], [0, -180, 72]] as const) { g.beginPath(); g.arc(x + dx + sway, sy + dy, r, 0, Math.PI * 2); g.fill(); g.stroke(); }
-    g.fillStyle = '#6FAE66';
-    for (const [dx, dy, r] of [[-60, -250, 26], [30, -290, 22], [70, -200, 20]] as const) { g.beginPath(); g.arc(x + dx + sway, sy + dy, r, 0, Math.PI * 2); g.fill(); }
-    // A rope swing for character.
-    g.strokeStyle = '#C9A27A'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(x + 50 + sway, sy - 150); g.lineTo(x + 50, sy - 60); g.moveTo(x + 80 + sway, sy - 150); g.lineTo(x + 80, sy - 60); g.stroke();
-    g.fillStyle = '#8A5A36'; g.fillRect(x + 44, sy - 62, 42, 8); g.strokeStyle = INK; g.lineWidth = 2; g.strokeRect(x + 44, sy - 62, 42, 8);
+    const sy = this.sy(y) + 12;
+    g.fillStyle = 'rgba(43,33,24,.18)'; g.beginPath(); g.ellipse(x, sy - 6, 100, 16, 0, 0, Math.PI * 2); g.fill();
+    const sway = Math.sin(t * 0.8) * 4 + Math.sin(t * 1.9 + 1) * 1.5;
+    const { h } = drawSway(g, 'tree', x, sy, 330, sway);
+    // A few leaves drifting down from the canopy.
+    const leaves: RanchArt[] = ['leaf_a', 'leaf_b', 'leaf_c'];
+    for (let i = 0; i < 3; i++) {
+      const ph = ((t * 0.09 + i / 3) % 1);
+      const lx = x - 90 + i * 90 + Math.sin(t * 1.3 + i * 2) * 28 + ph * 30;
+      const ly = sy - h * 0.62 + ph * h * 0.6;
+      g.save(); g.translate(lx, ly); g.rotate(Math.sin(t * 2 + i) * 0.8); g.globalAlpha = Math.min(1, ph * 8) * (1 - ph * 0.6);
+      const im = ranchImg(leaves[i]); if (ready(im)) g.drawImage(im, -9, -9, 18, 18 * im.naturalHeight / im.naturalWidth);
+      g.restore();
+    }
   }
 
-  private barn(g: CanvasRenderingContext2D): void {
-    const x0 = BARN.x0; const x1 = BARN.x1; const base = this.sy(BARN.y1); const top = base - 170; const mid = (x0 + x1) / 2;
-    g.strokeStyle = INK; g.lineWidth = 3;
-    // Shadow.
-    g.fillStyle = 'rgba(43,33,24,.18)'; g.fillRect(x0 + 14, base - 4, x1 - x0, 18);
-    // Walls.
-    g.fillStyle = '#C8452D'; g.beginPath(); g.moveTo(x0, base); g.lineTo(x0, top); g.lineTo(mid, top - 90); g.lineTo(x1, top); g.lineTo(x1, base); g.closePath(); g.fill(); g.stroke();
-    // Boards.
-    g.strokeStyle = 'rgba(43,33,24,.18)'; g.lineWidth = 2;
-    for (let x = x0 + 24; x < x1; x += 24) { g.beginPath(); g.moveTo(x, base); g.lineTo(x, Math.max(top - 90 * (1 - Math.abs(x - mid) / (mid - x0)), top - 90)); g.stroke(); }
-    // Roof trim.
-    g.strokeStyle = PAPER; g.lineWidth = 9; g.beginPath(); g.moveTo(x0 - 16, top + 10); g.lineTo(mid, top - 96); g.lineTo(x1 + 16, top + 10); g.stroke();
-    g.strokeStyle = INK; g.lineWidth = 2; g.beginPath(); g.moveTo(x0 - 20, top + 15); g.lineTo(mid, top - 101); g.lineTo(x1 + 20, top + 15); g.stroke();
-    // Hayloft window.
-    g.fillStyle = '#3A2A1B'; g.fillRect(mid - 26, top - 46, 52, 40); g.strokeStyle = PAPER; g.lineWidth = 5; g.strokeRect(mid - 26, top - 46, 52, 40);
-    g.fillStyle = '#E2C46A'; g.beginPath(); g.moveTo(mid - 22, top - 8); g.lineTo(mid - 8, top - 22); g.lineTo(mid + 10, top - 12); g.lineTo(mid + 22, top - 8); g.closePath(); g.fill();
-    // Big doors with the white X.
-    const dw = 120; const dh = 110;
-    g.fillStyle = '#9E3523'; g.fillRect(mid - dw / 2, base - dh, dw, dh);
-    g.strokeStyle = PAPER; g.lineWidth = 6; g.strokeRect(mid - dw / 2, base - dh, dw, dh);
-    g.beginPath(); g.moveTo(mid, base - dh); g.lineTo(mid, base);
-    g.moveTo(mid - dw / 2, base - dh); g.lineTo(mid, base); g.lineTo(mid - dw / 2, base);
-    g.moveTo(mid + dw / 2, base - dh); g.lineTo(mid, base); g.lineTo(mid + dw / 2, base); g.stroke();
-    g.strokeStyle = INK; g.lineWidth = 2; g.strokeRect(mid - dw / 2 - 3, base - dh - 3, dw + 6, dh + 3);
-    // Sign.
-    g.fillStyle = PAPER; g.strokeStyle = INK; g.lineWidth = 2; g.fillRect(mid - 60, top + 6, 120, 26); g.strokeRect(mid - 60, top + 6, 120, 26);
-    g.fillStyle = INK; g.font = '900 15px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('THE BARN', mid, top + 20);
-    // Lantern.
-    if (this.tod > 0.7) { g.fillStyle = `rgba(255,214,90,${(this.tod - 0.7) * 1.2})`; g.beginPath(); g.arc(x1 - 40, top + 40, 26, 0, Math.PI * 2); g.fill(); }
-    g.fillStyle = '#FFD23F'; g.beginPath(); g.arc(x1 - 40, top + 40, 9, 0, Math.PI * 2); g.fill(); g.stroke();
+  /** Sliding doors open as the horse comes near the barn. */
+  private barn(g: CanvasRenderingContext2D, t: number): void {
+    const mid = (BARN.x0 + BARN.x1) / 2; const base = this.sy(BARN.y1) + 8; const W = 280;
+    g.fillStyle = 'rgba(43,33,24,.18)'; g.beginPath(); g.ellipse(mid + 14, base - 2, W * 0.55, 14, 0, 0, Math.PI * 2); g.fill();
+    const { h } = drawArt(g, 'barn_open', mid, base, W);
+    const left = mid - W / 2;
+    // Doors slide along the front wall.
+    const dl = left + W * 0.235; const dw = W * 0.2535; const dy = base - h * (1 - 0.624); const dh = h * 0.363;
+    const p = this.barnOpen; const slide = dw * 0.96 * p;
+    const door = ranchImg('door');
+    if (ready(door)) { g.drawImage(door, dl - slide, dy, dw, dh); g.drawImage(door, dl + dw + slide, dy, dw, dh); }
+    // Lantern by the door, glowing at dusk.
+    const lx = left + W * 0.82; const ly = base - h * 0.5;
+    if (this.tod > 0.7) { const a = (this.tod - 0.7) * 1.6; const gr = g.createRadialGradient(lx, ly, 2, lx, ly, 60); gr.addColorStop(0, `rgba(255,214,90,${a})`); gr.addColorStop(1, 'rgba(255,214,90,0)'); g.fillStyle = gr; g.beginPath(); g.arc(lx, ly, 60, 0, Math.PI * 2); g.fill(); }
+    drawArt(g, 'lantern', lx, ly + 22, 24);
+    // Hanging sign, swinging a touch.
+    g.save(); g.translate(left + W + 6, base - h * 0.62); g.rotate(Math.sin(t * 1.1) * 0.04);
+    drawArt(g, 'sign', 40, 74, 84); g.restore();
+    // Weathervane turning on the roof.
+    g.save(); g.translate(mid, base - h + 6); g.scale(Math.cos(t * 0.5), 1); drawArt(g, 'vane', 0, 0, 46); g.restore();
   }
 
   private trough(g: CanvasRenderingContext2D, x: number, y: number): void {
     const sy = this.sy(y);
-    g.fillStyle = 'rgba(43,33,24,.2)'; g.beginPath(); g.ellipse(x + 6, sy + 4, 80, 14, 0, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = INK; g.lineWidth = 2.5;
-    g.fillStyle = '#7A5634'; g.fillRect(x - 62, sy - 18, 10, 18); g.fillRect(x + 52, sy - 18, 10, 18);
-    g.beginPath(); g.moveTo(x - 72, sy - 56); g.lineTo(x + 72, sy - 56); g.lineTo(x + 60, sy - 16); g.lineTo(x - 60, sy - 16); g.closePath();
-    g.fillStyle = '#A06A3E'; g.fill(); g.stroke();
-    g.fillStyle = '#E2C46A'; g.beginPath(); g.ellipse(x, sy - 56, 70, 10, 0, 0, Math.PI * 2); g.fill(); g.stroke();
-    g.strokeStyle = '#B8962F'; g.lineWidth = 2; for (let i = -50; i <= 50; i += 14) { g.beginPath(); g.moveTo(x + i, sy - 58); g.lineTo(x + i + 8, sy - 64); g.stroke(); }
-    // Carrots peeking out.
-    g.fillStyle = '#E2793B'; g.strokeStyle = INK; g.lineWidth = 1.5;
-    for (const dx of [-30, 18]) { g.beginPath(); g.moveTo(x + dx, sy - 60); g.lineTo(x + dx + 18, sy - 66); g.lineTo(x + dx + 4, sy - 54); g.closePath(); g.fill(); g.stroke(); }
+    g.fillStyle = 'rgba(43,33,24,.2)'; g.beginPath(); g.ellipse(x + 6, sy + 2, 88, 13, 0, 0, Math.PI * 2); g.fill();
+    drawArt(g, 'trough', x, sy + 4, 170);
   }
 
-  private hay(g: CanvasRenderingContext2D, x: number, y: number): void {
-    const sy = this.sy(y);
-    g.fillStyle = 'rgba(43,33,24,.18)'; g.fillRect(x - 40, sy - 4, 90, 12);
-    g.fillStyle = '#E2C46A'; g.strokeStyle = '#B8962F'; g.lineWidth = 3;
-    g.beginPath(); g.roundRect(x - 44, sy - 44, 88, 44, 8); g.fill(); g.stroke();
-    g.strokeStyle = '#6B4A2B'; g.beginPath(); g.moveTo(x - 20, sy - 44); g.lineTo(x - 20, sy); g.moveTo(x + 20, sy - 44); g.lineTo(x + 20, sy); g.stroke();
+  private hay(g: CanvasRenderingContext2D, b: { x: number; y: number; art: RanchArt; w: number }): void {
+    const sy = this.sy(b.y);
+    g.fillStyle = 'rgba(43,33,24,.2)'; g.beginPath(); g.ellipse(b.x + 4, sy + 2, b.w * 0.5, 10, 0, 0, Math.PI * 2); g.fill();
+    drawArt(g, b.art, b.x, sy + 6, b.w);
+  }
+
+  /** Loose scenery that dresses the ranch (depth-sorted with everything else). */
+  private decor(g: CanvasRenderingContext2D, t: number): { y: number; draw: () => void }[] {
+    const prop = (art: RanchArt, x: number, y: number, w: number, shadow = true) => ({ y, draw: () => {
+      const sy = this.sy(y);
+      if (shadow) { g.fillStyle = 'rgba(43,33,24,.18)'; g.beginPath(); g.ellipse(x + 3, sy + 1, w * 0.45, Math.max(5, w * 0.07), 0, 0, Math.PI * 2); g.fill(); }
+      drawArt(g, art, x, sy + 4, w);
+    } });
+    const reeds = (art: RanchArt, x: number, y: number, w: number, ph: number) => ({ y, draw: () => drawSway(g, art, x, this.sy(y) + 4, w, Math.sin(t * 1.4 + ph) * 3.5, 1.2) });
+    return [
+      prop('rack', 1580, 170, 160),
+      prop('barrow', 470, 292, 118),
+      prop('sacks', 600, 150, 64),
+      prop('bucket_w', 262, 214, 34, false),
+      prop('hay_pile', 800, 372, 76),
+      prop('bucket', 780, 262, 34, false),
+      prop('hay_pile', 1840, 232, 76),
+      prop('bale_broken', 1240, 700, 118),
+      prop('stump', 1130, 330, 70),
+      prop('rock', 1470, 335, 52),
+      prop('flowers', 1340, 330, 26, false),
+      prop('flowers', 1215, 262, 24, false),
+      reeds('reeds_a', POND.x + POND.rx + 28, POND.y - 24, 76, 0),
+      reeds('reeds_b', POND.x + POND.rx + 2, POND.y + 52, 50, 1.7),
+      reeds('reeds_c', POND.x - POND.rx - 14, POND.y - 66, 42, 3.1),
+      prop('rocks', POND.x - POND.rx - 30, POND.y + 78, 86, false),
+    ];
+  }
+
+  private drawPond(g: CanvasRenderingContext2D, t: number): void {
+    const cx = POND.x; const cy = this.sy(POND.y);
+    const W = 420; const base = drawArt(g, 'pond', cx, cy + 108, W, 0.74);
+    void base;
+    // Twinkling sparkles on the water.
+    for (let i = 0; i < 5; i++) {
+      const a = (t * 0.55 + i * 0.37) % 1; const k = Math.sin(a * Math.PI);
+      const px = cx - 90 + ((i * 53) % 180) + Math.sin(i * 7) * 10; const py = cy - 18 + ((i * 29) % 56) - 28;
+      g.globalAlpha = k * 0.9; drawArt(g, 'sparkle', px, py + 7, 14 + k * 6); g.globalAlpha = 1;
+    }
+    // Slow ripples spreading and fading.
+    for (let i = 0; i < 2; i++) {
+      const a = ((t * 0.22 + i * 0.5) % 1); const w = 70 + a * 90;
+      const rx = cx + (i ? 40 : -50); const ry = cy + (i ? 14 : -10);
+      drawArt(g, i ? 'ripple_b' : 'ripple_a', rx, ry + w * 0.2, w, 0.7, (1 - a) * 0.8);
+    }
+    // A flowering pad that bobs, with the frog hopping onto it now and then.
+    const bob = Math.sin(t * 1.6) * 1.5;
+    drawArt(g, 'pad_flower', cx - 26, cy - 22 + bob, 40);
+    const hop = (t % 7) / 7; const jumping = hop > 0.9;
+    const jh = jumping ? Math.sin((hop - 0.9) * 10 * Math.PI) * 14 : 0;
+    drawArt(g, 'frog', cx + 56, cy + 14 + bob - jh, 24);
+    // The little dock.
+    drawArt(g, 'dock', cx - POND.rx - 70, cy + 30, 190, 0.9);
   }
 
   private gateSign(g: CanvasRenderingContext2D, x: number, y: number): void {
@@ -700,27 +877,35 @@ export class Ranch {
   }
 
   /** A post-and-rail fence along a row of depth y. */
+  /** Felt post-and-rail fence (post and rail cut-outs, a few ivy bays). Posts every 100. */
   private fenceRun(g: CanvasRenderingContext2D, a: number, b: number, y: number, x0: number, x1: number, gap: [number, number] | null): void {
     const sy = this.sy(y);
-    g.strokeStyle = INK; g.lineWidth = 2;
-    g.fillStyle = PAPER;
     const l = Math.max(a, x0); const r = Math.min(b, x1);
-    for (const h of [32, 16]) { g.fillRect(l, sy - h - 5, r - l, 7); g.strokeRect(l, sy - h - 5, r - l, 7); }
-    for (let x = a; x <= b; x += 80) { if (x < x0 - 20 || x > x1 + 20 || (gap && x > gap[0] && x < gap[1])) continue; g.fillRect(x - 5, sy - 44, 10, 44); g.strokeRect(x - 5, sy - 44, 10, 44); }
+    const rail = ranchImg('f_rail');
+    if (ready(rail) && r > l) for (const h of [36, 18]) g.drawImage(rail, l, sy - h - 6, r - l, 9);
+    const first = Math.ceil((l - 60 - a) / 100);
+    for (let i = Math.max(0, first); a + i * 100 <= r + 60 && a + i * 100 <= b; i++) {
+      const x = a + i * 100;
+      if (gap && x > gap[0] && x < gap[1]) continue;
+      if (this.ivyBay(i, y)) drawArt(g, 'f_ivy', x + 50, sy + 3, 100);
+      drawArt(g, 'f_post', x, sy + 3, 13, 1);
+    }
   }
 
+  private ivyBay(i: number, y: number): boolean { return y < 300 && i % 7 === 3; }
+
   private sideFence(g: CanvasRenderingContext2D, x: number, gap: [number, number] | null): void {
-    if (x < this.camX - 60 || x > this.camX + 2000) { /* still cheap; draw anyway */ }
-    g.strokeStyle = INK; g.lineWidth = 2; g.fillStyle = PAPER;
-    const rails = (ya: number, yb: number) => { for (const h of [32, 16]) { g.beginPath(); g.moveTo(x - 3, this.sy(ya) - h); g.lineTo(x + 3, this.sy(ya) - h - 5); g.lineTo(x + 3, this.sy(yb) - h - 5); g.lineTo(x - 3, this.sy(yb) - h); g.closePath(); g.fill(); g.stroke(); } };
+    const rail = ranchImg('f_rail');
+    const rails = (ya: number, yb: number) => {
+      if (!ready(rail)) return;
+      for (const h of [36, 18]) { const top = this.sy(ya) - h; const len = this.sy(yb) - this.sy(ya); g.save(); g.translate(x + 4.5, top); g.rotate(Math.PI / 2); g.drawImage(rail, 0, 0, len, 9); g.restore(); }
+    };
     if (gap) { rails(FENCE.y0, gap[0]); rails(gap[1], FENCE.y1); } else rails(FENCE.y0, FENCE.y1);
-    for (let y = FENCE.y0; y <= FENCE.y1; y += 80) { if (gap && y > gap[0] && y < gap[1]) continue; g.fillRect(x - 5, this.sy(y) - 44, 10, 44); g.strokeRect(x - 5, this.sy(y) - 44, 10, 44); }
+    for (let y = FENCE.y0; y <= FENCE.y1; y += 100) { if (gap && y > gap[0] - 30 && y < gap[1] + 30) continue; drawArt(g, 'f_post', x, this.sy(y) + 3, 13); }
     if (gap) {
-      // An open gate swung outward.
-      const ya = this.sy(gap[0]);
-      g.fillStyle = PAPER;
-      g.beginPath(); g.moveTo(x, ya - 44); g.lineTo(x + 90, ya - 64); g.lineTo(x + 90, ya - 14); g.lineTo(x, ya); g.closePath(); g.fill(); g.stroke();
-      g.beginPath(); g.moveTo(x, ya - 22); g.lineTo(x + 90, ya - 40); g.stroke();
+      // The training gate stands open: a chunky post at each end with its leaf swung back.
+      drawArt(g, 'f_gate_a', x + 14, this.sy(gap[0]) + 4, 46);
+      drawArt(g, 'f_gate_b', x - 14, this.sy(gap[1]) + 4, 46);
     }
   }
 }
