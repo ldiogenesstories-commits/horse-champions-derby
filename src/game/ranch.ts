@@ -6,6 +6,7 @@ import type { HorseDef } from '../sim/types';
 import type { Look } from './horseBody';
 import { puppetBackFrames, puppetFrames, puppetFrontFrames, type MoodMode } from './puppet';
 import { RanchLife } from './ranchLife';
+import { knock, splash } from './sfx';
 import { drawArt, drawSway, ranchImg, ready, type RanchArt } from './ranchArt';
 import type { FriendId } from './critters';
 
@@ -59,6 +60,9 @@ const BALES: { x: number; y: number; art: RanchArt; w: number }[] = [
 ];
 const BALE_R = 46;
 const POND = { x: 1720, y: 660, rx: 150, ry: 120 };
+const WADE_SPEED = 80; // top speed while splashing through the pond
+// The rope swing on the big tree: world x of the seat, the tree's depth row, rope length (screen units).
+const SWING = { x: 1364, y: 245, len: 51 };
 const JUMP_SPEED = 230; // need at least this much pace to take off
 const JUMP_MAX = 380; // longest leap
 const BARN = { x0: 140, x1: 520, y0: 60, y1: 160 };
@@ -116,6 +120,11 @@ export class Ranch {
   private gait: Gait = 'stand';
   private still = 0; // seconds without input
   private paw = 0;
+  private wading = false;
+  private wet = 0; // seconds of dripping after leaving the pond
+  private swingA = 0; // swing angle (radians, + = toward the right)
+  private swingV = 0;
+  private treeShake = 0;
   private near: Station | null = null;
   private jump: { t: number; dur: number; h: number } | null = null;
   private scene: Scene | null = null;
@@ -325,6 +334,47 @@ export class Ranch {
     return Math.hypot((x - POND.x) / (POND.rx + pad), (y - POND.y) / (POND.ry + pad * 0.6)) < 1;
   }
 
+  /** Is the horse standing in the water itself (not just near the edge)? */
+  private inPond(x: number, y: number): boolean {
+    return Math.hypot((x - POND.x) / (POND.rx - 20), (y - POND.y) / (POND.ry - 16)) < 1;
+  }
+
+  /** Throw up water droplets around the hooves. */
+  private splashAt(x: number, y: number, n: number, power: number): void {
+    const sy = this.sy(y);
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI;
+      this.bits.push({ x: x + (Math.random() - 0.5) * 80, y: sy - 4, vx: Math.cos(a) * 90 * power, vy: -(90 + Math.random() * 120) * power, life: 0.5 + Math.random() * 0.3, c: Math.random() < 0.5 ? '#BFE3EE' : '#FFFBF2' });
+    }
+  }
+
+  /** Trotting or cantering through the rope swing sends it flying (and knocking the trunk). */
+  private bumpSwing(vx: number, dt: number): void {
+    const near = Math.abs(this.x - SWING.x) < 46 && this.y > SWING.y - 20 && this.y < SWING.y + 85;
+    if (near && this.speed > 40) {
+      const dir = Math.abs(vx) > 20 ? Math.sign(vx) : (this.swingV >= 0 ? 1 : -1);
+      const sp = Math.min(this.speed, 320);
+      this.swingV = Math.max(-5, Math.min(5, this.swingV + dir * sp * sp * 0.00013 * dt));
+    }
+    // Pendulum with a little damping.
+    this.swingV += (-11 * Math.sin(this.swingA) - 0.7 * this.swingV) * dt;
+    this.swingA += this.swingV * dt;
+    // The seat meets the trunk when it swings left far enough.
+    const minA = -Math.asin(17 / SWING.len);
+    if (this.swingA < minA) {
+      const hit = Math.abs(this.swingV);
+      this.swingA = minA;
+      this.swingV = hit * 0.45;
+      if (hit > 0.6) {
+        knock(Math.min(1, hit / 4));
+        this.treeShake = Math.min(1.2, this.treeShake + hit * 0.25);
+        for (let i = 0; i < Math.min(6, Math.round(hit * 2)); i++) this.bits.push({ x: SWING.x - 120 + Math.random() * 140, y: this.sy(245) - 260 - Math.random() * 60, vx: (Math.random() - 0.5) * 40, vy: 10, life: 1.4, c: Math.random() < 0.5 ? '#4F8A5B' : '#6FAE66' });
+      }
+    }
+    this.swingA = Math.min(1.25, this.swingA);
+    this.treeShake = Math.max(0, this.treeShake - dt * 1.5);
+  }
+
   private blockedSolid(x: number, y: number): boolean {
     if (x < FENCE.x0 + HORSE_R || x > FENCE.x1 - HORSE_R || y < FENCE.y0 + HORSE_R * 0.6 || y > FENCE.y1 - HORSE_R * 0.4) return true;
     if (x > BARN.x0 - HORSE_R && x < BARN.x1 + HORSE_R && y < BARN.y1 + HORSE_R * 0.5) return true;
@@ -480,10 +530,19 @@ export class Ranch {
       const dx = nx - o.x; const dy = ny - o.y; const d = Math.hypot(dx, dy); const min = o.r + pad;
       if (d < min && d > 0.01) { nx = o.x + (dx / d) * min; ny = o.y + (dy / d) * min; }
     }
-    { // pond (ellipse)
-      const ex = (nx - POND.x) / (POND.rx + pad); const ey = (ny - POND.y) / (POND.ry + pad * 0.6); const e = Math.hypot(ex, ey);
-      if (e < 1 && e > 0.01) { nx = POND.x + (ex / e) * (POND.rx + pad); ny = POND.y + (ey / e) * (POND.ry + pad * 0.6); }
-    }
+    // The pond: at a canter you leap it (above); slower, you wade right in and splash through.
+    const wasWading = this.wading;
+    this.wading = this.inPond(nx, ny);
+    if (this.wading) {
+      if (!wasWading) { // plunge: slow right down with a big splash
+        this.speed = Math.min(this.speed, WADE_SPEED + 20);
+        this.splashAt(nx, ny, 14, 1);
+        splash(true);
+      }
+      this.speed = Math.min(this.speed, WADE_SPEED + (this.speed > WADE_SPEED ? -60 * dt : 0));
+      const k = WADE_SPEED / Math.max(WADE_SPEED, Math.hypot(vx, vy));
+      nx = this.x + (nx - this.x) * k; ny = this.y + (ny - this.y) * k;
+    } else if (wasWading) { this.wet = 2.5; this.splashAt(nx, ny, 6, 0.6); splash(false); }
     const moved = Math.hypot(nx - this.x, ny - this.y);
     if (this.speed > 1 && (vx !== 0 || vy !== 0) && moved < this.speed * dt * 0.35 && mag >= 0.12) {
       // Pressed into a rail: turn along it.
@@ -495,7 +554,13 @@ export class Ranch {
     if (gait !== this.gait) { this.gait = gait; this.hooks.onGait?.(gait); }
     const prevBeat = Math.floor(this.phase * 2);
     this.phase = (this.phase + moved / STRIDE[gait === 'stand' ? 'walk' : gait]) % 1;
-    if (gait !== 'stand' && Math.floor(this.phase * 2) !== prevBeat) this.hooks.onHoof?.(gait);
+    if (gait !== 'stand' && Math.floor(this.phase * 2) !== prevBeat) {
+      if (this.wading) { splash(false); this.splashAt(this.x, this.y, 5, 0.5); } else this.hooks.onHoof?.(gait);
+    }
+    // Dripping for a little while after climbing out.
+    if (this.wet > 0) { this.wet -= dt; if (Math.random() < dt * 8) this.bits.push({ x: this.x + (Math.random() - 0.5) * 90, y: this.sy(this.y) - 30 - Math.random() * 40, vx: 0, vy: 10, life: 0.5, c: '#BFE3EE' }); }
+    if (this.wading && this.still > 0.5 && Math.random() < dt * 0.8) this.splashAt(this.x, this.y, 2, 0.3); // idle ripples
+    this.bumpSwing(vx, dt);
     // Which way the paper horse faces (screen space: depth is squashed).
     if (actual > 12) {
       const sx = vx || Math.cos(this.heading); const sy = (vy || Math.sin(this.heading)) * TILT;
@@ -522,7 +587,7 @@ export class Ranch {
     this.tod += (this.todTarget - this.tod) * Math.min(1, dt * 0.6);
     { const near = Math.hypot(this.x - 330, (this.y - 230) * 1.2) < 300 ? 1 : 0; this.barnOpen += (near - this.barnOpen) * Math.min(1, dt * 2.2); }
     this.life.tod = this.tod;
-    const grazing = !this.jump && !this.scene && this.still > 3.5 && this.gait === 'stand' && this.facing !== 'back';
+    const grazing = !this.jump && !this.scene && !this.wading && this.still > 3.5 && this.gait === 'stand' && this.facing !== 'back';
     const lv = this.life.update(dt, { x: this.x, y: this.y, speed: this.jump ? 0 : this.speed, heading: this.heading, facing: this.facing, moving: this.speed > 20 && !this.scene, grazing, lift: this.jump ? Math.sin(Math.PI * Math.min(1, this.jump.t / this.jump.dur)) * this.jump.h : 0, tilt: this.jump && (this.facing === 'left' || this.facing === 'right') ? (this.facing === 'right' ? -1 : 1) * Math.cos(Math.PI * this.jump.t / this.jump.dur) * 0.22 : 0, flip: this.facing === 'left' || (grazing && this.facing === 'front' && this.heading > Math.PI / 2) });
     if (lv.goTo && !this.scene) this.target = { x: lv.goTo.x, y: lv.goTo.y + 30 };
     const c = this.canvas;
@@ -681,9 +746,10 @@ export class Ranch {
     const sc = this.scene;
     const lying = sc?.kind === 'rest' && sc.stage === 'act' && sc.t > 0.35 && sc.t < 3.0;
     const eating = sc?.kind === 'feed' && sc.stage === 'act' && (sc.t < 1.25 || this.feedTaste !== 'favourite');
-    const grazing = eating || (!this.jump && !sc && this.still > 3.5 && this.gait === 'stand' && this.facing !== 'back');
+    const grazing = eating || (!this.jump && !sc && !this.wading && this.still > 3.5 && this.gait === 'stand' && this.facing !== 'back');
     const shrink = 1 - lift / 160;
-    g.fillStyle = 'rgba(43,33,24,.22)'; g.beginPath(); g.ellipse(x, y, (this.facing === 'left' || this.facing === 'right' || grazing ? 74 : 40) * shrink, 12 * shrink, 0, 0, Math.PI * 2); g.fill();
+    const sink = this.wading && !this.jump ? 16 : 0; // legs under the water line
+    if (!sink) { g.fillStyle = 'rgba(43,33,24,.22)'; g.beginPath(); g.ellipse(x, y, (this.facing === 'left' || this.facing === 'right' || grazing ? 74 : 40) * shrink, 12 * shrink, 0, 0, Math.PI * 2); g.fill(); }
     let img: CanvasImageSource | null | undefined;
     let w: number; let h: number; let ax: number; let ay: number;
     const pose = this.jump ? 0.3 : this.gait === 'stand' ? 0 : this.phase; // legs tucked mid-leap
@@ -721,11 +787,22 @@ export class Ranch {
     if (!img) return;
     const jig = shiver || (this.paw > 0 ? Math.sin(this.paw * 30) * 1.5 : eating ? Math.sin(performance.now() / 70) * 1.2 : 0);
     g.save();
-    g.translate(x + jig, y - lift - hop);
+    if (sink) { g.beginPath(); g.rect(x - 200, y - 400, 400, 400 - 2); g.clip(); } // hide what's under the surface
+    g.translate(x + jig, y - lift - hop + sink);
     if (this.jump && (this.facing === 'left' || this.facing === 'right')) g.rotate((this.facing === 'right' ? -1 : 1) * Math.cos(Math.PI * this.jump.t / this.jump.dur) * 0.22);
     if (this.facing === 'left' || (grazing && this.facing === 'front' && this.heading > Math.PI / 2)) g.scale(-1, 1);
     g.drawImage(img, -w * ax, -h * ay, w, h);
     g.restore();
+    if (sink) {
+      // Rings of ripples where the legs meet the water.
+      const tt = performance.now() / 1000;
+      const half = this.facing === 'left' || this.facing === 'right' ? 62 : 30;
+      g.strokeStyle = 'rgba(255,251,242,.85)'; g.lineWidth = 2.5;
+      g.beginPath(); g.ellipse(x, y - 1, half + Math.sin(tt * 4) * 4, 7, 0, 0, Math.PI * 2); g.stroke();
+      g.strokeStyle = 'rgba(255,251,242,.45)'; g.lineWidth = 2;
+      const r = (tt * 40) % 40;
+      g.beginPath(); g.ellipse(x, y, half + 10 + r, 9 + r * 0.25, 0, 0, Math.PI * 2); g.stroke();
+    }
     // A paper thought bubble shows how it feels (and then how it took your greeting).
     const feedEmote = sc?.kind === 'refuse' ? '✖' : sc?.kind === 'feed' && sc.stage === 'act' && sc.t > 1.2
       ? ({ favourite: '♥', likes: '♥', neutral: '😋', dislikes: '…', hates: '✖' } as const)[this.feedTaste] : sc?.kind === 'trough' ? '?' : '';
@@ -766,8 +843,24 @@ export class Ranch {
   private bigTree(g: CanvasRenderingContext2D, x: number, y: number, t: number): void {
     const sy = this.sy(y) + 12;
     g.fillStyle = 'rgba(43,33,24,.18)'; g.beginPath(); g.ellipse(x, sy - 6, 100, 16, 0, 0, Math.PI * 2); g.fill();
-    const sway = Math.sin(t * 0.8) * 4 + Math.sin(t * 1.9 + 1) * 1.5;
+    const sway = Math.sin(t * 0.8) * 4 + Math.sin(t * 1.9 + 1) * 1.5 + Math.sin(t * 40) * this.treeShake * 5;
     const { h } = drawSway(g, 'tree', x, sy, 330, sway);
+    // The rope swing hangs from the right branch (cut from the tree art so it can swing).
+    const k = 330 / 669;
+    const px = x - 165 + 483.5 * k + sway * Math.pow(1 - 440 / 760, 1.6);
+    const py = sy - h + 440 * (h / 760);
+    const a = this.swingA;
+    const L = SWING.len;
+    const seatX = px + Math.sin(a) * L; const seatY = py + Math.cos(a) * L;
+    const cs = Math.cos(a); const sn = Math.sin(a);
+    const half = 36.5 * k;
+    g.lineCap = 'round';
+    for (const d of [-half, half]) {
+      g.strokeStyle = '#5A3F28'; g.lineWidth = 4.5; g.beginPath(); g.moveTo(px + d, py - 2); g.lineTo(seatX + d * cs, seatY - d * sn); g.stroke();
+      g.strokeStyle = '#D8B27A'; g.lineWidth = 2.6; g.beginPath(); g.moveTo(px + d, py - 2); g.lineTo(seatX + d * cs, seatY - d * sn); g.stroke();
+    }
+    const seat = ranchImg('swing_seat');
+    if (ready(seat)) { g.save(); g.translate(seatX, seatY); g.rotate(-a); g.drawImage(seat, -58 * k, -2, 116 * k, 52 * k); g.restore(); }
     // A few leaves drifting down from the canopy.
     const leaves: RanchArt[] = ['leaf_a', 'leaf_b', 'leaf_c'];
     for (let i = 0; i < 3; i++) {
