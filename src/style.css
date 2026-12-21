@@ -1076,3 +1076,27 @@ body[data-screen="menu"] #snd { display: none; }
 .feed-gift button { background: #E6F4DF !important; border-style: dashed !important; }
 .feed-skip button { background: transparent !important; box-shadow: none !important; border-style: dotted !important; }
 .feed-skip b { font-size: 14px; }
+
+/* Ability panel: change since the last race (chip + bar segment) and a 6-week trend line */
+#pc-stats { gap: 4px; }
+.stat.trend { grid-template-columns: 34px minmax(0, 1fr) 24px 44px 46px; width: 100%; padding: 4px 4px; margin: 0; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; font-size: 13px; font-weight: 700; text-align: left; cursor: pointer; }
+.stat.trend:active, .stat.trend.open { background: rgba(43, 33, 24, 0.06); }
+.stat.trend .abbr { font-family: var(--display); letter-spacing: 0.04em; }
+.stat.trend .bar { position: relative; }
+.stat.trend .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px 0 0 6px; transition: none; }
+.stat.trend .bar b { position: absolute; top: 0; bottom: 0; background: #7FB24A; }
+.stat.trend .bar s { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(45deg, var(--red) 0 3px, transparent 3px 6px); }
+.chip { font-size: 11px; font-weight: 800; text-align: center; border-radius: 6px; padding: 2px 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.chip.up { background: #DCEBCB; color: var(--turf-dark); }
+.chip.dn { background: #F6D9D1; color: var(--red-dark); }
+.chip.eq { color: var(--ink-soft); opacity: 0.6; }
+.spark { display: block; }
+.stat-break { margin: 0 4px 6px 42px; padding: 8px 10px; background: var(--paper); border: 2px dashed #D8C7A6; border-radius: 10px; font-size: 12px; }
+.stat-break p { margin: 0; }
+.sb-head { font-weight: 800; margin-bottom: 4px !important; }
+.stat-break ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.stat-break li { display: flex; justify-content: space-between; gap: 8px; font-weight: 700; }
+.stat-break li.none { color: var(--ink-soft); font-weight: 600; }
+.stat-break li b.up { color: var(--turf); }
+.stat-break li b.dn { color: var(--red); }
+.sb-trend { margin-top: 6px !important; color: var(--ink-soft); font-weight: 700; }

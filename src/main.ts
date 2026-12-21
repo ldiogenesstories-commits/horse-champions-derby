@@ -217,7 +217,7 @@ function maybeGrowUp(): void {
     onChange: (p) => {
       if (p.stage) player.stage = p.stage;
       if (p.need) player.need = p.need;
-      if (p.gateBonus) player.stats.gate = Math.min(potentialOf(player, 'gate'), player.stats.gate + p.gateBonus);
+      if (p.gateBonus) { const g0 = player.stats.gate; player.stats.gate = Math.min(potentialOf(player, 'gate'), player.stats.gate + p.gateBonus); noteStat('gate', player.stats.gate - g0, 'Growing up'); }
       save();
     },
     onDone: () => { growing = false; renderStable(); },
@@ -236,11 +236,7 @@ function renderPaddock(): void {
   $('pc-dist').textContent = DIST_INFO[(player.distancePref ?? 'mile') as DistanceKey].label;
   renderDistance();
   $('pc-record').textContent = `${raceCount ? `${raceCount} of ${CAREER_RACES} races · ${record.w}-${record.p}-${record.s}` : `Maiden · 0 of ${CAREER_RACES} races`} · Week ${Math.min(day, CAREER_WEEKS)} of ${CAREER_WEEKS}`;
-  const stats: [string, number][] = [
-    ['Speed', player.stats.speed], ['Stamina', player.stats.stamina], ['Acceleration', player.stats.accel],
-    ['Guts', player.stats.guts], ['Gate Skill', player.stats.gate], ['Agility', player.stats.agility],
-  ];
-  $('pc-stats').innerHTML = stats.map(([k, v]) => `<div class="stat"><span>${k}</span><div class="bar"><i style="width:${v}%"></i></div><span class="num">${Math.round(v)}</span></div>`).join('');
+  $('pc-stats').innerHTML = renderStatRows();
   $('pc-conf').style.width = `${confidence}%`;
   $('pc-cap').style.left = `${confCap}%`;
   $('pc-conf-num').textContent = `${confidence} / ${confCap}`;
@@ -601,6 +597,7 @@ function showResults(r: Race): void {
   confidence = Math.min(confCap, Math.round(p.confidence * 0.6 + player.boldness * 0.4));
   fatigue = Math.min(100, fatigue + RACE_FATIGUE);
   hungerWeekEnd();
+  snapStatWeek(true);
   day++;
   rustWeeks = 0;
   rustApplied = 0;
@@ -865,7 +862,9 @@ function weekPassed(): boolean {
   if (day <= peak || declined >= MAX_DECLINE || (day - peak) % DECLINE_EVERY !== 0) return false;
   const top = (Object.keys(player.stats) as StatKey[]).sort((a, b) => player.stats[b] - player.stats[a]).slice(0, 3);
   const k = top[Math.floor(Math.random() * top.length)];
+  const k0 = player.stats[k];
   player.stats[k] = Math.max(30, player.stats[k] - 1);
+  noteStat(k, player.stats[k] - k0, 'Past its prime');
   declined++;
   if (declined === 1) growthLog.push({ text: PRIME_MSG(), cls: '' });
   return declined === 1;
@@ -1304,6 +1303,69 @@ function renderStable(): void {
 
 type StatKey = keyof HorseDef['stats'];
 const STAT_LABEL: Record<StatKey, string> = { speed: 'Speed', stamina: 'Stamina', accel: 'Acceleration', guts: 'Guts', gate: 'Gate Skill', agility: 'Agility' };
+
+// ---------- Stat changes on the Ability panel ----------
+const STAT_ORDER: StatKey[] = ['speed', 'stamina', 'accel', 'guts', 'gate', 'agility'];
+const STAT_ABBR: Record<StatKey, string> = { speed: 'SPD', stamina: 'STM', accel: 'ACC', guts: 'GUT', gate: 'GTE', agility: 'AGI' };
+interface StatNote { day: number; k: StatKey; d: number; why: string }
+interface StatWeek { day: number; race: boolean; s: Record<StatKey, number> }
+let statWeeks: StatWeek[] = []; // end-of-week snapshots (the last 8)
+let statBase: Record<StatKey, number> | null = null; // stats as of the last race (or the start of the career)
+let statBaseDay = 0;
+let statNotes: StatNote[] = []; // why each stat moved
+let statOpen: StatKey | null = null;
+function noteStat(k: StatKey, d: number, why: string): void {
+  if (Math.abs(d) < 0.05) return;
+  statNotes.push({ day, k, d: Math.round(d * 10) / 10, why });
+  if (statNotes.length > 120) statNotes.splice(0, statNotes.length - 120);
+}
+/** Called at the end of every week, before the week counter moves on. */
+function snapStatWeek(race: boolean): void {
+  statWeeks.push({ day, race, s: { ...player.stats } });
+  if (statWeeks.length > 8) statWeeks.splice(0, statWeeks.length - 8);
+  if (race) { statBase = { ...player.stats }; statBaseDay = day; }
+}
+function sparkSVG(vals: number[], color: string): string {
+  const w = 46, h = 18;
+  if (vals.length < 2) return `<svg class="spark" width="${w}" height="${h}" aria-hidden="true"><line x1="2" x2="${w - 2}" y1="${h / 2}" y2="${h / 2}" stroke="${color}" stroke-width="1.8" stroke-dasharray="2 3" stroke-linecap="round"/></svg>`;
+  const lo = Math.min(...vals) - 1, hi = Math.max(...vals) + 1;
+  const pts = vals.map((v, i) => [2 + i * (w - 4) / (vals.length - 1), h - 2 - (v - lo) / (hi - lo) * (h - 4)]);
+  const last = pts[pts.length - 1];
+  return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline points="${pts.map((p) => p.map((n) => n.toFixed(1)).join(',')).join(' ')}" fill="none" stroke="${color}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="2.6" fill="${color}"/></svg>`;
+}
+function renderStatRows(): string {
+  if (!statBase) { statBase = { ...player.stats }; statBaseDay = day - 1; }
+  return STAT_ORDER.map((k) => {
+    const v = player.stats[k];
+    const now = Math.round(v), was = Math.round(statBase![k]);
+    const d = now - was;
+    const lo = Math.min(v, statBase![k]);
+    const seg = d > 0 ? `<b style="left:${lo}%;width:${v - lo}%"></b>` : d < 0 ? `<s style="left:${v}%;width:${statBase![k] - v}%"></s>` : '';
+    const chip = d > 0 ? `<span class="chip up">▲ +${d}</span>` : d < 0 ? `<span class="chip dn">▼ ${d}</span>` : `<span class="chip eq">–</span>`;
+    const trend = [...statWeeks.slice(-6).map((w) => w.s[k]), v];
+    const six = Math.round(trend[trend.length - 1]) - Math.round(trend[0]);
+    const color = six > 0 ? '#3E6B48' : six < 0 ? '#C8452D' : '#9A8A74';
+    const open = statOpen === k;
+    return `<button type="button" class="stat trend${open ? ' open' : ''}" data-stat="${k}" aria-expanded="${open}" aria-label="${STAT_LABEL[k]} ${now}${d ? `, ${d > 0 ? 'up' : 'down'} ${Math.abs(d)} since the last race` : ''}"><span class="abbr">${STAT_ABBR[k]}</span><div class="bar"><i style="width:${lo}%"></i>${seg}</div><span class="num">${now}</span>${chip}${sparkSVG(trend, color)}</button>${open ? statBreakdown(k, trend) : ''}`;
+  }).join('');
+}
+function statBreakdown(k: StatKey, trend: number[]): string {
+  const notes = statNotes.filter((n) => n.k === k && n.day > statBaseDay);
+  const lines = notes.length
+    ? notes.map((n) => `<li><span>Wk ${n.day} · ${n.why}</span><b class="${n.d > 0 ? 'up' : 'dn'}">${n.d > 0 ? '+' : ''}${n.d.toFixed(1)}</b></li>`).join('')
+    : `<li class="none">No change since the last race yet. Train ${STAT_LABEL[k]} to move it.</li>`;
+  const weeks = trend.length - 1;
+  const span = weeks ? `<p class="sb-trend">Last ${weeks} week${weeks > 1 ? 's' : ''}: ${Math.round(trend[0])} → ${Math.round(trend[trend.length - 1])}</p>` : '';
+  return `<div class="stat-break"><p class="sb-head">${STAT_LABEL[k]} since the last race</p><ul>${lines}</ul>${span}</div>`;
+}
+$('pc-stats').addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-stat]');
+  if (!b) return;
+  const k = b.dataset.stat as StatKey;
+  statOpen = statOpen === k ? null : k;
+  $('pc-stats').innerHTML = renderStatRows();
+});
+
 interface DrillDef { id: string; name: string; trains: string; main?: StatKey; side?: StatKey; ready: boolean; fatigue?: number; trust?: boolean }
 // Matches the work plan's training table (Section 19).
 const DRILLS: DrillDef[] = [
@@ -1424,7 +1486,9 @@ function hungerWeekEnd(): void {
     growthLog.push({ text: `3 weeks without a meal: ${player.name} is distracted (−8 Confidence, a sluggish start). Next hungry week its stats start to slip!`, cls: 'big' });
   } else if (hungerStreak >= 4 && hungerLoss < 6) {
     const k = (Object.keys(player.stats) as StatKey[]).sort((a, b) => player.stats[b] - player.stats[a])[0];
+    const k0 = player.stats[k];
     player.stats[k] = Math.max(30, player.stats[k] - 1);
+    noteStat(k, player.stats[k] - k0, 'Skipped meals');
     hungerLoss++;
     growthLog.push({ text: `${hungerStreak} weeks without a meal: ${player.name}'s ${STAT_LABEL[k]} slipped by 1. Feed it at the trough!`, cls: 'big' });
   }
@@ -1589,6 +1653,7 @@ function finishDrill(d: DrillDef, r: DrillResult & { margin?: string; overWhips?
     const mainGain = side ? gain : d.id === 'swim' ? gain : gain * 1.25;
     const m0 = Math.round(player.stats[main]);
     const mainGot = grow(main, mainGain);
+    noteStat(main, mainGot, d.name);
     const fDelta = d.fatigue ?? DRILL_FATIGUE;
     fatigue = Math.max(0, Math.min(100, fatigue + fDelta));
     if (r.margin) log.push(r.margin);
@@ -1600,6 +1665,7 @@ function finishDrill(d: DrillDef, r: DrillResult & { margin?: string; overWhips?
     if (side) {
       const s0 = Math.round(player.stats[side]);
       const sideGot = grow(side, gain / 2);
+      noteStat(side, sideGot, d.name);
       log.push(`${STAT_LABEL[side]} ${s0} → ${Math.round(player.stats[side])} (+${sideGot.toFixed(1)})`);
       peakHint(side, log);
     }
@@ -1635,7 +1701,7 @@ function save(): void {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       horse: player, career, retiredCard, lastPlace, webWord, webPending, webFresh,
       stats: player.stats, confidence, confCap, trust, needRevealed, pendingBuff, raceCount, record,
-      fatigue, day, rustWeeks, rustApplied, declined, treats, pendingConfBoost, best, fedDay, drillBoost, favKnown, statBoost, weekBoostDay, boughtDay, tastesKnown, bag, hungerStreak, hungerLoss, digDay, roamTrustDay, roamTrust, quirkSeen, look, groomed, actionsLeft,
+      fatigue, day, rustWeeks, rustApplied, declined, treats, pendingConfBoost, best, fedDay, drillBoost, favKnown, statBoost, weekBoostDay, boughtDay, tastesKnown, bag, hungerStreak, hungerLoss, digDay, roamTrustDay, roamTrust, quirkSeen, statWeeks, statBase, statBaseDay, statNotes, look, groomed, actionsLeft,
     }));
     scheduleBackup();
   } catch { /* storage unavailable: play on without saving */ }
@@ -1683,6 +1749,10 @@ function load(): void {
     roamTrustDay = d.roamTrustDay ?? 0;
     roamTrust = d.roamTrust ?? 0;
     quirkSeen = !!d.quirkSeen;
+    statWeeks = d.statWeeks ?? [];
+    statBase = d.statBase ?? null;
+    statBaseDay = d.statBaseDay ?? 0;
+    statNotes = d.statNotes ?? [];
     for (const k of Object.keys(bag) as FoodId[]) delete bag[k];
     Object.assign(bag, d.bag ?? {});
     if (favKnown) tastesKnown[favoriteFeed()] = 'favourite';
@@ -1739,6 +1809,7 @@ function trainWeek(): void {
   weekArmed = 0;
   growthLog = [];
   hungerWeekEnd();
+  snapStatWeek(false);
   day++;
   actionsLeft = ACTIONS_PER_DAY;
   fatigue = Math.max(0, fatigue - 10);
