@@ -1426,6 +1426,12 @@ function openFeed(): void {
     // At the trough: a fans' gift (free, it's this week's meal) and a plain no-frills option.
     const gift = pendingGift?.from === 'crowd' ? pendingGift.food : null;
     $('feed-list').insertAdjacentHTML('afterbegin', gift ? `<li class="feed-gift"><button data-gift="${gift}"><b><span class="feed-ico">🎁</span>From the fans: ${FOODS[gift].name}${tasteTag(gift)} <span class="price">Free</span></b><span>${FOODS[gift].effect} · no action needed</span></button></li>` : '');
+    // At the trough the special is bought and eaten right away (it uses the meal and an action).
+    const spBtn = $('feed-list').querySelector<HTMLElement>('.feed-special button > span');
+    if (spBtn && !bought) spBtn.textContent = `${sp.effect} · ${sp.tier === 'rare' ? 'Rare! ' : ''}Buy it and ${player.name} eats it now`;
+    // Anything in the treat bag can be this week's meal too (no action: it's already yours).
+    const foods = (Object.keys(bag) as FoodId[]).filter((f) => (bag[f] ?? 0) > 0);
+    if (foods.length) $('feed-list').insertAdjacentHTML('beforeend', `<li class="feed-bag-head">From your treat bag</li>` + foods.map((f) => `<li class="feed-bag"><button data-bagmeal="${f}"><b><span class="feed-ico">${FOODS[f].ico}</span>${FOODS[f].name} ×${bag[f]}${tasteTag(f)}</b><span>${FOODS[f].effect} · counts as this week's meal, no action</span></button></li>`).join(''));
     $('feed-list').insertAdjacentHTML('beforeend', `<li class="feed-skip"><button data-skipmeal="1"><b>Skip: just some plain hay</b><span>Counts as eaten, no effects either way, no action</span></button></li>`);
   }
   $('feed-panel').hidden = false;
@@ -1437,9 +1443,26 @@ let hungerStreak = 0; // weeks in a row without eating
 let hungerLoss = 0; // stat points lost to hunger this career (max 6)
 
 /** The horse walks to the trough and eats (or refuses a food it hates: no action used). */
-function serveMeal(f: FoodId, free = false): void {
+type MealFrom = 'board' | 'gift' | 'bag' | 'bought';
+function serveMeal(f: FoodId, from: MealFrom = 'board'): void {
   if (!ranch) return;
+  const free = from === 'gift' || from === 'bag';
   if (!free && !needAction()) return;
+  if (from === 'bought') {
+    // Paid for at the trough: the money is spent now, and the horse eats it as this week's meal.
+    const price = board().price;
+    if (wallet() < price) { ranchToast(`Not enough Horse Dollars for ${FOODS[f].name} (${hd(price)}).`, true); return; }
+    spend(price);
+    coinSound();
+    boughtDay = day;
+    save();
+  }
+  if (from === 'bag') {
+    if ((bag[f] ?? 0) <= 0) return;
+    bag[f]!--;
+    if (!bag[f]) delete bag[f];
+    save();
+  }
   closeSheet();
   const t = tastes()[f];
   const r = ranch;
@@ -1447,11 +1470,15 @@ function serveMeal(f: FoodId, free = false): void {
     if (t === 'hates') {
       tastesKnown[f] = 'hates';
       save();
-      r.troughRefuse(() => { ranchToast(`${player.name} sniffs the ${FOODS[f].name.toLowerCase()} and turns away. It won't touch it! The meal is skipped, no action used.`, true); endMoment(); });
+      // Bought or bag food isn't wasted: it goes (back) into the treat bag.
+      const kept = from === 'bought' || from === 'bag';
+      if (kept) { bag[f] = (bag[f] ?? 0) + 1; save(); }
+      r.troughRefuse(() => { ranchToast(`${player.name} sniffs the ${FOODS[f].name.toLowerCase()} and turns away. It won't touch it!${kept ? ' It goes in the treat bag instead.' : ''} No meal this time, no action used.`, true); endMoment(); });
       return;
     }
     r.troughEat(t, () => {
       if (free) { fedDay = day; const { lead, notes } = eat(f); stableMsg(`${lead} ${notes.join(' ')}`); save(); renderStable(); }
+      else if (from === 'bought' && !hungry()) { const { lead, notes } = eat(f); stableMsg(`${lead} ${notes.join(' ')}`); save(); renderStable(); }
       else feed(f);
       renderRanchHud();
       setTimeout(endMoment, 1500);
@@ -1502,8 +1529,9 @@ function buySpecial(): void {
   coinSound();
   boughtDay = day;
   bag[bd.special] = (bag[bd.special] ?? 0) + 1;
-  stableMsg(`Bought ${FOODS[bd.special].name}. It's in the treat bag, saved for when you need it.`);
   save();
+  if (onRanch()) { ranchToast(`Bought ${FOODS[bd.special].name}. It's in the treat bag, saved for when you need it.`); openFeed(); renderRanchHud(); return; }
+  stableMsg(`Bought ${FOODS[bd.special].name}. It's in the treat bag, saved for when you need it.`);
   openFeed();
   renderStable();
 }
@@ -1835,10 +1863,16 @@ $('go-groom').addEventListener('click', openGrooming);
 $('go-jockey').addEventListener('click', openJockeyRoom);
 $('feed-close').addEventListener('click', () => { $('feed-panel').hidden = true; if (onRanch()) { closeSheet(); endMoment(); } });
 $('feed-list').addEventListener('click', (e) => {
-  if ((e.target as HTMLElement).closest('button[data-buy]')) { buySpecial(); return; }
+  if ((e.target as HTMLElement).closest('button[data-buy]')) {
+    if (onRanch() && ranch && hungry()) { if (boughtDay !== day) { pendingGift = null; serveMeal(board().special, 'bought'); } return; }
+    buySpecial();
+    return;
+  }
+  const bm = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-bagmeal]');
+  if (bm) { pendingGift = null; serveMeal(bm.dataset.bagmeal as FoodId, 'bag'); return; }
   if ((e.target as HTMLElement).closest('button[data-skipmeal]')) { pendingGift = null; skipMeal(); return; }
   const gb = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-gift]');
-  if (gb) { career.crowdGifts++; pendingGift = null; serveMeal(gb.dataset.gift as FoodId, true); return; }
+  if (gb) { career.crowdGifts++; pendingGift = null; serveMeal(gb.dataset.gift as FoodId, 'gift'); return; }
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-feed]');
   if (!b) return;
   if (onRanch() && ranch) serveMeal(b.dataset.feed as FeedId);

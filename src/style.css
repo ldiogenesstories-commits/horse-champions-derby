@@ -1100,3 +1100,5 @@ body[data-screen="menu"] #snd { display: none; }
 .stat-break li b.up { color: var(--turf); }
 .stat-break li b.dn { color: var(--red); }
 .sb-trend { margin-top: 6px !important; color: var(--ink-soft); font-weight: 700; }
+.feed-bag-head { list-style: none; margin: 6px 2px 0; font-size: 12px; font-weight: 800; color: var(--ink-soft); text-transform: uppercase; letter-spacing: 0.05em; }
+.feed-bag button { background: #EEF3FB !important; border-style: dashed !important; }
