@@ -88,7 +88,8 @@ export class RanchLife {
   setView(x0: number, x1: number): void { this.view = { x0, x1 }; }
 
   /** A pleasant visit now and then: a few butterflies, a pair of songbirds, or a rabbit. */
-  private visit(): void {
+  /** A pleasant visit now and then (or right now, as a surprise). */
+  visit(): void {
     const roll = Math.random();
     const kind: Wild = roll < 0.4 ? 'butterfly' : roll < 0.75 ? 'bird' : 'rabbit';
     const n = kind === 'butterfly' ? 2 + Math.floor(Math.random() * 2) : kind === 'bird' ? 2 : 1;

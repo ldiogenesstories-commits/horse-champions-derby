@@ -26,7 +26,7 @@ const FB_FRAMES = 6;
 const SIDE_W = 170; // world-screen width of the side sprite
 const K = SIDE_W / 320; // svg px -> world-screen units
 
-export type StationId = 'barn' | 'feed' | 'shade' | 'train';
+export type StationId = 'barn' | 'feed' | 'shade' | 'train' | 'dig';
 export interface Station { id: StationId; x: number; y: number; label: string; hint: string }
 export const STATIONS: Station[] = [
   { id: 'barn', x: 330, y: 205, label: 'Barn', hint: 'Grooming, jockey, treats & more' },
@@ -36,7 +36,11 @@ export const STATIONS: Station[] = [
 ];
 
 type Facing = 'right' | 'left' | 'front' | 'back';
-export type Cutscene = 'rest' | 'gate' | 'feed' | 'greet' | 'trough' | 'refuse';
+export type Cutscene = 'rest' | 'gate' | 'feed' | 'greet' | 'trough' | 'refuse' | 'quirk' | 'dig';
+/** A personality quirk the horse shows when you double-tap it (DOC's "check temperament"). */
+export type Quirk = 'kick' | 'rear' | 'shiver' | 'nod' | 'lie' | 'prance';
+const QUIRK_EMOTE: Record<Quirk, string> = { kick: '💥', rear: '‼', shiver: '💦', nod: '♪', lie: '💤', prance: '★' };
+type Pickup = { kind: 'star' | 'heart'; x: number; y: number; age: number; life: number };
 export type FeedTaste = 'hates' | 'dislikes' | 'neutral' | 'likes' | 'favourite';
 /** Post-race moods (see sim/personality) and how each shows on the ranch. */
 export type RanchMood = 'proud' | 'dejected' | 'rattled' | 'frustrated' | 'coasted' | 'overraced';
@@ -78,6 +82,10 @@ export interface RanchHooks {
   onToast?(text: string): void;
   /** A hoof hit the ground (for footstep sounds). */
   onHoof?(gait: Gait): void;
+  /** The horse was double-tapped (Check In). */
+  onCheckIn?(): void;
+  /** The horse ran through a paper star or heart. */
+  onPickup?(kind: 'star' | 'heart'): void;
 }
 
 // Sky through the day: sunrise, late morning, afternoon, golden evening (top, horizon).
@@ -141,6 +149,13 @@ export class Ranch {
   moment = false;
   hungry = false; // shows a bobbing hay bubble over the trough
   private feedTaste: FeedTaste = 'neutral';
+  private quirk: Quirk = 'nod';
+  private pickups: Pickup[] = [];
+  private nextPickup = 6;
+  private hopT = 0; // a happy little hop (s left)
+  private lastTap = 0;
+  /** This week's dig spot (null once dug, or before it's placed). */
+  digSpot: Station | null = null;
   private mood: RanchMood = 'proud';
   private react: { tier: number; anim: MoodMode | 'stand' | 'back'; hop: boolean; emote: string } | null = null;
   // Input
@@ -189,6 +204,18 @@ export class Ranch {
     });
     window.addEventListener('keydown', this.onKey);
     window.addEventListener('keyup', this.onKey);
+    // Double-tap the horse to Check In (works with either steering mode).
+    this.canvas.addEventListener('pointerdown', (e) => {
+      if (this.scene || this.moment) return;
+      const rect = this.canvas.getBoundingClientRect();
+      const wx = (e.clientX - rect.left) / this.k + this.camX;
+      const wy = (e.clientY - rect.top) / this.k + this.camY;
+      const hy = this.sy(this.y);
+      if (Math.abs(wx - this.x) > 95 || wy > hy + 20 || wy < hy - 175) return;
+      const now = performance.now();
+      if (now - this.lastTap < 380) { this.lastTap = 0; this.target = null; this.hooks.onCheckIn?.(); }
+      else this.lastTap = now;
+    });
   }
 
   private onKey = (e: KeyboardEvent) => {
@@ -263,6 +290,7 @@ export class Ranch {
   play(kind: Cutscene, done: () => void): void {
     const goal = kind === 'rest' ? { x: 1215, y: 345, face: 'right' as Facing }
       : kind === 'feed' || kind === 'trough' ? { x: 606, y: 292, face: 'right' as Facing }
+      : kind === 'dig' && this.digSpot ? { x: this.digSpot.x - 60, y: this.digSpot.y, face: 'right' as Facing }
       : { x: 2210, y: 480, face: 'right' as Facing };
     this.scene = { kind, stage: 'walk', t: 0, goal, done, fired: false };
     this.target = null; this.stick = { x: 0, y: 0 }; this.keys.clear();
@@ -286,6 +314,41 @@ export class Ranch {
   /** Sniffs it, shakes its head and turns away. */
   troughRefuse(done: () => void): void {
     this.scene = { kind: 'refuse', stage: 'act', t: 0, goal: null, done, fired: false };
+  }
+
+  /** Stop and show a personality quirk (kick, rear, shiver, nod, lie down, prance). */
+  showQuirk(q: Quirk): void {
+    if (this.scene) return;
+    this.quirk = q;
+    this.speed = 0; this.target = null;
+    this.scene = { kind: 'quirk', stage: 'act', t: 0, goal: null, done: () => {}, fired: false };
+    for (const m of ['kick', 'rear', 'rattled', 'nod', 'proud'] as MoodMode[]) void this.moodImgs(m);
+  }
+
+  /** Bring a wild visitor (butterflies, songbirds, a rabbit) over right now. */
+  surpriseVisit(): void { this.life.visit(); }
+
+  /** Place this week's dig spot (a seeded spot somewhere on the pasture), or clear it. */
+  setDigSpot(seed: number | null): void {
+    if (seed === null) { this.digSpot = null; return; }
+    let r = seed % 2147483647 || 1;
+    const rnd = () => { r = (r * 16807) % 2147483647; return r / 2147483647; };
+    for (let i = 0; i < 40; i++) {
+      const x = FENCE.x0 + 120 + rnd() * (FENCE.x1 - FENCE.x0 - 240);
+      const y = FENCE.y0 + 120 + rnd() * (FENCE.y1 - FENCE.y0 - 200);
+      if (this.blockedSolid(x, y) || this.inJumpable(x, y) || STATIONS.some((s) => Math.hypot(s.x - x, s.y - y) < 200)) continue;
+      this.digSpot = { id: 'dig', x, y, label: 'Something buried!', hint: 'Dig it up · free' };
+      return;
+    }
+  }
+
+  /** Paw and dig at this week's dig spot; `found` runs when something turns up. */
+  dig(found: () => void): void {
+    if (this.scene || !this.digSpot) return;
+    const sp = this.digSpot;
+    void this.moodImgs('frustrated');
+    this.play('dig', found);
+    this.scene!.goal = { x: sp.x - 60, y: sp.y, face: 'right' };
   }
 
   private async moodImgs(mode: MoodMode): Promise<void> {
@@ -375,6 +438,72 @@ export class Ranch {
     this.treeShake = Math.max(0, this.treeShake - dt * 1.5);
   }
 
+  /** Paper stars and hearts pop up around the pasture (near where you are) and fade away. */
+  private stepPickups(dt: number): void {
+    this.hopT = Math.max(0, this.hopT - dt);
+    for (const p of this.pickups) p.age += dt;
+    this.pickups = this.pickups.filter((p) => p.age < p.life);
+    if (this.moment) return;
+    this.nextPickup -= dt;
+    if (this.nextPickup <= 0 && this.pickups.length < 3) {
+      this.nextPickup = 7 + Math.random() * 9;
+      for (let tries = 0; tries < 12; tries++) {
+        const x = this.camX + 80 + Math.random() * 700;
+        const y = FENCE.y0 + 60 + Math.random() * (FENCE.y1 - FENCE.y0 - 100);
+        if (x < FENCE.x0 + 60 || x > FENCE.x1 - 60 || this.blockedSolid(x, y) || this.inJumpable(x, y) || Math.hypot(x - this.x, y - this.y) < 160) continue;
+        this.pickups.push({ kind: Math.random() < 0.35 ? 'heart' : 'star', x, y, age: 0, life: 14 });
+        break;
+      }
+    }
+    for (const p of this.pickups) {
+      if (p.age < 0.4 || Math.hypot(this.x - p.x, (this.y - p.y) * 1.4) > 62) continue;
+      p.age = p.life; // collected
+      this.hopT = 0.45;
+      const sy = this.sy(p.y) - 40;
+      const cols = p.kind === 'heart' ? ['#E2577A', '#F7A8B8', '#FFFBF2'] : ['#FFD23F', '#F2B134', '#FFFBF2', '#9CC3D5'];
+      for (let i = 0; i < 14; i++) { const a = Math.random() * Math.PI * 2; this.bits.push({ x: p.x, y: sy, vx: Math.cos(a) * 140, vy: Math.sin(a) * 140 - 60, life: 0.7, c: cols[i % cols.length] }); }
+      this.hooks.onPickup?.(p.kind);
+    }
+  }
+
+  private drawPickup(g: CanvasRenderingContext2D, p: Pickup, t: number): void {
+    const fade = Math.min(1, p.age / 0.4, (p.life - p.age) / 2.5);
+    const bob = Math.sin(t * 3 + p.x) * 6;
+    const x = p.x; const y = this.sy(p.y) - 46 + bob;
+    const sc = 0.8 + 0.2 * Math.min(1, p.age / 0.4);
+    g.save(); g.globalAlpha = Math.max(0, fade);
+    g.fillStyle = 'rgba(43,33,24,.16)'; g.beginPath(); g.ellipse(x, this.sy(p.y), 16, 5, 0, 0, Math.PI * 2); g.fill();
+    g.translate(x, y); g.scale(sc, sc); g.rotate(Math.sin(t * 2 + p.y) * 0.15);
+    g.strokeStyle = INK; g.lineWidth = 2.5; g.lineJoin = 'round';
+    g.beginPath();
+    if (p.kind === 'star') {
+      for (let i = 0; i < 10; i++) { const r = i % 2 ? 8 : 19; const a = -Math.PI / 2 + i * Math.PI / 5; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+      g.closePath(); g.fillStyle = '#FFD23F';
+    } else {
+      g.moveTo(0, 14); g.bezierCurveTo(-24, -2, -14, -22, 0, -9); g.bezierCurveTo(14, -22, 24, -2, 0, 14); g.closePath(); g.fillStyle = '#E2577A';
+    }
+    g.fill(); g.stroke();
+    // A paper fold crease.
+    g.strokeStyle = 'rgba(255,251,242,.6)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(-6, -4); g.lineTo(4, 6); g.stroke();
+    g.restore();
+  }
+
+  private drawDigSpot(g: CanvasRenderingContext2D, t: number): void {
+    const sp = this.digSpot;
+    if (!sp) return;
+    const x = sp.x; const y = this.sy(sp.y);
+    g.fillStyle = '#8A6A48'; g.strokeStyle = INK; g.lineWidth = 2;
+    g.beginPath(); g.ellipse(x, y, 26, 9, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.fillStyle = '#A9845C';
+    for (const [dx, dy] of [[-12, -3], [6, -5], [14, 1], [-4, 2]]) { g.beginPath(); g.arc(x + dx, y + dy, 4, 0, Math.PI * 2); g.fill(); }
+    // A glint says something's buried here.
+    const tw = (Math.sin(t * 4) + 1) / 2;
+    g.fillStyle = `rgba(255,236,150,${0.4 + tw * 0.6})`;
+    g.save(); g.translate(x + 8, y - 12); g.rotate(t);
+    g.beginPath(); for (let i = 0; i < 8; i++) { const r = i % 2 ? 2 : 7 * (0.6 + tw * 0.4); const a = i * Math.PI / 4; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.closePath(); g.fill();
+    g.restore();
+  }
+
   private blockedSolid(x: number, y: number): boolean {
     if (x < FENCE.x0 + HORSE_R || x > FENCE.x1 - HORSE_R || y < FENCE.y0 + HORSE_R * 0.6 || y > FENCE.y1 - HORSE_R * 0.4) return true;
     if (x > BARN.x0 - HORSE_R && x < BARN.x1 + HORSE_R && y < BARN.y1 + HORSE_R * 0.5) return true;
@@ -446,6 +575,23 @@ export class Ranch {
         if (sc.kind === 'gate') { this.speed = GAIT_SPEED.trot; this.gait = 'trot'; this.hooks.onGait?.('trot'); }
       }
       return false; // normal movement code walks the horse there
+    }
+    if (sc.kind === 'quirk') {
+      if (this.quirk === 'shiver') this.paw = 0;
+      if (sc.t > (this.quirk === 'lie' ? 2.8 : 2.2)) { this.scene = null; this.still = 0; }
+      return true;
+    }
+    if (sc.kind === 'dig') {
+      if (Math.random() < dt * 9) this.dust.push({ x: this.x + 70 + (Math.random() - 0.5) * 30, y: this.y + 2, r: 5 + Math.random() * 5, life: 0.6 });
+      if (sc.t > 1.9 && !sc.fired) {
+        sc.fired = true;
+        const sp = this.digSpot;
+        if (sp) for (let i = 0; i < 10; i++) this.bits.push({ x: sp.x + (Math.random() - 0.5) * 30, y: this.sy(sp.y) - 10, vx: (Math.random() - 0.5) * 120, vy: -120 - Math.random() * 80, life: 0.8, c: '#8A6A48' });
+        this.digSpot = null; this.near = null; this.hooks.onNear(null);
+        sc.done();
+      }
+      if (sc.t > 2.6) { this.scene = null; this.still = 0; }
+      return true;
     }
     if (sc.kind === 'greet') {
       if (sc.stage === 'mood' && this.mood === 'overraced' && Math.random() < dt * 3) this.bits.push({ x: this.x + (Math.random() - 0.3) * 80, y: this.sy(this.y) - 90, vx: 0, vy: -10, life: 0.7, c: '#9CC3D5' });
@@ -572,8 +718,10 @@ export class Ranch {
     if (this.still > 2 && this.still < 3.5 && this.paw === 0 && Math.random() < dt * 0.6) { this.paw = 0.9; this.dust.push({ x: this.x + (this.facing === 'left' ? -40 : 40), y: this.y + 4, r: 6, life: 0.6 }); }
     // Stations.
     if (this.scene) return;
+    this.stepPickups(dt);
     let near: Station | null = null;
     for (const s of STATIONS) if (Math.hypot(this.x - s.x, (this.y - s.y) * 1.3) < 105) near = s;
+    if (this.digSpot && Math.hypot(this.x - this.digSpot.x, (this.y - this.digSpot.y) * 1.3) < 80) near = this.digSpot;
     if (near !== this.near) { this.near = near; this.hooks.onNear(near); }
   }
 
@@ -712,6 +860,9 @@ export class Ranch {
       ...this.life.items(g, (y) => this.sy(y), this.y),
     ];
     items.sort((a, b) => a.y - b.y);
+    this.drawDigSpot(g, t);
+    for (const p of this.pickups) items.push({ y: p.y, draw: () => this.drawPickup(g, p, t) });
+    items.sort((a, b) => a.y - b.y);
     for (const it of items) it.draw();
     // Dust.
     for (const d of this.dust) { d.life -= dt; d.r += 18 * dt; }
@@ -772,6 +923,19 @@ export class Ranch {
       const frames = this.moodFrames.get('proud');
       if (frames?.length) img = frames[Math.floor(sc.t / 1.3 * 8) % 8];
     }
+    if (sc?.kind === 'quirk' || sc?.kind === 'dig') {
+      const q = sc.kind === 'dig' ? 'dig' : this.quirk;
+      const mode = q === 'dig' ? 'frustrated' : q === 'shiver' ? 'rattled' : q === 'prance' ? 'proud' : q;
+      if (q === 'lie') img = sc.t > 0.3 && sc.t < 2.5 ? this.lieImg : this.stand;
+      else if (sc.stage !== 'walk') {
+        const frames = this.moodFrames.get(mode);
+        if (frames?.length) img = frames[Math.floor((sc.t / (q === 'shiver' ? 0.5 : 1.1)) * 8) % 8];
+        else img = this.stand;
+      }
+      if (sc.stage !== 'walk') { w = SIDE_W; h = 290 * K; ax = 150 / 320; ay = 266 / 290; }
+      if (q === 'shiver') shiver = Math.sin(performance.now() / 22) * 1.8;
+    }
+    if (this.hopT > 0 && !sc) hop = Math.sin((1 - this.hopT / 0.45) * Math.PI) * 22;
     if (sc?.kind === 'greet') {
       const r = this.react;
       const mode: string = r ? r.anim : this.mood === 'coasted' ? 'graze' : this.mood;
@@ -804,7 +968,7 @@ export class Ranch {
       g.beginPath(); g.ellipse(x, y, half + 10 + r, 9 + r * 0.25, 0, 0, Math.PI * 2); g.stroke();
     }
     // A paper thought bubble shows how it feels (and then how it took your greeting).
-    const feedEmote = sc?.kind === 'refuse' ? '✖' : sc?.kind === 'feed' && sc.stage === 'act' && sc.t > 1.2
+    const feedEmote = sc?.kind === 'quirk' ? QUIRK_EMOTE[this.quirk] : sc?.kind === 'dig' && sc.stage !== 'walk' ? '❓' : sc?.kind === 'refuse' ? '✖' : sc?.kind === 'feed' && sc.stage === 'act' && sc.t > 1.2
       ? ({ favourite: '♥', likes: '♥', neutral: '😋', dislikes: '…', hates: '✖' } as const)[this.feedTaste] : sc?.kind === 'trough' ? '?' : '';
     if (sc?.kind === 'greet' || feedEmote) {
       const emote = feedEmote || (this.react ? this.react.emote : MOOD_EMOTE[this.mood]);

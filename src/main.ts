@@ -11,7 +11,7 @@ import { DISTANCES, type DistanceKey } from './sim/track';
 import { DEFAULT_TUNING, type ClosePlan, type Entrant, type HorseDef, type LanePref, type RacePlan, type StartPlan, type TrackPlan, type Tuning } from './sim/types';
 import { RaceScene, type StageLayout } from './game/RaceScene';
 import { portraitSVG } from './game/portrait';
-import { RaceAmbience, SceneAmbience, bugle, gateBell, hoofClop, isMuted, setMuted, unlockAudio, victoryFanfare, achievementChime, coinSound } from './game/sfx';
+import { RaceAmbience, SceneAmbience, bugle, gateBell, hoofClop, isMuted, setMuted, unlockAudio, victoryFanfare, achievementChime, coinSound, pickupPop } from './game/sfx';
 import { stopMusic } from './game/audioAssets';
 import { playFinishSplash, playTransition, transitionDone, type TransitionKind } from './game/transitions';
 import { runGateDrill, type DrillResult } from './training/gateDrill';
@@ -38,7 +38,7 @@ import { runHatching } from './career/hatching';
 import { DEFAULT_JOCKEY, silksBadge, type Jockey } from './game/jockey';
 import { runJockeyRoom } from './training/jockeyRoom';
 import { Broadcast } from './game/broadcast';
-import { Ranch, type Station } from './game/ranch';
+import { Ranch, type Quirk, type Station } from './game/ranch';
 import { backupCode, backupNow, cleanBackupCode, cleanCardCode, fetchCard, lastBackup, onBackupStatus, peekBackup, publishCard, restoreBackup, restoreUrl, scheduleBackup, useCardFoalSlot } from './net/cloud';
 import { SHARED_FOAL_LIMIT } from './career/breeding';
 import { showPedigree } from './career/pedigreeView';
@@ -1635,7 +1635,7 @@ function save(): void {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       horse: player, career, retiredCard, lastPlace, webWord, webPending, webFresh,
       stats: player.stats, confidence, confCap, trust, needRevealed, pendingBuff, raceCount, record,
-      fatigue, day, rustWeeks, rustApplied, declined, treats, pendingConfBoost, best, fedDay, drillBoost, favKnown, statBoost, weekBoostDay, boughtDay, tastesKnown, bag, hungerStreak, hungerLoss, look, groomed, actionsLeft,
+      fatigue, day, rustWeeks, rustApplied, declined, treats, pendingConfBoost, best, fedDay, drillBoost, favKnown, statBoost, weekBoostDay, boughtDay, tastesKnown, bag, hungerStreak, hungerLoss, digDay, roamTrustDay, roamTrust, quirkSeen, look, groomed, actionsLeft,
     }));
     scheduleBackup();
   } catch { /* storage unavailable: play on without saving */ }
@@ -1679,6 +1679,10 @@ function load(): void {
     tastesKnown = d.tastesKnown ?? {};
     hungerStreak = d.hungerStreak ?? 0;
     hungerLoss = d.hungerLoss ?? 0;
+    digDay = d.digDay ?? 0;
+    roamTrustDay = d.roamTrustDay ?? 0;
+    roamTrust = d.roamTrust ?? 0;
+    quirkSeen = !!d.quirkSeen;
     for (const k of Object.keys(bag) as FoodId[]) delete bag[k];
     Object.assign(bag, d.bag ?? {});
     if (favKnown) tastesKnown[favoriteFeed()] = 'favourite';
@@ -2124,6 +2128,78 @@ function renderRanchHud(): void {
   ($('rn-fatigue') as HTMLElement).style.width = `${Math.round(fatigue)}%`;
 }
 
+// ---------- Roaming the ranch: Check In, stars and hearts, dig spots ----------
+let digDay = 0; // the week this horse last dug up its dig spot
+let roamTrustDay = 0; // trust from hearts is capped per week
+let roamTrust = 0;
+let quirkSeen = false;
+const ROAM_TRUST_CAP = 2;
+const hashSeed = (str: string): number => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) % 2147483646 + 1; };
+
+/** Double-tap: the horse shows its personality (DOC's "check temperament"). */
+function checkIn(): void {
+  if (!ranch) return;
+  const temp = temperamentOf(player);
+  const q: Quirk = player.need === 'lazy' ? 'lie' : temp === 'hotshot' ? 'kick' : temp === 'proud' ? 'rear' : temp === 'skittish' ? 'shiver' : 'nod';
+  ranch.showQuirk(q);
+  const act: Record<Quirk, string> = { kick: 'kicks out behind', rear: 'rears up tall', shiver: 'shivers nervously', nod: 'shakes its head warmly', lie: 'flops down in the grass', prance: 'prances' };
+  const what = player.need === 'lazy' ? 'Lazy: it would rather nap than work' : `${TEMPERAMENT_INFO[temp].label}: ${TEMPERAMENT_INFO[temp].blurb}`;
+  ranchToast(quirkSeen ? `${player.name} ${act[q]}.` : `${player.name} ${act[q]}! ${what}`);
+  if (!quirkSeen) { quirkSeen = true; save(); }
+}
+
+/** Ran through a paper star or heart. Hearts build trust (a little, capped per week); stars sometimes surprise. */
+function pickup(kind: 'star' | 'heart'): void {
+  pickupPop();
+  if (kind === 'heart') {
+    if (roamTrustDay !== day) { roamTrustDay = day; roamTrust = 0; }
+    if (roamTrust < ROAM_TRUST_CAP) { roamTrust++; changeTrust(1, 'playing on the ranch'); ranchToast('♥ Trust +1'); save(); }
+    return;
+  }
+  if (Math.random() > 0.16) return;
+  const r = Math.random();
+  if (r < 0.45) { ranch?.showQuirk('prance'); ranchToast(`★ ${player.name} does a happy little prance!`); }
+  else if (r < 0.8) {
+    const f = (['apples', 'carrots', 'clover'] as FoodId[])[Math.floor(Math.random() * 3)];
+    bag[f] = (bag[f] ?? 0) + 1;
+    ranchToast(`★ Found ${FOODS[f].name.toLowerCase()} in the grass! It's in the treat bag.`);
+    save();
+  } else { ranch?.surpriseVisit(); ranchToast('★ Look, visitors!'); }
+}
+
+/** Keepsakes dug up on the ranch (they'll sit on the Trophy Room shelf). */
+const KEEPSAKES = ['Lucky old horseshoe', 'Tin toy horse', 'Blue glass marble', 'Old pocket watch', 'Brass bell', 'Arrowhead', 'Painted wooden star', 'Rusty sheriff badge', 'Seashell', 'Antique coin'];
+const KEEPSAKE_KEY = 'hcd-keepsakes-v1';
+function keepsakes(): string[] { try { return JSON.parse(localStorage.getItem(KEEPSAKE_KEY) ?? '[]'); } catch { return []; } }
+
+/** What turned up at the dig spot. */
+function dugUp(): void {
+  const r = Math.random();
+  const have = keepsakes();
+  const left = KEEPSAKES.filter((k) => !have.includes(k));
+  if (r < 0.3) {
+    const f = (['carrots', 'apples', 'clover', 'peppermints'] as FoodId[])[Math.floor(Math.random() * 4)];
+    bag[f] = (bag[f] ?? 0) + 1;
+    ranchToast(`Dug up ${FOODS[f].name.toLowerCase()}! It's in the treat bag.`);
+  } else if (r < 0.55 || (r < 0.75 && !left.length)) {
+    const n = 1000 * (1 + Math.floor(Math.random() * 5));
+    earn(n); coinSound();
+    ranchToast(`Dug up a little pouch of Horse Dollars: ${n.toLocaleString('en-US')}!`);
+  } else if (r < 0.75) {
+    const k = left[Math.floor(Math.random() * left.length)];
+    try { localStorage.setItem(KEEPSAKE_KEY, JSON.stringify([...have, k])); } catch { /* ignore */ }
+    achievementChime();
+    ranchToast(`A keepsake! ${k} (${have.length + 1} of ${KEEPSAKES.length} found).`);
+  } else if (r < 0.85) {
+    const f: FoodId = Math.random() < 0.7 ? 'goldenOats' : 'starfruit';
+    bag[f] = (bag[f] ?? 0) + 1;
+    achievementChime();
+    ranchToast(`Treasure! ${FOODS[f].name}! It's in the treat bag.`);
+  } else ranchToast(`Just a wiggly worm. ${player.name} snorts at it.`);
+  save();
+  renderRanchHud();
+}
+
 // ---------- After the race: greeting moment on the ranch ----------
 let pendingGreet = false;
 const MOOD_SAY: Record<string, string> = {
@@ -2174,6 +2250,8 @@ function enterRanch(): void {
       onGait: (g) => { $('rn-gait').textContent = GAIT_LABEL[g]; },
       onToast: (t) => ranchToast(t),
       onHoof: (g) => hoofClop(g),
+      onCheckIn: checkIn,
+      onPickup: pickup,
     });
     setSteering(localStorage.getItem('hcd-ranch-tap') === '1');
     (window as unknown as { __ranch: Ranch }).__ranch = ranch; // handy for testing in the console
@@ -2182,6 +2260,7 @@ function enterRanch(): void {
   if (returnAtGate) { returnAtGate = false; ranch.place(2230, 480, 'left'); }
   renderRanchHud();
   ranch.setTimeOfDay((ACTIONS_PER_DAY - actionsLeft) / ACTIONS_PER_DAY, true);
+  ranch.setDigSpot(digDay === day ? null : hashSeed(`${player.id}:dig:${day}`));
   void ranch.setHorse(player, look).then(startGreetMoment);
   ranch.start();
   const msg = $('st-msg').textContent ?? '';
@@ -2222,6 +2301,7 @@ const onRanch = () => $('ranch').classList.contains('active');
 function usePortal(id: Station['id']): void {
   if (!ranch || ranch.busy) return;
   if (id === 'barn') { openBarn(); return; }
+  if (id === 'dig') { digDay = day; save(); ranch.dig(dugUp); return; }
   if (!needAction()) return;
   if (id === 'shade') {
     ranch.play('rest', () => { rest(); renderRanchHud(); });

@@ -541,3 +541,10 @@ export function knock(hard = 0.6): void {
   tone(t, 520, 0.05, 'square', 0.04 * hard, { lowpass: 1600 });
   noise(t + 0.03, 0.6, 'highpass', 3000, 4500, 0.5, 0.04 * hard, 0.05); // leaves rustle
 }
+
+/** A paper star or heart collected on the ranch: a quick, soft sparkle. */
+export function pickupPop(): void {
+  if (!ready()) return;
+  const t = now();
+  [880, 1174.7, 1568].forEach((f, i) => tone(t + i * 0.05, f, 0.14, 'triangle', 0.05));
+}
