@@ -66,6 +66,7 @@ const BALES: { x: number; y: number; art: RanchArt; w: number }[] = [
 ];
 const BALE_R = 46;
 const POND = { x: 1720, y: 660, rx: 150, ry: 120 };
+const WATER = { x: 1716, y: 655, rx: 160, ry: 126 }; // the blue part of the pond art (where small animals splash)
 const WADE_SPEED = 80; // top speed while splashing through the pond
 // The rope swing on the big tree: world x of the seat, the tree's depth row, rope length (screen units).
 const SWING = { x: 1364, y: 245, len: 51 };
@@ -133,6 +134,7 @@ export class Ranch {
   private still = 0; // seconds without input
   private paw = 0;
   private wading = false;
+  private lastCritterSplash = 0;
   private wet = 0; // seconds of dripping after leaving the pond
   private swingA = 0; // swing angle (radians, + = toward the right)
   private swingV = 0;
@@ -187,7 +189,16 @@ export class Ranch {
 
   constructor(private host: HTMLElement, hooks: RanchHooks) {
     this.hooks = hooks;
-    this.life = new RanchLife((t) => this.hooks.onToast?.(t), () => this.horseName);
+    this.life = new RanchLife((t) => this.hooks.onToast?.(t), () => this.horseName,
+      WATER,
+      (x, y, n, power, spread, sound) => {
+        this.splashAt(x, y, n, power, spread);
+        const now = performance.now();
+        // Only what's on screen is heard, softer than the horse, and never a pile-up of sloshes.
+        if (!sound || Math.abs(x - this.x) > 420 || now - this.lastCritterSplash < (sound === 'big' ? 60 : 140)) return;
+        this.lastCritterSplash = now;
+        splash(sound === 'big', sound === 'big' ? 0.5 : 0.6);
+      });
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'rn-canvas';
     host.prepend(this.canvas);
@@ -592,11 +603,11 @@ export class Ranch {
   }
 
   /** Throw up water droplets around the hooves. */
-  private splashAt(x: number, y: number, n: number, power: number): void {
+  private splashAt(x: number, y: number, n: number, power: number, spread = 80): void {
     const sy = this.sy(y);
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI;
-      this.bits.push({ x: x + (Math.random() - 0.5) * 80, y: sy - 4, vx: Math.cos(a) * 90 * power, vy: -(90 + Math.random() * 120) * power, life: 0.5 + Math.random() * 0.3, c: Math.random() < 0.5 ? '#BFE3EE' : '#FFFBF2' });
+      this.bits.push({ x: x + (Math.random() - 0.5) * spread, y: sy - 4, vx: Math.cos(a) * 90 * power, vy: -(90 + Math.random() * 120) * power, life: 0.5 + Math.random() * 0.3, c: Math.random() < 0.5 ? '#BFE3EE' : '#FFFBF2' });
     }
   }
 
@@ -926,7 +937,7 @@ export class Ranch {
     { const near = Math.hypot(this.x - 330, (this.y - 230) * 1.2) < 300 ? 1 : 0; this.barnOpen += (near - this.barnOpen) * Math.min(1, dt * 2.2); }
     this.life.tod = this.tod;
     const grazing = !this.jump && !this.scene && !this.wading && this.still > 3.5 && this.gait === 'stand' && this.facing !== 'back';
-    const lv = this.life.update(dt, { x: this.x, y: this.y, speed: this.jump ? 0 : this.speed, heading: this.heading, facing: this.facing, moving: this.speed > 20 && !this.scene, grazing, lift: this.jump ? Math.sin(Math.PI * Math.min(1, this.jump.t / this.jump.dur)) * this.jump.h : 0, tilt: this.jump && (this.facing === 'left' || this.facing === 'right') ? (this.facing === 'right' ? -1 : 1) * Math.cos(Math.PI * this.jump.t / this.jump.dur) * 0.22 : 0, flip: this.facing === 'left' || (grazing && this.facing === 'front' && this.heading > Math.PI / 2) });
+    const lv = this.life.update(dt, { x: this.x, y: this.y, speed: this.speed, heading: this.heading, facing: this.facing, moving: this.speed > 20 && !this.scene, grazing, lift: this.jump ? Math.sin(Math.PI * Math.min(1, this.jump.t / this.jump.dur)) * this.jump.h : 0, tilt: this.jump && (this.facing === 'left' || this.facing === 'right') ? (this.facing === 'right' ? -1 : 1) * Math.cos(Math.PI * this.jump.t / this.jump.dur) * 0.22 : 0, flip: this.facing === 'left' || (grazing && this.facing === 'front' && this.heading > Math.PI / 2) });
     if (lv.goTo && !this.scene) this.target = { x: lv.goTo.x, y: lv.goTo.y + 30 };
     const c = this.canvas;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
