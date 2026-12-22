@@ -58,3 +58,34 @@ end;
 $$;
 revoke all on function public.card_breed(text, int) from public;
 grant execute on function public.card_breed(text, int) to anon, authenticated;
+
+
+-- Family Cup: each family member's phone posts its own totals under a shared family code
+-- (FAM-XXXXXX). Run this block in the Supabase SQL Editor (safe to run more than once).
+create table if not exists public.hcd_family (
+  code text not null check (code ~ '^FAM-[2-9A-HJ-NP-Z]{6}$'),
+  member text not null check (length(member) between 8 and 64),
+  data jsonb not null check (pg_column_size(data) < 20000),
+  updated_at timestamptz not null default now(),
+  primary key (code, member)
+);
+alter table public.hcd_family enable row level security;
+revoke all on public.hcd_family from anon, authenticated;
+
+create or replace function public.family_put(p_code text, p_member text, p_data jsonb) returns void
+language sql security definer set search_path = public as $$
+  insert into hcd_family (code, member, data, updated_at) values (upper(p_code), p_member, p_data, now())
+  on conflict (code, member) do update set data = excluded.data, updated_at = now();
+$$;
+-- Everyone in the family, newest first. Member ids are hashed so nobody can post as someone else.
+create or replace function public.family_get(p_code text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(data || jsonb_build_object('id', md5(member), 'updated', updated_at) order by updated_at desc), '[]'::jsonb)
+  from hcd_family where code = upper(p_code);
+$$;
+create or replace function public.family_leave(p_code text, p_member text) returns void
+language sql security definer set search_path = public as $$
+  delete from hcd_family where code = upper(p_code) and member = p_member;
+$$;
+revoke all on function public.family_put(text, text, jsonb), public.family_get(text), public.family_leave(text, text) from public;
+grant execute on function public.family_put(text, text, jsonb), public.family_get(text), public.family_leave(text, text) to anon, authenticated;

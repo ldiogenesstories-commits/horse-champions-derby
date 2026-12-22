@@ -1160,3 +1160,26 @@ body[data-screen="menu"] #snd { display: none; }
 .tr-legend .big { width: 100%; margin-top: 8px; }
 .tr-cards { margin: 16px auto 8px; display: block; background: var(--paper); }
 .tr-legend .muted { color: var(--ink-soft); }
+/* Family Cup plaque */
+.tr-cup { background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: 14px; box-shadow: 3px 3px 0 var(--ink); padding: 12px; }
+.tr-cup-note { margin: 0 0 8px; font-weight: 700; font-size: 14px; }
+.tr-cup-l { display: grid; gap: 4px; font: 800 12px var(--body); margin-bottom: 8px; }
+.tr-cup-l input, .tr-cup .rename-row input { font: 700 16px var(--body); padding: 8px 10px; border: 2.5px solid var(--ink); border-radius: 10px; }
+.tr-cup .big { width: 100%; margin-bottom: 8px; }
+.tr-cup .rename-row .big { width: auto; margin: 0; }
+.tr-cup-msg { margin: 6px 0 0; min-height: 1em; }
+.tr-plaque { background: #E6C27A; border: 3px solid #7A5A14; border-radius: 10px; padding: 10px 10px 8px; outline: 2px dashed #7A5A14; outline-offset: -8px; }
+.tr-plaque-h { text-align: center; font: 900 13px var(--body); letter-spacing: .14em; color: #3B2412; margin-bottom: 6px; }
+.tr-row { display: grid; grid-template-columns: 28px 14px 1fr auto; align-items: center; gap: 8px; padding: 6px 6px; border-radius: 8px; color: #3B2412; }
+.tr-row.me { background: rgba(255, 251, 242, .55); }
+.tr-medal { font-size: 20px; text-align: center; font-weight: 900; }
+.tr-silk { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--ink); }
+.tr-who { display: flex; flex-direction: column; min-width: 0; }
+.tr-who b { font-size: 15px; }
+.tr-who i { font-style: normal; font-weight: 700; font-size: 12px; }
+.tr-who small, .tr-wins small { font-size: 11px; font-weight: 700; opacity: .8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tr-wins { display: flex; flex-direction: column; align-items: flex-end; }
+.tr-wins b { font: 900 20px var(--display); }
+.tr-plaque-foot { text-align: center; margin: 6px 0 0; font-size: 11px; font-weight: 700; color: #5B3A20; }
+.tr-cup-code { margin: 10px 0 6px; font-size: 13px; font-weight: 700; text-align: center; }
+.tr-cup-btns { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
