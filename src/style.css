@@ -1183,3 +1183,6 @@ body[data-screen="menu"] #snd { display: none; }
 .tr-plaque-foot { text-align: center; margin: 6px 0 0; font-size: 11px; font-weight: 700; color: #5B3A20; }
 .tr-cup-code { margin: 10px 0 6px; font-size: 13px; font-weight: 700; text-align: center; }
 .tr-cup-btns { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
+/* Trophy Room polish: breathing room at the sides, readable notes in the Cup card */
+.tr-room { padding: 14px 14px 40px; box-sizing: border-box; }
+.tr-cup .muted { color: var(--ink-soft); }
