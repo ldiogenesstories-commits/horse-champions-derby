@@ -66,7 +66,7 @@ function countUp(el: HTMLElement, to: number): void {
 }
 import { PREMIER_COST } from './career/breeding';
 import { canEnterUp, currentClass, ladderLine, recordFinish, termsFor, CLASSES, type RaceTerms } from './career/ladder';
-import { bigRaceOn, nextBigRace, type BigRace } from './career/bigRaces';
+import { BIG_RACES, bigRaceOn, nextBigRace, type BigRace } from './career/bigRaces';
 import { addRivals, recordRivals, rivalsFor, rivalOf } from './career/rivals';
 import { owns } from './profile/profile';
 import { CAREER_WEEKS, DECLINE_EVERY, FORM_LABEL, MAX_DECLINE, PAST_PEAK_GAIN, PEAK_WEEK, arcOf, formOf, trainerTell } from './sim/arc';
@@ -147,14 +147,14 @@ const START_LABEL: Record<StartPlan, string> = { fast: 'Fast Break', steady: 'St
 const TRACK_LABEL: Record<TrackPlan, string> = { lead: 'Push for Lead', stalk: 'Chase the Leaders', mid: 'Mid-Pack Cruise', lag: 'Lag Back' };
 const CLOSE_LABEL: Record<ClosePlan, string> = { early: 'Early Move', late: 'Late Kick', protect: 'Protect the Lead', dig: 'Dig In' };
 
-type Screen = 'menu' | 'ranch' | 'family' | 'breed' | 'stable' | 'drill' | 'groom' | 'jockey' | 'pre' | 'race' | 'results' | 'retire' | 'hall';
+type Screen = 'menu' | 'ranch' | 'family' | 'breed' | 'stable' | 'drill' | 'groom' | 'jockey' | 'pre' | 'race' | 'results' | 'retire' | 'hall' | 'trophy';
 // "Home" is the ranch; the barn (the stable menu) is home only after you walk in.
 let home: 'ranch' | 'stable' = 'ranch';
 let forceBarn = false;
 /** The home menu (built at startup), and whether the current screen was opened from it. */
 let homeMenu: { refresh: () => void } | null = null;
 let fromMenu = false;
-const SCREENS: Screen[] = ['menu', 'ranch', 'family', 'breed', 'stable', 'drill', 'groom', 'jockey', 'pre', 'race', 'results', 'retire', 'hall'];
+const SCREENS: Screen[] = ['menu', 'ranch', 'family', 'breed', 'stable', 'drill', 'groom', 'jockey', 'pre', 'race', 'results', 'retire', 'hall', 'trophy'];
 /** Which scene changes get a transition, and which kind. */
 function transitionFor(from: Screen | undefined, to: Screen): TransitionKind | null {
   if (!from || from === to) return null;
@@ -1021,6 +1021,98 @@ function renderHall(): void {
   }));
   show('hall');
 }
+
+// ---------- Trophy Room: big-race trophies, rosettes, keepsakes, the Legends wall ----------
+const KEEPSAKE_ICON: Record<string, string> = {
+  'Lucky old horseshoe': '🧲', 'Tin toy horse': '🐎', 'Blue glass marble': '🔵', 'Old pocket watch': '⌚', 'Brass bell': '🔔',
+  Arrowhead: '🔺', 'Painted wooden star': '⭐', 'Rusty sheriff badge': '🎖️', Seashell: '🐚', 'Antique coin': '🪙',
+};
+const TROPHY_EVENTS = ['Night Race', 'Rose Cup', 'Harvest Classic'];
+const EVENT_COLOR: Record<string, string> = { 'Night Race': '#2B3D66', 'Rose Cup': '#E48AA6', 'Harvest Classic': '#D96C2C' };
+function cupSVG(won: boolean, big = false): string {
+  const s = big ? 64 : 52;
+  return won
+    ? `<svg viewBox="0 0 40 48" width="${s}" height="${s * 1.2}" aria-hidden="true"><path d="M10 6h20l-2 14q-3 8-8 8t-8-8z" fill="#E6B83A" stroke="#7A5A14" stroke-width="2"/><path d="M10 9q-7 0-6 6t7 5M30 9q7 0 6 6t-7 5" fill="none" stroke="#7A5A14" stroke-width="2"/><path d="M14 10l2 8" stroke="#FFF3C4" stroke-width="2" stroke-linecap="round"/><rect x="17.5" y="28" width="5" height="7" fill="#E6B83A" stroke="#7A5A14" stroke-width="1.5"/><rect x="11" y="35" width="18" height="7" rx="1.5" fill="#6E3F1C" stroke="#2B2118" stroke-width="1.5"/></svg>`
+    : `<svg viewBox="0 0 40 48" width="${s}" height="${s * 1.2}" aria-hidden="true"><path d="M10 6h20l-2 14q-3 8-8 8t-8-8z" fill="none" stroke="#6E4A2C" stroke-width="2" stroke-dasharray="4 3"/><rect x="11" y="35" width="18" height="7" rx="1.5" fill="none" stroke="#6E4A2C" stroke-width="1.5" stroke-dasharray="3 2"/><text x="20" y="21" text-anchor="middle" font-size="12" font-weight="900" fill="#6E4A2C">?</text></svg>`;
+}
+/** Every horse raised in this stable: the retired ones, plus the one racing now. */
+function trophyTotals(): { cups: Record<string, number>; wins: number; events: string[] } {
+  const own = hall.filter((c) => !c.guest);
+  const cups: Record<string, number> = {};
+  let wins = 0; const events: string[] = [];
+  for (const c of own) {
+    wins += c.record.w;
+    for (const b of BIG_RACES) if (c.badges.includes(`🏆 ${b.name} winner`)) cups[b.name] = (cups[b.name] ?? 0) + 1;
+    for (const e of TROPHY_EVENTS) if (c.badges.includes(`${e} winner`)) events.push(e);
+  }
+  const liveInHall = retiredCard && own.some((c) => c.code === retiredCard!.code);
+  if (!liveInHall && raceCount > 0) {
+    wins += record.w;
+    for (const n of career.bigWins ?? []) cups[n] = (cups[n] ?? 0) + 1;
+    events.push(...career.eventWins);
+  }
+  return { cups, wins, events };
+}
+let trophyFrom: Screen = 'ranch';
+function openTrophyRoom(from: Screen = onRanch() ? 'ranch' : 'stable'): void {
+  trophyFrom = from;
+  const { cups, wins, events } = trophyTotals();
+  const own = hall.filter((c) => !c.guest);
+  const guests = hall.filter((c) => c.guest);
+  $('tr-sub').textContent = `${own.length + (retiredCard ? 0 : 1)} horse${own.length ? 's' : ''} raised · ${wins} win${wins === 1 ? '' : 's'}`;
+  // Big-race trophies: gold if any of your horses has won it (×2 for repeats), an outline if not yet.
+  const got = BIG_RACES.filter((b) => cups[b.name]).length;
+  $('tr-cups-h').textContent = `Big race trophies · ${got} of ${BIG_RACES.length}`;
+  $('tr-cups').innerHTML = BIG_RACES.map((b) => `<div class="tr-item${cups[b.name] ? ' won' : ''}">${cupSVG(!!cups[b.name])}${(cups[b.name] ?? 0) > 1 ? `<i class="tr-x">×${cups[b.name]}</i>` : ''}<b>${b.name}</b><span>${cups[b.name] ? 'Won!' : `Week ${b.week}`}</span></div>`).join('');
+  // Rosette rail: one per win; event wins in their colours with a star.
+  const shown = Math.min(wins, 30);
+  const ros: string[] = events.slice(0, shown).map((e) => rosetteSVG(EVENT_COLOR[e] ?? '#7A3E8E', true));
+  while (ros.length < shown) ros.push(rosetteSVG('#2F5D9E'));
+  $('tr-ros-h').textContent = `Rosette rail · ${wins} win${wins === 1 ? '' : 's'}`;
+  $('tr-ros').innerHTML = wins ? ros.join('') + (wins > shown ? `<span class="tr-more">+${wins - shown} more</span>` : '') : '<p class="muted">Every win hangs a rosette here. ★ marks a special event.</p>';
+  // Keepsakes from the weekly dig spot.
+  const have = keepsakes();
+  $('tr-keep-h').textContent = `Keepsakes · ${have.length} of ${KEEPSAKES.length}`;
+  $('tr-keep').innerHTML = KEEPSAKES.map((k) => have.includes(k)
+    ? `<div class="tr-item won" title="${k}"><span class="tr-ico">${KEEPSAKE_ICON[k] ?? '🎁'}</span><b>${k}</b></div>`
+    : `<div class="tr-item"><span class="tr-ico empty">?</span><b>Still buried</b></div>`).join('');
+  // Legends wall: a felt portrait of each retired horse (tap for its story).
+  const wall = [...own, ...guests];
+  $('tr-wall').innerHTML = wall.length
+    ? wall.map((c, i) => `${i === own.length && guests.length ? '<p class="tr-guests">Guests from other stables</p>' : ''}<button class="tr-frame${c.rank === 'Legend' || c.rank === 'Champion' ? ' gold' : ''}${c.guest ? ' guest' : ''}" data-legend="${c.code}"><div class="hcard-art"></div><b>${c.horse.name}</b><span>${c.record.w} win${c.record.w === 1 ? '' : 's'} · ${c.rank}</span></button>`).join('')
+    : `<p class="muted">Retired horses hang here. Finish a ${CAREER_RACES}-race career to add your first legend.</p>`;
+  void paintCardArt($('tr-wall'), wall);
+  $('tr-legend').hidden = true;
+  show('trophy');
+}
+function showLegend(code: string): void {
+  const c = hall.find((x) => x.code === code);
+  if (!c) return;
+  const box = $('tr-legend');
+  const date = new Date(c.retiredOn).toLocaleDateString(undefined, { year: 'numeric', month: 'short' });
+  const best = (Object.keys(STAT_ABBR) as StatKey[]).map((k) => [k, c.horse.stats[k]] as const).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${STAT_ABBR[k]} ${Math.round(v)}`).join(' · ');
+  box.innerHTML = `<div class="tr-lh"><b>${c.horse.name}</b><span class="tr-rank">${c.rank}</span><button class="ghost small" data-close="1" aria-label="Close">✕</button></div>
+    <p>${c.races} races · ${c.record.w}-${c.record.p}-${c.record.s}${c.earnings ? ` · won ${hd(c.earnings)}` : ''}</p>
+    <p>Best: ${best}</p>
+    ${c.badges.length ? `<p class="tr-badges">${c.badges.map((b) => `<span>${b}</span>`).join('')}</p>` : ''}
+    <p class="muted">${c.guest ? 'A guest card from another stable' : `Retired ${date}`}</p>
+    <button class="big go" data-breedfrom="${c.code}">Use for breeding</button>`;
+  box.hidden = false;
+  box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+$('tr-wall').addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-legend]');
+  if (b) showLegend(b.dataset.legend!);
+});
+$('tr-legend').addEventListener('click', (e) => {
+  const t = e.target as HTMLElement;
+  if (t.closest('[data-close]')) { $('tr-legend').hidden = true; return; }
+  const b = t.closest<HTMLButtonElement>('[data-breedfrom]');
+  if (b) openBreeding(b.dataset.breedfrom);
+});
+$('tr-back').addEventListener('click', () => show(trophyFrom));
+$('tr-cards').addEventListener('click', renderHall);
+$('go-trophy').addEventListener('click', () => openTrophyRoom('stable'));
 
 // ---------- Jockey (you: shared by every horse you raise) ----------
 const JOCKEY_KEY = 'hcd-jockey-v1';
@@ -2431,6 +2523,7 @@ function enterRanch(): void {
   renderRanchHud();
   ranch.setTimeOfDay((ACTIONS_PER_DAY - actionsLeft) / ACTIONS_PER_DAY, true);
   ranch.setDigSpot(digDay === day ? null : hashSeed(`${player.id}:dig:${day}`));
+  void ranch.setRetired(hall.filter((c) => !c.guest).map((c) => ({ def: c.horse, look: c.look })));
   void ranch.setHorse(player, look).then(() => { startGreetMoment(); maybeHerald(); });
   ranch.start();
   const msg = $('st-msg').textContent ?? '';
@@ -2472,6 +2565,7 @@ function usePortal(id: Station['id']): void {
   if (!ranch || ranch.busy) return;
   if (id === 'barn') { openBarn(); return; }
   if (id === 'dig') { digDay = day; save(); ranch.dig(dugUp); return; }
+  if (id === 'trophy') { openTrophyRoom('ranch'); return; }
   if (!needAction()) return;
   if (id === 'shade') {
     ranch.play('rest', () => { rest(); renderRanchHud(); });
@@ -2665,4 +2759,21 @@ if (import.meta.env.DEV && new URLSearchParams(location.search).get('greettest')
   greeted = false;
   home = 'ranch';
   show('ranch');
+}
+
+// Dev only: ?trophytest fills the Hall with sample legends and opens the Trophy Room (or ?trophytest=ranch).
+if (import.meta.env.DEV && new URLSearchParams(location.search).has('trophytest')) {
+  const mk = (name: string, coat: string, w: number, rank: string, badges: string[], guest = false): RetiredCard => ({
+    code: `HCD-TEST-${name.slice(0, 4).toUpperCase()}`, horse: { ...player, name, coat: coat as typeof player.coat }, look: { ...DEFAULT_LOOK },
+    record: { w, p: 4, s: 3 }, races: 25, points: 300, rank, badges, trust: 80, earnings: w * 30000, retiredOn: new Date().toISOString(), guest,
+  });
+  hall = [
+    mk('Maple Dash', 'chestnut', 9, 'Champion', ['🏆 Royal Derby winner', '🏆 Spring Classic winner', 'Night Race winner', 'Reached Stakes']),
+    mk('Pepper', 'black', 4, 'Star', ['Rose Cup winner', 'Reached Graded']),
+    mk('Biscuit', 'palomino', 1, 'Fan Favourite', []),
+    mk('Comet', 'grey', 6, 'Contender', ['Harvest Classic winner'], true),
+  ];
+  localStorage.setItem(KEEPSAKE_KEY, JSON.stringify(['Seashell', 'Brass bell', 'Antique coin', 'Tin toy horse']));
+  if (new URLSearchParams(location.search).get('trophytest') === 'ranch') { home = 'ranch'; show('ranch'); setTimeout(() => ranch?.place(2010, 250, 'back'), 2500); }
+  else openTrophyRoom('stable');
 }
