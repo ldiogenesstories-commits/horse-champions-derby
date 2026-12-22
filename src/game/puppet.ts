@@ -7,6 +7,7 @@ import type { Jockey } from './jockey';
 import { COATS } from './portrait';
 import { DEFAULT_LOOK, type Look } from './horseBody';
 import type { HairStyle, SilksPattern } from './jockey';
+import { MASKS, paintMaskBack, paintMaskFront, paintMaskSide } from './masks';
 
 const URLS = import.meta.glob('./puppet/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 const HALF = 0.5; // part images are stored at half the parts-sheet resolution
@@ -78,6 +79,7 @@ const SIDE: Part[] = [
   { id: 'bowMane', src: 'g_bow', parent: 'neck', pivot: [181, 108], at: [300, 205], z: 13, s: 0.4, rot: 20, tint: 'accent', show: (l) => l.bow === 'mane' || l.bow === 'both' },
   { id: 'head', src: 'head', parent: 'neck', pivot: [350, 300], at: [69, 91], z: 11, s: 0.92, rot: 6, tint: 'coat' },
   { id: 'forelock', src: 'g_forelock', parent: 'head', pivot: [60, 40], at: [300, 70], z: 11.5, s: 0.62, rot: -10, flip: true, tint: 'mane', show: (l) => l.forelock === 'braid' },
+  ...MASKS.map((m) => ({ id: `mask_${m.id}`, parent: 'head', z: 11.45, show: (l: Look) => l.mask === m.id, paint: (g: CanvasRenderingContext2D) => { g.scale(1 / HALF, 1 / HALF); paintMaskSide(g, m); } }) as Part),
   { id: 'crown', src: 'g_crown', parent: 'head', pivot: [330, 330], at: [310, 150], z: 11.6, s: 0.36, rot: -14, show: (l) => l.crown },
   { id: 'shoulder', src: 'shoulder', parent: 'body', pivot: [128, 249], at: [147, 348], z: 12, tint: 'coat' },
   { id: 'hindU', src: 'hind_upper', parent: 'body', pivot: [59, 48], at: [743, 377], z: 14, tint: 'coat' },
@@ -130,6 +132,7 @@ const FRONT: Part[] = [
   ...hairParts('jHead', 'jf', FRONT_HAIR, 5.5, (h) => FRONT_STAND_IN[h] ?? h),
   { id: 'jCap', src: 'fj_cap', parent: 'jHead', pivot: [195, 270], at: [174, 125], z: 6, s: 0.85, tint: 'cap' },
   { id: 'head', src: 'f_head', parent: 'chest', pivot: [132, 300], at: [205, 260], z: 12, tint: 'coat' },
+  ...MASKS.map((m) => ({ id: `mask_${m.id}`, parent: 'head', z: 12.5, show: (l: Look) => l.mask === m.id, paint: (g: CanvasRenderingContext2D) => { g.scale(1 / HALF, 1 / HALF); paintMaskFront(g, m); } }) as Part),
   { id: 'legL', src: 'f_leg_l', parent: 'chest', pivot: [62, 49], at: [78, 690], z: 14, tint: 'coat' },
   { id: 'legR', src: 'f_leg_r', parent: 'chest', pivot: [105, 50], at: [335, 690], z: 14, tint: 'coat' },
 ];
@@ -138,6 +141,7 @@ const BACK: Part[] = [
   { id: 'hips' },
   { id: 'rump', src: 'b_rump', parent: 'hips', pivot: [301, 300], at: [0, 0], z: 10, tint: 'coat' },
   { id: 'head', src: 'b_head', parent: 'rump', pivot: [158, 480], at: [301, 95], z: 2, s: 0.6, tint: 'coat' },
+  ...MASKS.map((m) => ({ id: `mask_${m.id}`, parent: 'head', z: 2.5, show: (l: Look) => l.mask === m.id, paint: (g: CanvasRenderingContext2D) => { g.scale(1 / HALF, 1 / HALF); paintMaskBack(g, m); } }) as Part),
   { id: 'frontL', src: 'b_front', parent: 'rump', pivot: [68, 47], at: [205, 560], z: 1, s: 0.72, tint: 'coat', far: true },
   { id: 'frontR', src: 'b_front', parent: 'rump', pivot: [68, 47], at: [380, 560], z: 1, s: 0.72, tint: 'coat', far: true },
   { id: 'legL', src: 'b_leg_l', parent: 'rump', pivot: [137, 777], at: [137, 777], z: 12, tint: 'coat' },
@@ -475,13 +479,15 @@ export async function puppetFrames(def: HorseDef, j: Jockey | null, frames: numb
 /** Head-on poses, width × height, hooves on 96% of the height by default. */
 export async function puppetFrontFrames(def: HorseDef, j: Jockey | null, frames: number, width: number, height: number, o: PuppetOpts = {}): Promise<HTMLCanvasElement[]> {
   const order = orderFor(FRONT, !!j);
-  return bake(RIGS.front, await partsFor(def, j, order), order, frames, width, height, o.mode ?? 'gallop', o.base ?? 0.96, DEFAULT_LOOK, j);
+  const look = { ...DEFAULT_LOOK, ...(o.look ?? {}) };
+  return bake(RIGS.front, await partsFor(def, j, order, look), order, frames, width, height, o.mode ?? 'gallop', o.base ?? 0.96, look, j);
 }
 
 /** Walking-away poses (no rider), width × height, hooves on 96% of the height by default. */
 export async function puppetBackFrames(def: HorseDef, frames: number, width: number, height: number, o: PuppetOpts = {}): Promise<HTMLCanvasElement[]> {
   const order = orderFor(BACK, false);
-  return bake(RIGS.back, await partsFor(def, null, order), order, frames, width, height, o.mode ?? 'walk', o.base ?? 0.96);
+  const look = { ...DEFAULT_LOOK, ...(o.look ?? {}) };
+  return bake(RIGS.back, await partsFor(def, null, order, look), order, frames, width, height, o.mode ?? 'walk', o.base ?? 0.96, look);
 }
 
 /**

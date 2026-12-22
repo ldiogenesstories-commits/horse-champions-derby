@@ -87,6 +87,8 @@ export interface Entrant {
   /** Starting energy (fatigue from training lowers it). Default 100. */
   startEnergy?: number;
   isPlayer?: boolean;
+  /** A rare race mask suited to this horse's temperament (see game/masks.ts). */
+  maskHelp?: 'gate' | 'calm' | 'traffic' | 'steady';
 }
 
 export interface HorseState {
@@ -107,6 +109,7 @@ export interface HorseState {
   confidence: number;
   /** Current confidence ceiling for this horse. */
   confCap: number;
+  maskHelp?: Entrant['maskHelp'];
   buff?: Buff;
   // Race history, read after the race to judge the horse's mood.
   boxedTotal: number;

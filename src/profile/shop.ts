@@ -2,13 +2,15 @@
 // The free grooming items stay free; the Shop adds extra options on top.
 import type { SilksPattern } from '../game/jockey';
 import { owns } from './profile';
+import { MASKS } from '../game/masks';
 
-export type ShopKind = 'bow' | 'pad' | 'silks' | 'decor' | 'facility';
+export type ShopKind = 'bow' | 'pad' | 'mask' | 'silks' | 'decor' | 'facility';
 export interface ShopItem { id: string; kind: ShopKind; label: string; price: number; value: string; blurb?: string }
 
 export const SHOP_SECTIONS: { kind: ShopKind; title: string; note: string }[] = [
-  { kind: 'bow', title: 'Ribbon colors', note: 'New colors for mane and tail bows (Grooming → Bows).' },
-  { kind: 'pad', title: 'Tack: saddle pads', note: 'Saddle pad colors (Grooming → Extras → Saddle pad).' },
+  { kind: 'bow', title: 'Ribbon colors', note: 'New colors for mane and tail bows (Grooming Station → Neck).' },
+  { kind: 'pad', title: 'Tack: saddle pads', note: 'Saddle pad colors (Grooming Station → Body).' },
+  { kind: 'mask', title: 'Race masks', note: 'Hoods for race day (Grooming Station → Head). Just for looks; rarer masks are won or dug up.' },
   { kind: 'silks', title: 'Silks patterns', note: 'New patterns for your racing silks (Jockey room).' },
   { kind: 'decor', title: 'Barn decor', note: 'Decorations that show up in your stable.' },
   { kind: 'facility', title: 'Ranch upgrades', note: 'Big upgrades that help every horse you raise.' },
@@ -26,6 +28,8 @@ export const SHOP: ShopItem[] = [
   { id: 'pad:#7A3E8E', kind: 'pad', label: 'Plum pad', value: '#7A3E8E', price: 20_000 },
   { id: 'pad:#F4EBD8', kind: 'pad', label: 'Ivory pad', value: '#F4EBD8', price: 20_000 },
   { id: 'pad:#3E6B48', kind: 'pad', label: 'Racing green pad', value: '#3E6B48', price: 20_000 },
+
+  ...MASKS.filter((m) => m.source === 'shop').map((m) => ({ id: `mask:${m.id}`, kind: 'mask' as const, label: m.name, value: m.color, price: m.price ?? 15_000 })),
 
   { id: 'silks:checks', kind: 'silks', label: 'Checks', value: 'checks', price: 7_500 },
   { id: 'silks:spots', kind: 'silks', label: 'Spots', value: 'spots', price: 7_500 },
