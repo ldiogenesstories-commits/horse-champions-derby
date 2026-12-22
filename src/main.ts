@@ -1030,9 +1030,19 @@ function renderHall(): void {
 }
 
 // ---------- Trophy Room: big-race trophies, rosettes, keepsakes, the Legends wall ----------
+// Felt cut-out keepsake icons (drawn, so they're crisp and big on every phone).
+const KS = (body: string) => `<svg viewBox="0 0 48 48" aria-hidden="true">${body}</svg>`;
 const KEEPSAKE_ICON: Record<string, string> = {
-  'Lucky old horseshoe': '🧲', 'Tin toy horse': '🐎', 'Blue glass marble': '🔵', 'Old pocket watch': '⌚', 'Brass bell': '🔔',
-  Arrowhead: '🔺', 'Painted wooden star': '⭐', 'Rusty sheriff badge': '🎖️', Seashell: '🐚', 'Antique coin': '🪙',
+  'Lucky old horseshoe': KS('<path d="M12 8 C2 26 10 42 24 42 S46 26 36 8 L29 10 C36 24 32 34 24 34 S12 24 19 10Z" fill="#B8AE9C" stroke="#2B2118" stroke-width="2.5" stroke-linejoin="round"/><g fill="#2B2118"><circle cx="13" cy="22" r="1.8"/><circle cx="16" cy="31" r="1.8"/><circle cx="35" cy="22" r="1.8"/><circle cx="32" cy="31" r="1.8"/></g><path d="M14 13 l3 -2" stroke="#fff" stroke-width="2" stroke-linecap="round"/>'),
+  'Tin toy horse': KS('<rect x="9" y="18" width="24" height="12" rx="5" fill="#C8452D" stroke="#2B2118" stroke-width="2.5"/><path d="M29 20 L36 8 L42 10 L40 16 L34 24Z" fill="#C8452D" stroke="#2B2118" stroke-width="2.5" stroke-linejoin="round"/><circle cx="38" cy="12" r="1.5" fill="#2B2118"/><g stroke="#2B2118" stroke-width="2.5"><path d="M12 30v8M18 30v8M26 30v8M30 30v8"/></g><path d="M6 40h36" stroke="#8A5A34" stroke-width="4" stroke-linecap="round"/><circle cx="12" cy="42" r="3" fill="#E6B83A" stroke="#2B2118" stroke-width="1.5"/><circle cx="34" cy="42" r="3" fill="#E6B83A" stroke="#2B2118" stroke-width="1.5"/><path d="M9 22 q-5 2 -4 8" stroke="#2B2118" stroke-width="3" fill="none"/>'),
+  'Blue glass marble': KS('<circle cx="24" cy="25" r="16" fill="#4F86C6" stroke="#2B2118" stroke-width="2.5"/><path d="M12 28 q8 -14 24 -8 q-6 10 -24 8Z" fill="#9CC3D5"/><path d="M15 30 q10 6 20 -2" stroke="#2F5DA8" stroke-width="3" fill="none"/><ellipse cx="18" cy="17" rx="4" ry="2.6" fill="#fff" transform="rotate(-30 18 17)"/>'),
+  'Old pocket watch': KS('<path d="M24 4 v6" stroke="#B88A2E" stroke-width="3"/><circle cx="24" cy="5" r="3" fill="none" stroke="#B88A2E" stroke-width="2.5"/><circle cx="24" cy="27" r="16" fill="#E6B83A" stroke="#2B2118" stroke-width="2.5"/><circle cx="24" cy="27" r="12" fill="#FFFBF2" stroke="#2B2118" stroke-width="1.5"/><path d="M24 27 v-8 M24 27 l6 3" stroke="#2B2118" stroke-width="2.5" stroke-linecap="round"/><g fill="#2B2118"><circle cx="24" cy="17" r="1"/><circle cx="34" cy="27" r="1"/><circle cx="24" cy="37" r="1"/><circle cx="14" cy="27" r="1"/></g>'),
+  'Brass bell': KS('<path d="M24 6 c-9 0 -12 8 -12 17 v6 l-5 7 h34 l-5 -7 v-6 c0 -9 -3 -17 -12 -17Z" fill="#E6B83A" stroke="#2B2118" stroke-width="2.5" stroke-linejoin="round"/><circle cx="24" cy="40" r="4" fill="#B88A2E" stroke="#2B2118" stroke-width="2"/><path d="M16 14 q2 -4 6 -5" stroke="#FFF3C4" stroke-width="2.5" fill="none" stroke-linecap="round"/><circle cx="24" cy="5" r="2.5" fill="#B88A2E" stroke="#2B2118" stroke-width="1.5"/>'),
+  Arrowhead: KS('<path d="M24 4 L38 30 L28 28 L24 44 L20 28 L10 30Z" fill="#8C8574" stroke="#2B2118" stroke-width="2.5" stroke-linejoin="round"/><path d="M24 10 L32 27 M24 10 L16 27" stroke="#B8AE9C" stroke-width="2"/><path d="M20 30h8" stroke="#8A5A34" stroke-width="4"/>'),
+  'Painted wooden star': KS('<path d="M24 4 L29.5 17.5 L44 18 L32.5 27 L36.5 41 L24 33 L11.5 41 L15.5 27 L4 18 L18.5 17.5Z" fill="#FFD23F" stroke="#2B2118" stroke-width="2.5" stroke-linejoin="round"/><path d="M24 12 L27 20 L35 20.5" stroke="#FFF3C4" stroke-width="2" fill="none"/><circle cx="24" cy="24" r="3" fill="#C8452D"/>'),
+  'Rusty sheriff badge': KS('<path d="M24 4 L29 14 L40 12 L35 22 L42 30 L31 31 L28 42 L24 34 L20 42 L17 31 L6 30 L13 22 L8 12 L19 14Z" fill="#C9924A" stroke="#2B2118" stroke-width="2.5" stroke-linejoin="round"/><circle cx="24" cy="24" r="7" fill="#E6B83A" stroke="#2B2118" stroke-width="2"/><path d="M21 24 h6 M24 21 v6" stroke="#2B2118" stroke-width="2"/><g fill="#8A5A34" opacity=".5"><circle cx="13" cy="18" r="2"/><circle cx="33" cy="33" r="2.5"/></g>'),
+  Seashell: KS('<path d="M24 42 L6 20 C10 8 38 8 42 20Z" fill="#F7C8B6" stroke="#2B2118" stroke-width="2.5" stroke-linejoin="round"/><path d="M24 42 L13 14 M24 42 L21 11 M24 42 L28 11 M24 42 L35 14" stroke="#D98A7A" stroke-width="2"/><path d="M18 42 h12 l-2 4 h-8z" fill="#F7C8B6" stroke="#2B2118" stroke-width="2"/>'),
+  'Antique coin': KS('<circle cx="24" cy="24" r="17" fill="#C9924A" stroke="#2B2118" stroke-width="2.5"/><circle cx="24" cy="24" r="12.5" fill="none" stroke="#7A5A14" stroke-width="1.5" stroke-dasharray="2 2"/><text x="24" y="30" text-anchor="middle" font-family="Georgia, serif" font-size="16" font-weight="900" fill="#7A5A14">H</text><path d="M14 16 q3 -4 7 -5" stroke="#F0CB8A" stroke-width="2.5" fill="none" stroke-linecap="round"/>'),
 };
 const TROPHY_EVENTS = ['Night Race', 'Rose Cup', 'Harvest Classic'];
 const EVENT_COLOR: Record<string, string> = { 'Night Race': '#2B3D66', 'Rose Cup': '#E48AA6', 'Harvest Classic': '#D96C2C' };
@@ -1081,7 +1091,7 @@ function openTrophyRoom(from: Screen = onRanch() ? 'ranch' : 'stable'): void {
   const have = keepsakes();
   $('tr-keep-h').textContent = `Keepsakes · ${have.length} of ${KEEPSAKES.length}`;
   $('tr-keep').innerHTML = KEEPSAKES.map((k) => have.includes(k)
-    ? `<div class="tr-item won" title="${k}"><span class="tr-ico">${KEEPSAKE_ICON[k] ?? '🎁'}</span><b>${k}</b></div>`
+    ? `<div class="tr-item won" title="${k}"><span class="tr-ico">${KEEPSAKE_ICON[k] ?? KS('<circle cx="24" cy="24" r="16" fill="#E2577A" stroke="#2B2118" stroke-width="2.5"/>')}</span><b>${k}</b></div>`
     : `<div class="tr-item"><span class="tr-ico empty">?</span><b>Still buried</b></div>`).join('');
   // Legends wall: a felt portrait of each retired horse (tap for its story).
   const wall = [...own, ...guests];
@@ -2893,7 +2903,7 @@ if (import.meta.env.DEV && new URLSearchParams(location.search).has('trophytest'
     mk('Biscuit', 'palomino', 1, 'Fan Favourite', []),
     mk('Comet', 'grey', 6, 'Contender', ['Harvest Classic winner'], true),
   ];
-  localStorage.setItem(KEEPSAKE_KEY, JSON.stringify(['Seashell', 'Brass bell', 'Antique coin', 'Tin toy horse']));
+  localStorage.setItem(KEEPSAKE_KEY, JSON.stringify(KEEPSAKES));
   if (new URLSearchParams(location.search).get('trophytest') === 'ranch') { home = 'ranch'; show('ranch'); setTimeout(() => ranch?.place(2010, 250, 'back'), 2500); }
   else openTrophyRoom('stable');
 }
