@@ -171,6 +171,7 @@
       <summary>Barn friends <span id="friends-count">0 of 6</span></summary>
       <ul class="album" id="album-list"></ul>
     </details>
+    <button class="station hall-btn" id="go-trophy"><b>Trophy Room</b><span>Trophies, legends &amp; keepsakes</span></button>
     <button class="station hall-btn" id="go-hall"><b>Hall of Fame</b><span id="hall-count"></span></button>
     <details class="card backup-box" id="backup-box">
       <summary>Backup &amp; restore <span id="backup-status"></span></summary>
@@ -210,6 +211,20 @@
   <section id="family" class="screen" aria-label="Family race"><div id="family-root"></div></section>
 
   <section id="breed" class="screen" aria-label="Breeding barn"><div id="breed-root"></div></section>
+
+  <section id="trophy" class="screen tr-room" aria-label="Trophy Room">
+    <div class="tr-top"><button class="ghost small" id="tr-back">← Back</button><div><h1>Trophy Room</h1><p class="muted" id="tr-sub"></p></div></div>
+    <h2 class="tr-h" id="tr-cups-h">Big race trophies</h2>
+    <div class="tr-shelf" id="tr-cups"></div>
+    <h2 class="tr-h" id="tr-ros-h">Rosette rail</h2>
+    <div class="tr-rail" id="tr-ros"></div>
+    <h2 class="tr-h" id="tr-keep-h">Keepsakes</h2>
+    <div class="tr-shelf tr-keep" id="tr-keep"></div>
+    <h2 class="tr-h">Legends wall</h2>
+    <div class="tr-wall" id="tr-wall"></div>
+    <div class="tr-legend card" id="tr-legend" hidden></div>
+    <button class="ghost small tr-cards" id="tr-cards">Horse cards &amp; scan-in →</button>
+  </section>
 
   <section id="hall" class="screen" aria-label="Hall of Fame">
     <button class="ghost small back" id="hall-back">← Back to stable</button>

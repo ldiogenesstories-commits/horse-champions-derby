@@ -26,13 +26,14 @@ const FB_FRAMES = 6;
 const SIDE_W = 170; // world-screen width of the side sprite
 const K = SIDE_W / 320; // svg px -> world-screen units
 
-export type StationId = 'barn' | 'feed' | 'shade' | 'train' | 'dig';
+export type StationId = 'barn' | 'feed' | 'shade' | 'train' | 'dig' | 'trophy';
 export interface Station { id: StationId; x: number; y: number; label: string; hint: string }
 export const STATIONS: Station[] = [
   { id: 'barn', x: 330, y: 205, label: 'Barn', hint: 'Grooming, jockey, treats & more' },
   { id: 'feed', x: 700, y: 300, label: 'Feed trough', hint: 'Feed your horse · 1 action' },
   { id: 'shade', x: 1290, y: 330, label: 'Shade tree', hint: 'Rest in the shade · 1 action' },
   { id: 'train', x: 2250, y: 470, label: 'Training grounds', hint: 'Mini-game drills · 1 action' },
+  { id: 'trophy', x: 2010, y: 215, label: 'Trophy Room', hint: 'Trophies, legends & keepsakes · free' },
 ];
 
 type Facing = 'right' | 'left' | 'front' | 'back';
@@ -70,6 +71,8 @@ const SWING = { x: 1364, y: 245, len: 51 };
 const JUMP_SPEED = 230; // need at least this much pace to take off
 const JUMP_MAX = 380; // longest leap
 const BARN = { x0: 140, x1: 520, y0: 60, y1: 160 };
+/** The Trophy Room: a little timber hall near the back fence. */
+const HALL = { x0: 1920, x1: 2100, y0: 60, y1: 150 };
 
 // Deterministic scatter for grass tufts and flowers.
 function rng(seed: number) { let s = seed; return () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; }
@@ -327,6 +330,109 @@ export class Ranch {
 
   /** Bring a wild visitor (butterflies, songbirds, a rabbit) over right now. */
   surpriseVisit(): void { this.life.visit(); }
+
+  // ---------- Retired horses grazing in the far pasture (scenery only) ----------
+  private grazers: { img: HTMLCanvasElement; alt: HTMLCanvasElement; x: number; ph: number; flip: boolean }[] = [];
+  private grazerKey = '';
+  async setRetired(list: { def: HorseDef; look?: Look }[]): Promise<void> {
+    const pick = list.slice(0, 4);
+    const key = JSON.stringify(pick.map((h) => [h.def.name, h.def.coat, h.def.marking, h.def.color]));
+    if (key === this.grazerKey) return;
+    this.grazerKey = key;
+    const spots = [760, 1030, 1560, 1880];
+    const out = await Promise.all(pick.map(async (h, i) => {
+      const [[graze], [stand]] = await Promise.all([
+        puppetFrames(h.def, null, 1, 150, { mode: 'graze', look: h.look }),
+        puppetFrames(h.def, null, 1, 150, { mode: 'stand', look: h.look }),
+      ]);
+      return { img: graze, alt: stand, x: spots[i], ph: i * 2.3, flip: i % 2 === 1 };
+    }));
+    if (key === this.grazerKey) this.grazers = out;
+  }
+  private drawGrazers(g: CanvasRenderingContext2D, t: number, x0: number, x1: number): void {
+    if (!this.grazers.length) return;
+    // A strip of far pasture with its own little fence, just behind ours.
+    const y = TOP + 34;
+    for (const h of this.grazers) {
+      const wander = Math.sin(t * 0.05 + h.ph) * 40;
+      const x = h.x + wander;
+      if (x < x0 - 60 || x > x1 + 60) continue;
+      const up = Math.sin(t * 0.3 + h.ph) > 0.6; // now and then it lifts its head
+      const img = up ? h.alt : h.img;
+      const w = 64; const hgt = w * img.height / img.width;
+      g.save(); g.globalAlpha = 0.92;
+      g.fillStyle = 'rgba(43,33,24,.12)'; g.beginPath(); g.ellipse(x, y, 22, 4, 0, 0, Math.PI * 2); g.fill();
+      g.translate(x, y);
+      if (h.flip !== (Math.cos(t * 0.05 + h.ph) < 0)) g.scale(-1, 1);
+      g.drawImage(img, -w / 2, -hgt * 0.93, w, hgt);
+      g.restore();
+    }
+  }
+
+  // ---------- The Trophy Room building (felt cut-out) ----------
+  private trophyHall(g: CanvasRenderingContext2D, t: number): void {
+    const mid = (HALL.x0 + HALL.x1) / 2; const base = this.sy(HALL.y1) + 8;
+    const W = 200; const wallH = 96; const left = mid - W / 2;
+    g.lineJoin = 'round';
+    g.fillStyle = 'rgba(43,33,24,.18)'; g.beginPath(); g.ellipse(mid + 12, base - 2, W * 0.6, 13, 0, 0, Math.PI * 2); g.fill();
+    // Stone footing.
+    g.fillStyle = '#B8AE9C'; g.strokeStyle = INK; g.lineWidth = 2.5;
+    g.beginPath(); g.rect(left - 6, base - 16, W + 12, 16); g.fill(); g.stroke();
+    g.strokeStyle = 'rgba(43,33,24,.3)'; g.lineWidth = 1.5;
+    for (let x = left + 10; x < left + W; x += 26) { g.beginPath(); g.moveTo(x, base - 16); g.lineTo(x, base); g.stroke(); }
+    // Plank walls.
+    const wt = base - 16 - wallH;
+    g.fillStyle = '#C98E55'; g.strokeStyle = INK; g.lineWidth = 2.5;
+    g.beginPath(); g.rect(left, wt, W, wallH); g.fill(); g.stroke();
+    g.strokeStyle = 'rgba(91,58,32,.45)'; g.lineWidth = 1.5; g.setLineDash([5, 4]);
+    for (let x = left + 20; x < left + W; x += 20) { g.beginPath(); g.moveTo(x, wt + 4); g.lineTo(x, base - 18); g.stroke(); }
+    g.setLineDash([]);
+    // Gable roof (red felt) with a stitched edge.
+    const peak = wt - 70;
+    g.fillStyle = '#C8452D'; g.strokeStyle = INK; g.lineWidth = 2.5;
+    g.beginPath(); g.moveTo(left - 18, wt + 6); g.lineTo(mid, peak); g.lineTo(left + W + 18, wt + 6); g.closePath(); g.fill(); g.stroke();
+    g.strokeStyle = 'rgba(255,233,168,.75)'; g.lineWidth = 1.5; g.setLineDash([4, 4]);
+    g.beginPath(); g.moveTo(left - 6, wt); g.lineTo(mid, peak + 10); g.lineTo(left + W + 6, wt); g.stroke(); g.setLineDash([]);
+    // Gold horseshoe in the gable.
+    const hy = wt - 26;
+    g.strokeStyle = '#E6B83A'; g.lineWidth = 7; g.lineCap = 'round';
+    g.beginPath(); g.arc(mid, hy, 13, Math.PI * 0.1, Math.PI * 0.9, true); g.stroke();
+    g.strokeStyle = INK; g.lineWidth = 1.5; g.beginPath(); g.arc(mid, hy, 16.5, Math.PI * 0.1, Math.PI * 0.9, true); g.stroke();
+    g.lineCap = 'butt';
+    // Pennant on a pole at the peak, fluttering.
+    g.strokeStyle = INK; g.lineWidth = 2.5; g.beginPath(); g.moveTo(mid, peak); g.lineTo(mid, peak - 34); g.stroke();
+    const fl = Math.sin(t * 4) * 4;
+    g.fillStyle = '#7A2E8E'; g.beginPath(); g.moveTo(mid, peak - 34); g.lineTo(mid + 30, peak - 28 + fl); g.lineTo(mid, peak - 20); g.closePath(); g.fill(); g.stroke();
+    // Sign board.
+    const sw = 120; const sy = wt + 8;
+    g.fillStyle = '#FFF1C2'; g.strokeStyle = INK; g.lineWidth = 2;
+    g.beginPath(); g.roundRect(mid - sw / 2, sy, sw, 20, 5); g.fill(); g.stroke();
+    g.fillStyle = INK; g.font = '900 12px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('TROPHY ROOM', mid, sy + 10.5);
+    // Windows with a trophy glinting inside.
+    for (const wx of [left + 34, left + W - 34]) {
+      const wy = wt + 42;
+      g.fillStyle = '#FFE9A8'; g.strokeStyle = INK; g.lineWidth = 2.5;
+      g.beginPath(); g.rect(wx - 16, wy, 32, 26); g.fill(); g.stroke();
+      g.fillStyle = '#E6B83A'; g.beginPath(); g.moveTo(wx - 6, wy + 8); g.lineTo(wx + 6, wy + 8); g.lineTo(wx + 3, wy + 16); g.lineTo(wx - 3, wy + 16); g.closePath(); g.fill();
+      g.fillRect(wx - 1.5, wy + 16, 3, 4); g.fillRect(wx - 5, wy + 20, 10, 3);
+      const tw = (Math.sin(t * 3 + wx) + 1) / 2;
+      g.fillStyle = `rgba(255,255,255,${0.4 + tw * 0.6})`; g.beginPath(); g.arc(wx + 4, wy + 10, 1.6 + tw, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = INK; g.lineWidth = 1.5; g.beginPath(); g.moveTo(wx, wy); g.lineTo(wx, wy + 26); g.stroke();
+    }
+    // Double door (arched top).
+    const dw = 48; const dh = 54; const dx = mid - dw / 2; const dy = base - 16 - dh;
+    g.fillStyle = '#7A4A26'; g.strokeStyle = INK; g.lineWidth = 2.5;
+    g.beginPath(); g.moveTo(dx, base - 16); g.lineTo(dx, dy + 12); g.quadraticCurveTo(mid, dy - 10, dx + dw, dy + 12); g.lineTo(dx + dw, base - 16); g.closePath(); g.fill(); g.stroke();
+    g.beginPath(); g.moveTo(mid, dy + 1); g.lineTo(mid, base - 16); g.stroke();
+    g.fillStyle = '#E6B83A'; for (const k of [-6, 6]) { g.beginPath(); g.arc(mid + k, dy + 30, 2.5, 0, Math.PI * 2); g.fill(); }
+    // Little flower tubs by the door.
+    for (const k of [-1, 1]) {
+      const px = mid + k * 40;
+      g.fillStyle = '#8A5A34'; g.strokeStyle = INK; g.lineWidth = 2; g.beginPath(); g.rect(px - 8, base - 26, 16, 12); g.fill(); g.stroke();
+      for (const [fx, c] of [[-4, '#E2577A'], [0, '#FFD23F'], [4, '#E2577A']] as const) { g.fillStyle = c; g.beginPath(); g.arc(px + fx, base - 29, 3, 0, Math.PI * 2); g.fill(); }
+    }
+  }
 
   // ---------- The messenger bird: flies in with a race scroll ----------
   private bird: { t: number; stage: 'fly' | 'perch' | 'leave'; fx: number; fy: number; x: number; y: number; dur: number; scroll: boolean; done?: () => void } | null = null;
@@ -589,6 +695,7 @@ export class Ranch {
   private blockedSolid(x: number, y: number): boolean {
     if (x < FENCE.x0 + HORSE_R || x > FENCE.x1 - HORSE_R || y < FENCE.y0 + HORSE_R * 0.6 || y > FENCE.y1 - HORSE_R * 0.4) return true;
     if (x > BARN.x0 - HORSE_R && x < BARN.x1 + HORSE_R && y < BARN.y1 + HORSE_R * 0.5) return true;
+    if (x > HALL.x0 - HORSE_R && x < HALL.x1 + HORSE_R && y < HALL.y1 + HORSE_R * 0.5) return true;
     return OBSTACLES.some((o) => Math.hypot(x - o.x, y - o.y) < o.r + HORSE_R);
   }
 
@@ -921,6 +1028,7 @@ export class Ranch {
     this.drawPond(g, t);
     // Shadows on the ground (tree shade, under the horse).
     drawArt(g, 'shade', 1300, this.sy(300) + 58, 380, 1, 0.34);
+    this.drawGrazers(g, t, x0, x1);
     // Back fence.
     this.fenceRun(g, FENCE.x0, FENCE.x1, FENCE.y0, x0, x1, null);
     // Side fences (the right one has the training gate).
@@ -930,6 +1038,7 @@ export class Ranch {
     // Depth-sorted props and the horse.
     const items: { y: number; draw: () => void }[] = [
       { y: BARN.y1, draw: () => this.barn(g, t) },
+      { y: HALL.y1, draw: () => this.trophyHall(g, t) },
       { y: 245, draw: () => this.trough(g, 700, 245) },
       ...BALES.map((b) => ({ y: b.y, draw: () => this.hay(g, b) })),
       ...this.decor(g, t),
@@ -937,7 +1046,7 @@ export class Ranch {
       { y: 470, draw: () => this.gateSign(g, 2290, 470) },
       { y: 820, draw: () => this.paperTree(g, 140, this.sy(820), 1.9, '#5E9B5A') },
       { y: 760, draw: () => this.paperTree(g, 2210, this.sy(760), 1.7, '#4F8A5B') },
-      { y: 300, draw: () => this.paperTree(g, 1960, this.sy(300), 1.5, '#5E9B5A') },
+      { y: 290, draw: () => this.paperTree(g, 2235, this.sy(290), 1.5, '#5E9B5A') },
       { y: this.y, draw: () => this.drawHorse(g) },
       ...this.life.items(g, (y) => this.sy(y), this.y),
     ];
@@ -957,7 +1066,7 @@ export class Ranch {
     // Station marker: a bobbing paper arrow over the station you're next to.
     if (this.near) {
       const s = this.near;
-      const top = s.id === 'barn' ? this.sy(60) - 150 : s.id === 'shade' ? this.sy(245) - 260 : s.id === 'train' ? this.sy(470) - 120 : this.sy(245) - 70;
+      const top = s.id === 'barn' ? this.sy(60) - 150 : s.id === 'shade' ? this.sy(245) - 260 : s.id === 'train' ? this.sy(470) - 120 : s.id === 'trophy' ? this.sy(150) - 230 : this.sy(245) - 70;
       const bob = Math.sin(t * 5) * 5;
       g.fillStyle = '#FFD23F'; g.strokeStyle = INK; g.lineWidth = 2.5;
       g.beginPath(); g.moveTo(s.x - 14, top + bob); g.lineTo(s.x + 14, top + bob); g.lineTo(s.x + 14, top + 14 + bob); g.lineTo(s.x + 24, top + 14 + bob); g.lineTo(s.x, top + 36 + bob); g.lineTo(s.x - 24, top + 14 + bob); g.lineTo(s.x - 14, top + 14 + bob); g.closePath(); g.fill(); g.stroke();
