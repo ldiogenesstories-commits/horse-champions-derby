@@ -1502,6 +1502,7 @@ function endMoment(): void {
   if (ranch) ranch.moment = false;
   $('rn-stage').classList.remove('moment');
   renderRanchHud();
+  maybeHerald(3500);
 }
 /** End of a week: count weeks without a meal (3 in a row: distracted; 4+: stats slip). */
 function hungerWeekEnd(): void {
@@ -1729,7 +1730,7 @@ function save(): void {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       horse: player, career, retiredCard, lastPlace, webWord, webPending, webFresh,
       stats: player.stats, confidence, confCap, trust, needRevealed, pendingBuff, raceCount, record,
-      fatigue, day, rustWeeks, rustApplied, declined, treats, pendingConfBoost, best, fedDay, drillBoost, favKnown, statBoost, weekBoostDay, boughtDay, tastesKnown, bag, hungerStreak, hungerLoss, digDay, roamTrustDay, roamTrust, quirkSeen, statWeeks, statBase, statBaseDay, statNotes, look, groomed, actionsLeft,
+      fatigue, day, rustWeeks, rustApplied, declined, treats, pendingConfBoost, best, fedDay, drillBoost, favKnown, statBoost, weekBoostDay, boughtDay, tastesKnown, bag, hungerStreak, hungerLoss, digDay, roamTrustDay, roamTrust, quirkSeen, statWeeks, statBase, statBaseDay, statNotes, heraldDay, heraldPassDay, look, groomed, actionsLeft,
     }));
     scheduleBackup();
   } catch { /* storage unavailable: play on without saving */ }
@@ -1781,6 +1782,8 @@ function load(): void {
     statBase = d.statBase ?? null;
     statBaseDay = d.statBaseDay ?? 0;
     statNotes = d.statNotes ?? [];
+    heraldDay = d.heraldDay ?? 0;
+    heraldPassDay = d.heraldPassDay ?? 0;
     for (const k of Object.keys(bag) as FoodId[]) delete bag[k];
     Object.assign(bag, d.bag ?? {});
     if (favKnown) tastesKnown[favoriteFeed()] = 'favourite';
@@ -1891,8 +1894,8 @@ $('go-race').addEventListener('click', () => {
   $('pre-sub').textContent = n >= CAREER_RACES
     ? `Race ${n} of ${CAREER_RACES}: the Farewell Race. Make it count!`
     : bigToday() ? `Race ${n} of ${CAREER_RACES} · 🏆 ${bigToday()!.name} week! Enter it, or run a normal ${currentClass(career).name} race.` : `Race ${n} of ${CAREER_RACES} · ${currentClass(career).name} race. Choose a distance and your race plan, then load the gate.`;
-  eventEntered = !!eventToday();
-  bigEntered = !!bigToday();
+  eventEntered = !!eventToday() && heraldPassDay !== day;
+  bigEntered = !!bigToday() && heraldPassDay !== day;
   upEntered = false;
   renderEvent();
   renderPaddock();
@@ -2231,7 +2234,69 @@ function renderRanchHud(): void {
   if (ranch) ranch.hungry = hungry();
   $('rn-actions').innerHTML = Array.from({ length: ACTIONS_PER_DAY }, (_, i) => `<i class="${i < actionsLeft ? 'on' : ''}"></i>`).join('');
   ($('rn-fatigue') as HTMLElement).style.width = `${Math.round(fatigue)}%`;
+  // Countdown pennant for the next big race (from 4 weeks out).
+  const nb = activeRetired() ? null : nextBigRace(day);
+  const wks = nb ? nb.week - day : 99;
+  $('rn-count').hidden = wks > 4;
+  if (wks <= 4) $('rn-count').textContent = wks === 0 ? `🏆 ${nb!.name} this week!` : `🏆 ${nb!.name} in ${wks} week${wks > 1 ? 's' : ''}`;
 }
+
+// ---------- The messenger bird: brings the scroll for special races ----------
+let heraldDay = 0; // the week the bird last delivered a scroll
+let heraldPassDay = 0; // the week you said "maybe next time"
+interface Herald { kind: string; name: string; blurb: string; facts: string[]; big: boolean }
+function heraldFor(): Herald | null {
+  if (raceCount >= CAREER_RACES) return null;
+  const big = bigToday();
+  if (big) {
+    const t = termsFor(career, { big });
+    return { kind: '🏆 Big race this week', name: big.name, blurb: big.blurb, big: true,
+      facts: [`🏁 ${DIST_INFO[big.dist].label} · ${DISTANCES[big.dist].toLocaleString()} m`, `🏆 1st prize ${hd(Math.round(prizeFor(1) * t.prize))}`, `🎟 Entry ${t.fee ? hd(t.fee) : 'free'}`, `⭐ Every named rival turns up`] };
+  }
+  const ev = eventToday();
+  if (ev) {
+    const t = termsFor(career);
+    return { kind: '✉ Special event this week', name: ev.name, blurb: ev.blurb, big: false,
+      facts: [`🏅 ${currentClass(career).name} class`, `🏆 1st prize ${hd(Math.round(prizeFor(1, true) * t.prize))} + a prize meal`, `🎟 Entry ${t.fee ? hd(t.fee) : 'free'}`] };
+  }
+  return null;
+}
+/** Out on the ranch with nothing going on: the bird flies in if there's news this week. */
+function maybeHerald(delay = 2500): void {
+  setTimeout(() => {
+    if (!ranch || !onRanch() || ranch.moment || ranch.busy || ranch.heraldBusy) return;
+    if (heraldDay === day || !$('rn-sheet').hidden || !$('rn-greet').hidden) return;
+    const h = heraldFor();
+    if (!h) return;
+    heraldDay = day;
+    save();
+    ranch.moment = true;
+    ranch.heraldArrive(() => {
+      $('rh-kind').textContent = h.kind;
+      $('rh-name').textContent = h.name;
+      $('rh-blurb').textContent = h.blurb;
+      $('rh-facts').innerHTML = h.facts.map((f) => `<li>${f}</li>`).join('');
+      $('rn-herald').classList.toggle('big', h.big);
+      $('rn-herald').hidden = false;
+    });
+  }, delay);
+}
+function closeHerald(): void {
+  $('rn-herald').hidden = true;
+  ranch?.heraldLeave();
+  if (ranch) ranch.moment = false;
+}
+$('rh-enter').addEventListener('click', () => {
+  closeHerald();
+  heraldPassDay = 0;
+  setTimeout(() => $('go-race').click(), 700);
+});
+$('rh-pass').addEventListener('click', () => {
+  closeHerald();
+  heraldPassDay = day;
+  save();
+  ranchToast('The bird flies off. Changed your mind? You can still enter from the race office this week.');
+});
 
 // ---------- Roaming the ranch: Check In, stars and hearts, dig spots ----------
 let digDay = 0; // the week this horse last dug up its dig spot
@@ -2366,7 +2431,7 @@ function enterRanch(): void {
   renderRanchHud();
   ranch.setTimeOfDay((ACTIONS_PER_DAY - actionsLeft) / ACTIONS_PER_DAY, true);
   ranch.setDigSpot(digDay === day ? null : hashSeed(`${player.id}:dig:${day}`));
-  void ranch.setHorse(player, look).then(startGreetMoment);
+  void ranch.setHorse(player, look).then(() => { startGreetMoment(); maybeHerald(); });
   ranch.start();
   const msg = $('st-msg').textContent ?? '';
   if (msg && msg !== toasted) ranchToast(msg, $('st-msg').classList.contains('warn'));
