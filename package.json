@@ -12,6 +12,7 @@
     "breeding:test": "tsx scripts/breeding.ts",
     "arc:test": "tsx scripts/arcTells.ts",
     "hen:test": "tsx scripts/henTest.ts",
+    "gate:test": "tsx scripts/gateTest.ts",
     "playthrough": "tsx scripts/playthrough.ts"
   },
   "dependencies": {

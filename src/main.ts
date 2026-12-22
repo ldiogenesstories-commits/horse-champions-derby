@@ -13,6 +13,9 @@ import { RaceScene, type StageLayout } from './game/RaceScene';
 import { portraitSVG } from './game/portrait';
 import { RaceAmbience, SceneAmbience, bugle, gateBell, hoofClop, isMuted, setMuted, unlockAudio, victoryFanfare, achievementChime, coinSound, pickupPop } from './game/sfx';
 import { stopMusic } from './game/audioAssets';
+import { preloadGate, runGate } from './game/gateScene';
+import { runStride } from './game/strideStart';
+import type { BreakGrade } from './sim/gateBreak';
 import { playFinishSplash, playTransition, transitionDone, type TransitionKind } from './game/transitions';
 import { runGateDrill, type DrillResult } from './training/gateDrill';
 import { runStretchDuel } from './training/stretchDuel';
@@ -198,7 +201,8 @@ function showNow(id: Screen): void {
   if (id === 'stable' || id === 'ranch') renderStable();
   for (const s of SCREENS) $(s).classList.toggle('active', s === id);
   document.body.dataset.screen = id; // lets the mute button find a free corner per screen
-  if (id !== 'race') raceAmb.stop();
+  if (id !== 'race') { raceAmb.stop(); endStart(); }
+  if (id === 'pre') preloadGate();
   sceneAmb.friends = friends.filter((f) => f !== 'spider');
   sceneAmb.set(id === 'ranch' ? 'ranch' : id === 'stable' ? 'barn' : null);
   if (id === 'ranch') enterRanch(); else ranch?.stop();
@@ -309,6 +313,7 @@ function setRide(auto: boolean, inRace: boolean): void {
   $('lane-controls').hidden = !auto;
   $('lane-hint').textContent = auto ? 'Auto jockey rides your plan' : 'Drag your horse to change lanes';
   if (inRace && race) myInput({ auto });
+  if (inRace && auto) { stopStride?.(); stopStride = null; }
   setLaneButtons(plan.lane);
 }
 
@@ -357,8 +362,27 @@ function startRace(): void {
   if (new URLSearchParams(location.search).has('bcast')) { $('race').classList.add('tv'); startBroadcast(new Map([['player', jockey]]), $('rt-race').textContent ?? ''); }
 }
 
+// The hand-played start (solo races): the gate close-up, then the stride taps.
+let stopGate: (() => void) | null = null;
+let stopStride: (() => void) | null = null;
+let lastBreak: BreakGrade | null = null;
+function endStart(): void { stopGate?.(); stopStride?.(); stopGate = null; stopStride = null; }
+
+/** After the cut to the track: tap along with the first strides (only when you're riding). */
+function findStride(): void {
+  const r = race;
+  if (!r || rideAuto || r.finished) return;
+  const a = $('infield').getBoundingClientRect();
+  const st = $('stage').getBoundingClientRect();
+  const land = $('stage').classList.contains('landscape');
+  const bottom = land ? a.bottom : $('controls').getBoundingClientRect().bottom;
+  stopStride = runStride($('stage'), { left: a.left - st.left, top: a.top - st.top, width: a.width, height: bottom - a.top + 8 }, (score) => { stopStride = null; if (race === r) r.playStride(myHorseId, score); });
+}
+
 /** Show the race screen and start the scene for whatever race is set up. */
 function launchRace(narratorSeed: number): void {
+  endStart();
+  lastBreak = null;
   greeted = false;
   ($('pm-track') as HTMLSelectElement).value = plan.track;
   ($('pm-close') as HTMLSelectElement).value = plan.close;
@@ -373,12 +397,28 @@ function launchRace(narratorSeed: number): void {
   show('race');
   // Don't start the clock while a curtain is still covering the gate.
   scene.setHeld(true);
-  void transitionDone().then(() => {
-    if (!race) return;
-    scene.setHeld(false);
-    gateBell();
-    if (!$('race').classList.contains('tv')) raceAmb.start();
-  });
+  const tv = $('race').classList.contains('tv');
+  if (net || tv || new URLSearchParams(location.search).has('bcast')) {
+    void transitionDone().then(() => {
+      if (!race) return;
+      scene.setHeld(false);
+      gateBell();
+      if (!$('race').classList.contains('tv')) raceAmb.start();
+    });
+  } else {
+    // Solo: the starting gate up close, then a cut to the overhead view.
+    const r = race!;
+    stopGate = runGate({
+      host: $('race'), race: r, jockey, auto: rideAuto, night: raceEvent?.id === 'night', ready: transitionDone(),
+      onBreak: (grade) => {
+        lastBreak = grade;
+        if (grade) r.playBreak(myHorseId, grade);
+        scene.setHeld(false);
+        raceAmb.start();
+      },
+      onCut: () => { if (race === r) findStride(); },
+    });
+  }
   if (net) {
     // Family races start hand-ridden (every device agrees); keep your solo preference.
     const keep = rideAuto;
@@ -619,6 +659,8 @@ function showResults(r: Race): void {
   const winT = st[0].finishTime;
   $('res-title').textContent = p.place === 1 ? `${player.name} wins!` : `${player.name} finished ${ordinal(p.place)}`;
   const tips: string[] = [];
+  if (!net && lastBreak === 'early') tips.push('Jumped the gate before the bell. Wait for the ring, then tap.');
+  if (!net && lastBreak === 'late') tips.push('Slow out of the gate. Gate drills make the timing more forgiving.');
   if (p.whipCount > 14) tips.push('Lots of whipping today. Your horse lost some heart.');
   if (p.energy < 1 && p.place > 3) tips.push('Ran out of gas. Try a calmer track strategy or more Hold mid-race.');
   if (p.energy > 25) tips.push(`Finished with ${Math.round(p.energy)}% energy left: you could have pushed harder.`);
