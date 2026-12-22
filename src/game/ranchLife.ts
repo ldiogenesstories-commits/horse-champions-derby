@@ -56,7 +56,33 @@ interface Critter {
   stay: number; // wild visitors: seconds until they head off
   pose: ArtName | null; // a temporary pose override (e.g. the twins stacking up)
   poseT: number;
+  gx: number; gy: number; // where it's heading this frame
+  wade: boolean; // splashing through the pond right now
+  stride: number; // distance since the last splashy step
+  drip: number; // seconds of dripping after climbing out
+  cross: Cross | null; // leaping / fluttering over the pond
 }
+
+/** A trip over the pond: the rabbit takes one big leap, birds jump and then flutter. */
+interface Cross { x0: number; y0: number; x1: number; y1: number; z0: number; t: number; dur: number; h: number; flutter: boolean }
+
+/** The water itself (an ellipse in world units). */
+export interface Water { x: number; y: number; rx: number; ry: number }
+/** Throw up droplets at a spot (n drops, 0..1 power, how wide); `sound`: a plunge, a step, or silent. */
+export type SplashFn = (x: number, y: number, n: number, power: number, spread: number, sound: 'big' | 'step' | null) => void;
+
+// These run straight through the water: how deep they sit, how wide they splash, and their stride.
+const WADERS: Partial<Record<CritterKind, { sink: number; w: number; stride: number }>> = {
+  goat: { sink: 13, w: 46, stride: 34 }, cat: { sink: 10, w: 36, stride: 28 }, ducks: { sink: 9, w: 46, stride: 26 },
+};
+// These keep their feet dry and go over the top.
+const HOPPERS: CritterKind[] = ['rabbit', 'hen', 'chick', 'bird'];
+const BANK = 14; // take-off and landing distance from the water's edge
+// Where the wing sits in the hen and chick art (fractions of the sprite), so it can flap.
+const WING: Partial<Record<CritterKind, { cx: number; cy: number; rx: number; ry: number; px: number; py: number }>> = {
+  hen: { cx: 0.38, cy: 0.565, rx: 0.235, ry: 0.15, px: 0.555, py: 0.49 },
+  chick: { cx: 0.335, cy: 0.52, rx: 0.205, ry: 0.17, px: 0.5, py: 0.45 },
+};
 
 const BOUNDS = { x0: 90, x1: 2310, y0: 95, y1: 850 };
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
@@ -81,6 +107,8 @@ export class RanchLife {
   constructor(
     private toast: (text: string) => void,
     private horseName: () => string,
+    private water: Water,
+    private onSplash: SplashFn,
   ) {
   }
 
@@ -143,6 +171,7 @@ export class RanchLife {
       vx: 0, vy: 0, vz: 0, home: { ...at }, state: 'idle', t: rnd(0.5, 3), dir: Math.random() < 0.5 ? 1 : -1,
       phase: Math.random() * 10, color: kind === 'butterfly' ? BUTTERFLY_COLORS[Math.floor(Math.random() * BUTTERFLY_COLORS.length)] : BIRD_COLORS[Math.floor(Math.random() * 4)],
       cool: 0, slot: this.list.filter((c) => c.kind === kind).length, stay: Infinity, pose: null, poseT: 0,
+      gx: at.x, gy: at.y, wade: false, stride: 0, drip: 0, cross: null,
     });
   }
 
@@ -179,6 +208,9 @@ export class RanchLife {
       c.poseT = Math.max(0, c.poseT - dt);
       c.cool = Math.max(0, c.cool - dt);
       c.t -= dt;
+      if (c.cross) { this.stepCross(c, dt); continue; } // mid-leap over the pond
+      const px = c.x; const py = c.y; const pz = c.z;
+      c.gx = c.x; c.gy = c.y;
       const dx = c.x - h.x;
       const dy = (c.y - h.y) * 1.3;
       const d = Math.hypot(dx, dy);
@@ -231,13 +263,97 @@ export class RanchLife {
           this.idle(c, dt);
         }
       }
+      this.meetWater(c, h, px, py, pz, dt);
     }
     this.list = this.list.filter((c) => c.state !== 'gone');
     if (this.engaged && this.engaged.state !== 'play') goTo = { x: this.engaged.x, y: this.engaged.y };
     return { goTo };
   }
 
+  // ---------- the pond ----------
+  /** Inside the water? (below 1 = in; pad widens it to the bank) */
+  private depth(x: number, y: number, pad = 0): number {
+    const w = this.water;
+    return Math.hypot((x - w.x) / (w.rx + pad), (y - w.y) / (w.ry + pad));
+  }
+
+  /** After a critter has moved: splash through the pond, or hop / flutter over it. */
+  private meetWater(c: Critter, h: HorseView, px: number, py: number, pz: number, dt: number): void {
+    const riding = c.state === 'play' && ['nose', 'back', 'circle'].includes(PLAY[c.kind]);
+    const flying = c.kind === 'butterfly' || c.kind === 'owl' || (c.kind === 'bird' && c.state === 'flee');
+    if (riding || flying) { c.wade = false; return; }
+
+    if (HOPPERS.includes(c.kind)) {
+      if (this.depth(c.x, c.y, BANK) >= 1) return;
+      const goal = c.state === 'wander' ? { x: c.vx, y: c.vy } : c.state === 'flee' ? { x: c.x + c.vx * 5, y: c.y + c.vy * 5 } : { x: c.gx, y: c.gy };
+      // Your horse is leaping the pond: go over right along with it.
+      const ux = Math.cos(h.heading); const uy = Math.sin(h.heading);
+      if (h.lift > 0 && (c.state === 'follow' || c.state === 'play') && this.depth(c.x + ux * 40, c.y + uy * 40) < 1) { goal.x = c.x + ux * 600; goal.y = c.y + uy * 600; }
+      if (c.z <= 60 && this.depth(goal.x, goal.y, BANK) > 1.02) { this.startCross(c, goal, pz); return; }
+      const w = this.water;
+      const ox = c.x - w.x || 1; const oy = c.y - w.y;
+      if (this.depth(px, py, BANK) > 0.9 || c.z > 60) { // where it's going is in the water: wait on the bank
+        const k = 1 / Math.max(0.01, this.depth(c.x, c.y, BANK));
+        c.x = w.x + ox * k; c.y = w.y + oy * k;
+      } else this.startCross(c, { x: c.x + ox * 50, y: c.y + oy * 50 }, pz); // dropped off mid-pond: head for the nearest bank
+      return;
+    }
+
+    const wd = WADERS[c.kind];
+    if (!wd) return;
+    if (this.depth(c.x, c.y) < 1) {
+      if (c.wade) { c.x = px + (c.x - px) * 0.8; c.y = py + (c.y - py) * 0.8; } // the water drags a little
+      c.z *= 0.5;
+      const moved = Math.hypot(c.x - px, c.y - py);
+      const brisk = Math.min(1, moved / Math.max(dt, 1e-4) / 180);
+      if (!c.wade) {
+        c.wade = true; c.stride = 0;
+        const plunge = Math.max(brisk, pz > 30 ? 1 : 0);
+        this.onSplash(c.x, c.y, 4 + Math.round(plunge * 7), 0.35 + plunge * 0.45, wd.w, plunge > 0.4 ? 'big' : 'step');
+      } else if ((c.stride += moved) > wd.stride) {
+        c.stride = 0;
+        this.onSplash(c.x, c.y, 2 + Math.round(brisk * 4), 0.25 + brisk * 0.4, wd.w, brisk > 0.35 ? 'step' : null); // a gentle paddle is quiet
+      }
+    } else if (c.wade) {
+      c.wade = false; c.drip = 1.6;
+      this.onSplash(c.x, c.y, 5, 0.5, wd.w, 'step');
+    } else if (c.drip > 0) {
+      c.drip -= dt;
+      if (Math.random() < dt * 6) this.onSplash(c.x, c.y, 1, 0.12, wd.w, null);
+    }
+  }
+
+  /** Take off over the pond toward `goal`, landing just past the far bank. */
+  private startCross(c: Critter, goal: { x: number; y: number }, z0: number): void {
+    const dx = goal.x - c.x; const dy = goal.y - c.y; const d = Math.hypot(dx, dy) || 1;
+    let len = 0;
+    do len += 6; while (len < 400 && this.depth(c.x + (dx / d) * len, c.y + (dy / d) * len, BANK + 4) < 1);
+    const flutter = c.kind !== 'rabbit';
+    c.cross = {
+      x0: c.x, y0: c.y, x1: clampX(c.x + (dx / d) * len), y1: clampY(c.y + (dy / d) * len), z0, t: 0, flutter,
+      dur: flutter ? 0.45 + len / 230 : 0.35 + len / 480,
+      h: flutter ? 24 + Math.min(26, len * 0.12) : 16 + len * 0.22,
+    };
+    if (Math.abs(dx) > 3) c.dir = dx > 0 ? 1 : -1;
+    if (flutter && len > 60) critterSound(c.kind);
+  }
+
+  private stepCross(c: Critter, dt: number): void {
+    const j = c.cross!;
+    j.t += dt;
+    const k = Math.min(1, j.t / j.dur);
+    c.x = j.x0 + (j.x1 - j.x0) * k; c.y = j.y0 + (j.y1 - j.y0) * k;
+    const drop = j.z0 * (1 - k); // started from a horse's back
+    if (j.flutter) {
+      // A quick jump, a bobbing flutter that slowly sinks, then down on the bank.
+      const env = k < 0.2 ? Math.sin((k / 0.2) * Math.PI / 2) : k > 0.78 ? Math.cos(((k - 0.78) / 0.22) * Math.PI / 2) : 1;
+      c.z = drop + env * (j.h * (1 - k * 0.3) + Math.sin(j.t * 15) * 3.5);
+    } else c.z = drop + Math.sin(Math.PI * k) * j.h;
+    if (k >= 1) { c.z = 0; c.cross = null; }
+  }
+
   private seek(c: Critter, tx: number, ty: number, speed: number, dt: number): void {
+    c.gx = tx; c.gy = ty;
     const dx = tx - c.x; const dy = ty - c.y; const d = Math.hypot(dx, dy);
     if (d > 2) { const s = Math.min(d, speed * dt); c.x += (dx / d) * s; c.y += (dy / d) * s; if (Math.abs(dx) > 3) c.dir = dx > 0 ? 1 : -1; }
     c.x = clampX(c.x); c.y = clampY(c.y);
@@ -265,11 +381,12 @@ export class RanchLife {
       const hop = c.kind === 'rabbit' || c.kind === 'bird';
       this.seek(c, c.vx, c.vy, hop ? 110 : c.kind === 'ducks' ? 40 : 55, dt);
       c.z = hop ? Math.abs(Math.sin(c.phase * (c.kind === 'bird' ? 14 : 8))) * (c.kind === 'bird' ? 5 : 12) : 0;
-      if (c.t <= 0 || Math.hypot(c.vx - c.x, c.vy - c.y) < 4) { c.state = 'idle'; c.t = rnd(1.5, 4); c.z = 0; void home; }
+      const keepGoing = c.wade && c.kind !== 'ducks'; // only the ducklings like to stop for a paddle
+      if ((c.t <= 0 && !keepGoing) || Math.hypot(c.vx - c.x, c.vy - c.y) < 4) { c.state = 'idle'; c.t = rnd(1.5, 4); c.z = 0; void home; }
       return;
     }
     c.z = 0;
-    if (c.t <= 0) {
+    if (c.t <= 0 || (c.wade && c.kind !== 'ducks')) {
       // Pick a little stroll (friends stay near home).
       const base = isWild(c.kind) ? { x: c.x, y: c.y } : c.home;
       const r = c.kind === 'rabbit' ? 120 : c.kind === 'bird' ? 70 : c.kind === 'ducks' ? 80 : 110;
@@ -364,7 +481,7 @@ export class RanchLife {
       c.x = h.x + Math.cos(c.slot) * 120; c.y = h.y + Math.sin(c.slot) * 60; c.z = 130 + Math.sin(c.slot * 2) * 20;
       c.dir = -Math.sin(c.slot) > 0 ? 1 : -1;
     }
-    if (c.t <= 0) {
+    if (c.t <= 0 && !(h.lift > 0 && (mode === 'nose' || mode === 'back'))) { // riders hold on until the horse lands
       if (isWild(c.kind)) { this.flee(c, h); c.stay = 0; }
       else { c.state = 'wander'; c.t = 3; c.cool = 8; c.vx = c.home.x; c.vy = c.home.y; c.z = 0; }
     }
@@ -425,14 +542,17 @@ export class RanchLife {
   private drawOne(g: CanvasRenderingContext2D, c: Critter, sy: (y: number) => number): void {
     const x = c.x; const gy = sy(c.y); const y = gy - c.z;
     const onHorse = c.state === 'play' && (PLAY[c.kind] === 'nose' || PLAY[c.kind] === 'back');
-    // Ground shadow (not while perched on the horse).
-    if (!onHorse && c.kind !== 'owl') {
+    const sink = c.wade ? WADERS[c.kind]?.sink ?? 0 : 0; // legs under the water line
+    // Ground shadow (not while perched on the horse, or in the water).
+    if (!onHorse && !sink && c.kind !== 'owl') {
       g.fillStyle = `rgba(43,33,24,${Math.max(0.05, 0.18 - c.z / 900)})`;
       g.beginPath(); g.ellipse(x, gy, c.kind === 'butterfly' ? 6 : c.kind === 'goat' ? 22 : c.kind === 'chick' ? 7 : 13, 4, 0, 0, Math.PI * 2); g.fill();
     }
     g.save();
-    g.translate(x, y);
+    if (sink) { g.beginPath(); g.rect(x - 80, gy - 160, 160, 159); g.clip(); }
+    g.translate(x, y + sink);
     if (c.dir < 0) g.scale(-1, 1);
+    if (c.cross && !c.cross.flutter) g.rotate(-Math.cos(Math.PI * Math.min(1, c.cross.t / c.cross.dur)) * 0.35); // nose up, then down
     g.strokeStyle = INK; g.lineWidth = 1.6; g.lineJoin = 'round'; g.lineCap = 'round';
     if (c.kind === 'butterfly') this.butterfly(g, c);
     else if (c.kind === 'rabbit') this.rabbit(g, c);
@@ -447,13 +567,36 @@ export class RanchLife {
         const tilt = c.state === 'follow' || c.state === 'wander' || PLAY[c.kind] === 'race' && c.state === 'play' ? Math.sin(c.phase * 10) * 0.08 : 0;
         g.rotate(tilt);
         g.drawImage(img, -w / 2, -h, w, h);
+        if (c.cross?.flutter) this.flap(g, c, img, w, h);
       }
     }
+    g.restore();
+    if (sink) {
+      // Ripples where the legs meet the water.
+      const half = WADERS[c.kind]!.w * 0.5; const r = (c.phase * 26) % 22;
+      g.lineWidth = 2; g.strokeStyle = 'rgba(255,251,242,.85)';
+      g.beginPath(); g.ellipse(x, gy - 1, half + Math.sin(c.phase * 5) * 2, 4.5, 0, 0, Math.PI * 2); g.stroke();
+      g.lineWidth = 1.5; g.strokeStyle = `rgba(255,251,242,${0.5 * (1 - r / 22)})`;
+      g.beginPath(); g.ellipse(x, gy, half + 5 + r, 5.5 + r * 0.25, 0, 0, Math.PI * 2); g.stroke();
+    }
+  }
+
+  /** The felt wing, lifted from the sprite and beating about its brass pin. */
+  private flap(g: CanvasRenderingContext2D, c: Critter, img: HTMLImageElement, w: number, h: number): void {
+    const q = WING[c.kind];
+    if (!q) return;
+    const px = (q.px - 0.5) * w; const py = (q.py - 1) * h;
+    g.save();
+    g.translate(px, py); g.rotate(0.75 + Math.sin(c.cross!.t * 34) * 0.75); g.translate(-px, -py);
+    g.beginPath(); g.ellipse((q.cx - 0.5) * w, (q.cy - 1) * h, q.rx * w, q.ry * h, 0, 0, Math.PI * 2);
+    g.save(); g.clip(); g.drawImage(img, -w / 2, -h, w, h); g.restore();
+    g.lineWidth = 1.4; g.stroke();
     g.restore();
   }
 
   /** Which cut-out pose this friend is in right now. */
   private poseOf(c: Critter): ArtName {
+    if (c.cross && (c.kind === 'hen' || c.kind === 'chick')) return c.kind;
     if (c.pose && c.poseT > 0) return c.pose;
     const walking = c.state === 'follow' || c.state === 'wander' || (c.state === 'play' && PLAY[c.kind] === 'race');
     switch (c.kind) {
@@ -489,7 +632,7 @@ export class RanchLife {
 
   private rabbit(g: CanvasRenderingContext2D, c: Critter): void {
     const k = ART_K.rabbit;
-    const moving = c.state === 'wander' || c.state === 'flee' || c.state === 'play';
+    const moving = c.state === 'wander' || c.state === 'flee' || c.state === 'play' || !!c.cross;
     const pose: ArtName = moving ? 'rabbit_crouch'
       : this.tod > 0.85 && c.stay > 0 ? 'rabbit_sleep'
       : Math.sin(c.phase * 0.9) > 0.1 ? 'rabbit_nibble' : 'rabbit_sit';

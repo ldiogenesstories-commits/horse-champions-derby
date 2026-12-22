@@ -523,14 +523,14 @@ export function coinSound(): void {
   tone(t, 1318.5, 0.07, 'square', 0.04, { lowpass: 3000 });
   tone(t + 0.07, 1975.5, 0.22, 'square', 0.04, { lowpass: 3000 });
 }
-/** Hooves in the pond: a splashy slosh (big = plunging in). */
-export function splash(big = false): void {
+/** Hooves in the pond: a splashy slosh (big = plunging in; vol scales it down for small animals). */
+export function splash(big = false, vol = 1): void {
   if (!ready()) return;
   const t = now();
-  noise(t, big ? 0.55 : 0.22, 'bandpass', big ? 900 : 1400, big ? 2600 : 2200, 0.9, big ? 0.22 : 0.08, 0.005);
-  noise(t, big ? 0.35 : 0.12, 'lowpass', 600, 250, 0.7, big ? 0.16 : 0.06, 0.004);
+  noise(t, big ? 0.55 : 0.22, 'bandpass', big ? 900 : 1400, big ? 2600 : 2200, 0.9, (big ? 0.22 : 0.08) * vol, 0.005);
+  noise(t, big ? 0.35 : 0.12, 'lowpass', 600, 250, 0.7, (big ? 0.16 : 0.06) * vol, 0.004);
   const drops = big ? 6 : 2;
-  for (let i = 0; i < drops; i++) tone(t + 0.04 + Math.random() * (big ? 0.35 : 0.12), 900 + Math.random() * 900, 0.05, 'sine', 0.035, { slideTo: 1800 + Math.random() * 900 });
+  for (let i = 0; i < drops; i++) tone(t + 0.04 + Math.random() * (big ? 0.35 : 0.12), 900 + Math.random() * 900, 0.05, 'sine', 0.035 * vol, { slideTo: 1800 + Math.random() * 900 });
 }
 
 /** The wooden swing seat knocking against the tree trunk. */
