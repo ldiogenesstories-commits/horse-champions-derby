@@ -381,69 +381,96 @@ export class Ranch {
     }
   }
 
-  // ---------- The Trophy Room building (felt cut-out) ----------
+  // ---------- The Trophy Room: an open felt pavilion with the big-race cups on show ----------
+  private cups: { name: string; won: number }[] = [];
+  private cupFlash = 0; // seconds of sparkle left after a new cup appears
+  /** The four big races and how many times this stable has won each. */
+  setTrophies(cups: { name: string; won: number }[]): void {
+    const before = this.cups.reduce((a, c) => a + (c.won ? 1 : 0), 0);
+    const after = cups.reduce((a, c) => a + (c.won ? 1 : 0), 0);
+    if (this.cups.length && after > before) this.cupFlash = 4;
+    this.cups = cups;
+  }
+  private cup(g: CanvasRenderingContext2D, x: number, y: number, s: number, won: boolean, t: number, i: number): void {
+    g.save(); g.translate(x, y); g.scale(s, s);
+    g.lineJoin = 'round'; g.lineWidth = 2.2;
+    if (won) {
+      g.fillStyle = '#E6B83A'; g.strokeStyle = INK;
+      g.beginPath(); g.moveTo(-10, -30); g.lineTo(10, -30); g.lineTo(8, -16); g.quadraticCurveTo(0, -6, -8, -16); g.closePath(); g.fill(); g.stroke();
+      g.beginPath(); g.moveTo(-10, -27); g.quadraticCurveTo(-18, -26, -15, -19); g.quadraticCurveTo(-13, -15, -8, -16); g.moveTo(10, -27); g.quadraticCurveTo(18, -26, 15, -19); g.quadraticCurveTo(13, -15, 8, -16); g.stroke();
+      g.fillRect(-2, -10, 4, 5); g.strokeRect(-2, -10, 4, 5);
+      g.fillStyle = '#6E3F1C'; g.fillRect(-8, -5, 16, 5); g.strokeRect(-8, -5, 16, 5);
+      g.strokeStyle = 'rgba(255,243,196,.9)'; g.lineWidth = 2; g.beginPath(); g.moveTo(-6, -27); g.lineTo(-4, -18); g.stroke();
+      const tw = (Math.sin(t * 2.5 + i * 1.7) + 1) / 2;
+      g.fillStyle = `rgba(255,255,255,${0.35 + tw * 0.65})`; g.beginPath(); g.arc(5, -25, 1.4 + tw * 1.4, 0, Math.PI * 2); g.fill();
+    } else {
+      g.strokeStyle = 'rgba(110,74,44,.75)'; g.setLineDash([3, 3]);
+      g.beginPath(); g.moveTo(-10, -30); g.lineTo(10, -30); g.lineTo(8, -16); g.quadraticCurveTo(0, -6, -8, -16); g.closePath(); g.stroke();
+      g.strokeRect(-8, -5, 16, 5); g.setLineDash([]);
+      g.fillStyle = 'rgba(110,74,44,.8)'; g.font = '900 11px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', 0, -19);
+    }
+    g.restore();
+  }
   private trophyHall(g: CanvasRenderingContext2D, t: number): void {
     const mid = (HALL.x0 + HALL.x1) / 2; const base = this.sy(HALL.y1) + 8;
-    const W = 200; const wallH = 96; const left = mid - W / 2;
+    const W = 210; const left = mid - W / 2; const postH = 96; const top = base - 14 - postH;
     g.lineJoin = 'round';
-    g.fillStyle = 'rgba(43,33,24,.18)'; g.beginPath(); g.ellipse(mid + 12, base - 2, W * 0.6, 13, 0, 0, Math.PI * 2); g.fill();
-    // Stone footing.
-    g.fillStyle = '#B8AE9C'; g.strokeStyle = INK; g.lineWidth = 2.5;
-    g.beginPath(); g.rect(left - 6, base - 16, W + 12, 16); g.fill(); g.stroke();
-    g.strokeStyle = 'rgba(43,33,24,.3)'; g.lineWidth = 1.5;
-    for (let x = left + 10; x < left + W; x += 26) { g.beginPath(); g.moveTo(x, base - 16); g.lineTo(x, base); g.stroke(); }
-    // Plank walls.
-    const wt = base - 16 - wallH;
-    g.fillStyle = '#C98E55'; g.strokeStyle = INK; g.lineWidth = 2.5;
-    g.beginPath(); g.rect(left, wt, W, wallH); g.fill(); g.stroke();
-    g.strokeStyle = 'rgba(91,58,32,.45)'; g.lineWidth = 1.5; g.setLineDash([5, 4]);
-    for (let x = left + 20; x < left + W; x += 20) { g.beginPath(); g.moveTo(x, wt + 4); g.lineTo(x, base - 18); g.stroke(); }
-    g.setLineDash([]);
-    // Gable roof (red felt) with a stitched edge.
-    const peak = wt - 70;
-    g.fillStyle = '#C8452D'; g.strokeStyle = INK; g.lineWidth = 2.5;
-    g.beginPath(); g.moveTo(left - 18, wt + 6); g.lineTo(mid, peak); g.lineTo(left + W + 18, wt + 6); g.closePath(); g.fill(); g.stroke();
-    g.strokeStyle = 'rgba(255,233,168,.75)'; g.lineWidth = 1.5; g.setLineDash([4, 4]);
-    g.beginPath(); g.moveTo(left - 6, wt); g.lineTo(mid, peak + 10); g.lineTo(left + W + 6, wt); g.stroke(); g.setLineDash([]);
-    // Gold horseshoe in the gable.
-    const hy = wt - 26;
-    g.strokeStyle = '#E6B83A'; g.lineWidth = 7; g.lineCap = 'round';
-    g.beginPath(); g.arc(mid, hy, 13, Math.PI * 0.1, Math.PI * 0.9, true); g.stroke();
-    g.strokeStyle = INK; g.lineWidth = 1.5; g.beginPath(); g.arc(mid, hy, 16.5, Math.PI * 0.1, Math.PI * 0.9, true); g.stroke();
-    g.lineCap = 'butt';
-    // Pennant on a pole at the peak, fluttering.
-    g.strokeStyle = INK; g.lineWidth = 2.5; g.beginPath(); g.moveTo(mid, peak); g.lineTo(mid, peak - 34); g.stroke();
-    const fl = Math.sin(t * 4) * 4;
-    g.fillStyle = '#7A2E8E'; g.beginPath(); g.moveTo(mid, peak - 34); g.lineTo(mid + 30, peak - 28 + fl); g.lineTo(mid, peak - 20); g.closePath(); g.fill(); g.stroke();
-    // Sign board.
-    const sw = 120; const sy = wt + 8;
-    g.fillStyle = '#FFF1C2'; g.strokeStyle = INK; g.lineWidth = 2;
-    g.beginPath(); g.roundRect(mid - sw / 2, sy, sw, 20, 5); g.fill(); g.stroke();
-    g.fillStyle = INK; g.font = '900 12px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('TROPHY ROOM', mid, sy + 10.5);
-    // Windows with a trophy glinting inside.
-    for (const wx of [left + 34, left + W - 34]) {
-      const wy = wt + 42;
-      g.fillStyle = '#FFE9A8'; g.strokeStyle = INK; g.lineWidth = 2.5;
-      g.beginPath(); g.rect(wx - 16, wy, 32, 26); g.fill(); g.stroke();
-      g.fillStyle = '#E6B83A'; g.beginPath(); g.moveTo(wx - 6, wy + 8); g.lineTo(wx + 6, wy + 8); g.lineTo(wx + 3, wy + 16); g.lineTo(wx - 3, wy + 16); g.closePath(); g.fill();
-      g.fillRect(wx - 1.5, wy + 16, 3, 4); g.fillRect(wx - 5, wy + 20, 10, 3);
-      const tw = (Math.sin(t * 3 + wx) + 1) / 2;
-      g.fillStyle = `rgba(255,255,255,${0.4 + tw * 0.6})`; g.beginPath(); g.arc(wx + 4, wy + 10, 1.6 + tw, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = INK; g.lineWidth = 1.5; g.beginPath(); g.moveTo(wx, wy); g.lineTo(wx, wy + 26); g.stroke();
+    g.fillStyle = 'rgba(43,33,24,.18)'; g.beginPath(); g.ellipse(mid + 10, base, W * 0.6, 13, 0, 0, Math.PI * 2); g.fill();
+    // White wooden floor, two steps.
+    g.strokeStyle = INK; g.lineWidth = 2.5;
+    g.fillStyle = '#EDE3CF'; g.beginPath(); g.rect(left - 10, base - 8, W + 20, 10); g.fill(); g.stroke();
+    g.fillStyle = '#FFFBF2'; g.beginPath(); g.rect(left - 2, base - 16, W + 4, 9); g.fill(); g.stroke();
+    // Back posts, then the trophy stand, then front posts (so the cups sit inside).
+    const posts = [left + 6, left + W * 0.36, left + W * 0.64, left + W - 6];
+    const post = (x: number, back: boolean) => {
+      g.fillStyle = back ? '#E9DFC9' : '#FFFBF2'; g.strokeStyle = INK; g.lineWidth = 2.5;
+      g.beginPath(); g.rect(x - 5, top, 10, postH + 2); g.fill(); g.stroke();
+      g.fillStyle = back ? '#DCCFB4' : '#F1E7D2'; g.beginPath(); g.rect(x - 7, base - 22, 14, 7); g.fill(); g.stroke();
+    };
+    post(posts[1], true); post(posts[2], true);
+    // A stepped felt stand: the middle two cups sit a step higher.
+    const standY = base - 16;
+    g.fillStyle = '#8A5A34'; g.strokeStyle = INK; g.lineWidth = 2.2;
+    g.beginPath(); g.rect(mid - 74, standY - 18, 148, 18); g.fill(); g.stroke();
+    g.fillStyle = '#9C6A40'; g.beginPath(); g.rect(mid - 40, standY - 34, 80, 16); g.fill(); g.stroke();
+    g.fillStyle = '#C8452D'; g.fillRect(mid - 74, standY - 7, 148, 3); g.fillRect(mid - 40, standY - 24, 80, 3);
+    const spots: [number, number][] = [[mid - 56, standY - 18], [mid - 20, standY - 34], [mid + 20, standY - 34], [mid + 56, standY - 18]];
+    const cups = this.cups.length ? this.cups : [0, 1, 2, 3].map(() => ({ name: '', won: 0 }));
+    cups.slice(0, 4).forEach((c, i) => {
+      const [x, y] = spots[i];
+      this.cup(g, x, y, 1.15, c.won > 0, t, i);
+      if (c.won > 1) { g.fillStyle = '#C8452D'; g.strokeStyle = INK; g.lineWidth = 1.5; g.beginPath(); g.arc(x + 14, y - 34, 7, 0, Math.PI * 2); g.fill(); g.stroke(); g.fillStyle = '#FFFBF2'; g.font = '900 9px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(`×${c.won}`, x + 14, y - 33.5); }
+    });
+    // Sparkle burst when a new cup arrives.
+    if (this.cupFlash > 0) {
+      this.cupFlash = Math.max(0, this.cupFlash - 1 / 60);
+      const k = this.cupFlash / 4;
+      for (let i = 0; i < 10; i++) {
+        const a = i * Math.PI / 5 + t; const r = 30 + (1 - k) * 60;
+        const x = mid + Math.cos(a) * r; const y = standY - 40 + Math.sin(a) * r * 0.6;
+        g.fillStyle = `rgba(255,210,63,${k})`; g.beginPath(); g.moveTo(x, y - 6); g.lineTo(x + 2, y - 2); g.lineTo(x + 6, y); g.lineTo(x + 2, y + 2); g.lineTo(x, y + 6); g.lineTo(x - 2, y + 2); g.lineTo(x - 6, y); g.lineTo(x - 2, y - 2); g.closePath(); g.fill();
+      }
     }
-    // Double door (arched top).
-    const dw = 48; const dh = 54; const dx = mid - dw / 2; const dy = base - 16 - dh;
-    g.fillStyle = '#7A4A26'; g.strokeStyle = INK; g.lineWidth = 2.5;
-    g.beginPath(); g.moveTo(dx, base - 16); g.lineTo(dx, dy + 12); g.quadraticCurveTo(mid, dy - 10, dx + dw, dy + 12); g.lineTo(dx + dw, base - 16); g.closePath(); g.fill(); g.stroke();
-    g.beginPath(); g.moveTo(mid, dy + 1); g.lineTo(mid, base - 16); g.stroke();
-    g.fillStyle = '#E6B83A'; for (const k of [-6, 6]) { g.beginPath(); g.arc(mid + k, dy + 30, 2.5, 0, Math.PI * 2); g.fill(); }
-    // Little flower tubs by the door.
-    for (const k of [-1, 1]) {
-      const px = mid + k * 40;
-      g.fillStyle = '#8A5A34'; g.strokeStyle = INK; g.lineWidth = 2; g.beginPath(); g.rect(px - 8, base - 26, 16, 12); g.fill(); g.stroke();
-      for (const [fx, c] of [[-4, '#E2577A'], [0, '#FFD23F'], [4, '#E2577A']] as const) { g.fillStyle = c; g.beginPath(); g.arc(px + fx, base - 29, 3, 0, Math.PI * 2); g.fill(); }
-    }
+    post(posts[0], false); post(posts[3], false);
+    // Pink bunting between the front posts.
+    g.strokeStyle = '#E2577A'; g.lineWidth = 3;
+    for (const [a, b] of [[posts[0], posts[1]], [posts[2], posts[3]]]) { g.beginPath(); g.moveTo(a + 5, top + 26); g.quadraticCurveTo((a + b) / 2, top + 44, b - 5, top + 26); g.stroke(); }
+    // Green felt roof with a gold scalloped edge and a cup finial.
+    const eave = top + 4; const peak = top - 64;
+    g.fillStyle = '#3E6B48'; g.strokeStyle = INK; g.lineWidth = 2.5;
+    g.beginPath(); g.moveTo(left - 22, eave); g.lineTo(mid, peak); g.lineTo(left + W + 22, eave); g.closePath(); g.fill(); g.stroke();
+    g.strokeStyle = 'rgba(255,233,168,.6)'; g.lineWidth = 1.5; g.setLineDash([4, 4]);
+    g.beginPath(); g.moveTo(left - 8, eave - 4); g.lineTo(mid, peak + 10); g.lineTo(left + W + 8, eave - 4); g.stroke(); g.setLineDash([]);
+    const n = 11; const sw = (W + 44) / n;
+    g.fillStyle = '#E6B83A'; g.strokeStyle = INK; g.lineWidth = 1.8;
+    g.beginPath(); g.moveTo(left - 22, eave);
+    for (let i = 0; i < n; i++) { const x = left - 22 + i * sw; g.quadraticCurveTo(x + sw / 2, eave + 14, x + sw, eave); }
+    g.closePath(); g.fill(); g.stroke();
+    g.strokeStyle = INK; g.lineWidth = 2.5; g.beginPath(); g.moveTo(mid, peak); g.lineTo(mid, peak - 10); g.stroke();
+    this.cup(g, mid, peak - 8, 0.8, true, t, 9);
+    // Sign board in the gable.
+    g.fillStyle = '#FFF1C2'; g.strokeStyle = INK; g.lineWidth = 2; g.beginPath(); g.roundRect(mid - 50, eave - 30, 100, 18, 5); g.fill(); g.stroke();
+    g.fillStyle = INK; g.font = '900 11px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('TROPHY ROOM', mid, eave - 20.5);
   }
 
   // ---------- The messenger bird: flies in with a race scroll ----------

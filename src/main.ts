@@ -1070,6 +1070,11 @@ function trophyTotals(): { cups: Record<string, number>; wins: number; events: s
   }
   return { cups, wins, events };
 }
+/** Keep the ranch pavilion's cups in step with the stable's big-race wins. */
+function ranchCups(): void {
+  const { cups } = trophyTotals();
+  ranch?.setTrophies(BIG_RACES.map((b) => ({ name: b.name, won: cups[b.name] ?? 0 })));
+}
 let trophyFrom: Screen = 'ranch';
 function openTrophyRoom(from: Screen = onRanch() ? 'ranch' : 'stable'): void {
   trophyFrom = from;
@@ -2450,6 +2455,7 @@ function renderRanchHud(): void {
   if (ranch) ranch.hungry = hungry();
   $('rn-actions').innerHTML = Array.from({ length: ACTIONS_PER_DAY }, (_, i) => `<i class="${i < actionsLeft ? 'on' : ''}"></i>`).join('');
   ($('rn-fatigue') as HTMLElement).style.width = `${Math.round(fatigue)}%`;
+  ranchCups();
   // Countdown pennant for the next big race (from 4 weeks out).
   const nb = activeRetired() ? null : nextBigRace(day);
   const wks = nb ? nb.week - day : 99;
@@ -2653,6 +2659,7 @@ function enterRanch(): void {
   ranch.setTimeOfDay((ACTIONS_PER_DAY - actionsLeft) / ACTIONS_PER_DAY, true);
   ranch.setDigSpot(digDay === day ? null : hashSeed(`${player.id}:dig:${day}`));
   void ranch.setRetired(hall.filter((c) => !c.guest).map((c) => ({ def: c.horse, look: c.look })));
+  ranchCups();
   void ranch.setHorse(player, look).then(() => { startGreetMoment(); maybeHerald(); });
   ranch.start();
   const msg = $('st-msg').textContent ?? '';
