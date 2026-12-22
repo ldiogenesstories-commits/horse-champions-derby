@@ -2715,7 +2715,7 @@ renderMute();
 {
   // Floating thumb stick: touch down anywhere on the open field (either thumb) and
   // the stick jumps under your finger and steers from there. When you let go it
-  // slides back to its resting spot in the corner as a hint.
+  // slides back to its resting corner (right, or left if set in Options) as a hint.
   const stage = $('rn-stage');
   const stick = $('rn-stick');
   const knob = stick.querySelector('i') as HTMLElement;
@@ -2759,7 +2759,7 @@ renderMute();
     cy = sr.top + y;
     stick.style.left = `${x - half}px`;
     stick.style.top = `${y - half}px`;
-    stick.style.bottom = 'auto';
+    stick.style.right = stick.style.bottom = 'auto';
     stick.classList.add('live');
     move(e);
   });
@@ -2771,7 +2771,7 @@ renderMute();
     if (e.type === 'pointerup' && travel < 10 && performance.now() - downAt < 350) ranch?.tapAt(e.clientX, e.clientY);
     knob.style.transform = '';
     stick.classList.remove('live');
-    stick.style.left = stick.style.top = stick.style.bottom = '';
+    stick.style.left = stick.style.top = stick.style.right = stick.style.bottom = '';
     ranch?.setStick(0, 0);
   };
   stage.addEventListener('pointerup', end);
