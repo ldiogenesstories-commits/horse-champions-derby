@@ -66,6 +66,7 @@ function countUp(el: HTMLElement, to: number): void {
 }
 import { PREMIER_COST } from './career/breeding';
 import { canEnterUp, currentClass, ladderLine, recordFinish, termsFor, CLASSES, type RaceTerms } from './career/ladder';
+import { maskHelpFor, ownedMasks, giveMask, unownedFrom } from './game/masks';
 import { BIG_RACES, bigRaceOn, nextBigRace, type BigRace } from './career/bigRaces';
 import { addRivals, recordRivals, rivalsFor, rivalOf } from './career/rivals';
 import { owns } from './profile/profile';
@@ -558,7 +559,11 @@ function showResults(r: Race): void {
   const t = ranTerms ?? termsFor(career);
   const prize = Math.round(prizeFor(p.place, !!raceEvent) * (net ? 1 : t.prize));
   const promoted = net ? null : recordFinish(career, p.place, { points: t.points, winBonus: t.winBonus, winsWorth: t.winsWorth });
-  if (!net && ranBig && p.place === 1) (career.bigWins ??= []).push(ranBig.name);
+  if (!net && ranBig && p.place === 1) {
+    (career.bigWins ??= []).push(ranBig.name);
+    const m = unownedFrom('big');
+    if (m && giveMask(m.id)) growthLog.push({ text: `🎁 Big-race prize: the ${m.name} mask! Try it on at the Grooming Station.`, cls: 'big' });
+  }
   const rivalLines = net ? [] : recordRivals(career, p.place, st.filter((h) => rivalOf(h.def.id)).map((h) => ({ id: h.def.id, place: h.place })));
   const bigLine = ranBig ? (p.place === 1 ? `🏆 ${player.name} wins the ${ranBig.name}!` : `${ranBig.name}: finished ${ordinal(p.place)}.`) : '';
   if (prize) earn(prize);
@@ -1359,7 +1364,12 @@ const terms = (): RaceTerms => termsFor(career, { up: upEntered && !bigEntered, 
 /** The field for this week's race: class (or big-race) rivals, plus any named rivals. */
 function buildField(): Entrant[] {
   const t = terms();
-  const f = makeField(fieldSeed, player, { ...plan }, rideAuto, confidence, 8, confCap, pendingBuff, t.rivals);
+  const help = maskHelpFor(look.mask, temperamentOf(player));
+  // A rare mask that suits the horse, and a coat kept gleaming with weekly baths, give quiet race-day help.
+  const startConf = Math.min(confCap, confidence + (help === 'steady' ? 6 : 0) + (gleaming() ? 4 : 0));
+  const f = makeField(fieldSeed, player, { ...plan }, rideAuto, startConf, 8, confCap, pendingBuff, t.rivals);
+  const me = f.find((e) => e.isPlayer);
+  if (me && help) me.maskHelp = help;
   return addRivals(f, rivalsFor(fieldSeed, bigEntered), t.rivals, fieldSeed * 3 + day);
 }
 /** The race that ran: kept for the results screen. */
@@ -1371,18 +1381,29 @@ let pendingGift: { food: FoodId; from: 'crowd' | 'prize' } | null = null;
 
 // ---------- Grooming ----------
 let look: Look = { ...DEFAULT_LOOK };
-const groomed = { day: 0, brush: false, hooves: false, styled: false };
+const groomed = { day: 0, brush: false, hooves: false, wash: false, styled: false };
 function groomToday(): typeof groomed {
-  if (groomed.day !== day) Object.assign(groomed, { day, brush: false, hooves: false, styled: false });
+  if (groomed.day !== day) Object.assign(groomed, { day, brush: false, hooves: false, wash: false, styled: false });
   return groomed;
 }
-function openGrooming(): void {
+// Weekly baths: keep it up five weeks running and the coat takes on a deep shine (a quiet race-day boost).
+let washDay = 0;
+let washStreak = 0;
+let outfits: (Look | null)[] = [null, null, null];
+const gleaming = (): boolean => washStreak >= 5 && (washDay === day || washDay === day - 1);
+let groomFrom: Screen = 'stable';
+function openGrooming(from: Screen = onRanch() ? 'ranch' : 'stable'): void {
+  groomFrom = from;
   const g = groomToday();
   show('groom');
   runGrooming($('groom-root'), {
     horse: player,
     look,
-    done: { brush: g.brush, hooves: g.hooves },
+    temperament: temperamentOf(player),
+    done: { brush: g.brush, hooves: g.hooves, wash: g.wash || washDay === day },
+    masks: ownedMasks(),
+    outfits,
+    backLabel: from === 'ranch' ? '← Out to the ranch' : 'Back to stable',
     onLook: (l) => {
       look = l;
       player.look = l;
@@ -1390,9 +1411,17 @@ function openGrooming(): void {
       if (player.need === 'showoff' && !g.styled) { g.styled = true; growthLog = []; changeTrust(1, 'a new look'); }
       save();
     },
+    onOutfits: (o) => { outfits = o; save(); },
     onCare: (kind: CareKind) => {
       g[kind] = true;
       growthLog = [];
+      if (kind === 'wash') {
+        washStreak = washDay === day - 1 ? washStreak + 1 : washDay === day ? washStreak : 1;
+        washDay = day;
+        save();
+        if (washStreak === 5) return `Splash! ${player.name} is squeaky clean, and after all these weekly baths its coat has a deep, glossy shine you haven't seen before. ✨`;
+        return washStreak >= 5 ? `Splash! ${player.name}'s coat is gleaming. ✨` : `Splash! ${player.name} is squeaky clean and sparkling.`;
+      }
       let bonus = 0;
       changeTrust(1, kind === 'brush' ? 'a good brushing' : 'clean hooves');
       // Social horses soak up the attention.
@@ -1402,7 +1431,7 @@ function openGrooming(): void {
         ? `${player.name} leans into the brush. Shiny coat! Trust +${1 + bonus}.`
         : `All four hooves picked clean. Trust +1.`;
     },
-    onBack: () => show('stable'),
+    onBack: () => show(groomFrom),
   });
 }
 
@@ -1461,7 +1490,7 @@ function renderStable(): void {
   $('feed-panel').hidden = true;
   $('rename-panel').hidden = true;
   const g = groomToday();
-  $('groom-status').textContent = g.brush && g.hooves ? 'Groomed this week ✓' : 'Brush · braid · dress up';
+  $('groom-status').textContent = g.brush && g.hooves ? 'Groomed this week ✓' : 'Masks · braids · bath';
   $('st-fatigue').style.width = `${fatigue}%`;
   // Stretch the gradient across the whole track so the colour shows how tired, not just how full.
   $('st-fatigue').style.backgroundSize = `${(100 / Math.max(fatigue, 1)) * 100}% 100%`;
@@ -1904,7 +1933,7 @@ function save(): void {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       horse: player, career, retiredCard, lastPlace, webWord, webPending, webFresh,
       stats: player.stats, confidence, confCap, trust, needRevealed, pendingBuff, raceCount, record,
-      fatigue, day, rustWeeks, rustApplied, declined, treats, pendingConfBoost, best, fedDay, drillBoost, favKnown, statBoost, weekBoostDay, boughtDay, tastesKnown, bag, hungerStreak, hungerLoss, digDay, roamTrustDay, roamTrust, quirkSeen, statWeeks, statBase, statBaseDay, statNotes, heraldDay, heraldPassDay, look, groomed, actionsLeft,
+      fatigue, day, rustWeeks, rustApplied, declined, treats, pendingConfBoost, best, fedDay, drillBoost, favKnown, statBoost, weekBoostDay, boughtDay, tastesKnown, bag, hungerStreak, hungerLoss, digDay, roamTrustDay, roamTrust, quirkSeen, statWeeks, statBase, statBaseDay, statNotes, heraldDay, heraldPassDay, washDay, washStreak, outfits, look, groomed, actionsLeft,
     }));
     scheduleBackup();
   } catch { /* storage unavailable: play on without saving */ }
@@ -1958,6 +1987,9 @@ function load(): void {
     statNotes = d.statNotes ?? [];
     heraldDay = d.heraldDay ?? 0;
     heraldPassDay = d.heraldPassDay ?? 0;
+    washDay = d.washDay ?? 0;
+    washStreak = d.washStreak ?? 0;
+    outfits = Array.isArray(d.outfits) ? [0, 1, 2].map((i) => d.outfits[i] ?? null) : [null, null, null];
     for (const k of Object.keys(bag) as FoodId[]) delete bag[k];
     Object.assign(bag, d.bag ?? {});
     if (favKnown) tastesKnown[favoriteFeed()] = 'favourite';
@@ -2036,7 +2068,7 @@ function trainWeek(): void {
 }
 $('go-week').addEventListener('click', trainWeek);
 $('go-feed').addEventListener('click', openFeed);
-$('go-groom').addEventListener('click', openGrooming);
+$('go-groom').addEventListener('click', () => openGrooming());
 $('go-jockey').addEventListener('click', openJockeyRoom);
 $('feed-close').addEventListener('click', () => { $('feed-panel').hidden = true; if (onRanch()) { closeSheet(); endMoment(); } });
 $('feed-list').addEventListener('click', (e) => {
@@ -2539,6 +2571,11 @@ function dugUp(): void {
     bag[f] = (bag[f] ?? 0) + 1;
     achievementChime();
     ranchToast(`Treasure! ${FOODS[f].name}! It's in the treat bag.`);
+  } else if (r < 0.9 && unownedFrom('dig')) {
+    const m = unownedFrom('dig')!;
+    giveMask(m.id);
+    achievementChime();
+    ranchToast(`A muddy bundle… it's a race mask! The ${m.name}. Try it on at the Grooming Station.`);
   } else ranchToast(`Just a wiggly worm. ${player.name} snorts at it.`);
   save();
   renderRanchHud();
@@ -2648,6 +2685,7 @@ function usePortal(id: Station['id']): void {
   if (id === 'barn') { openBarn(); return; }
   if (id === 'dig') { digDay = day; save(); ranch.dig(dugUp); return; }
   if (id === 'trophy') { openTrophyRoom('ranch'); return; }
+  if (id === 'groom') { openGrooming('ranch'); return; }
   if (!needAction()) return;
   if (id === 'shade') {
     ranch.play('rest', () => { rest(); renderRanchHud(); });
@@ -2858,4 +2896,23 @@ if (import.meta.env.DEV && new URLSearchParams(location.search).has('trophytest'
   localStorage.setItem(KEEPSAKE_KEY, JSON.stringify(['Seashell', 'Brass bell', 'Antique coin', 'Tin toy horse']));
   if (new URLSearchParams(location.search).get('trophytest') === 'ranch') { home = 'ranch'; show('ranch'); setTimeout(() => ranch?.place(2010, 250, 'back'), 2500); }
   else openTrophyRoom('stable');
+}
+
+// Dev only: ?masktest renders every mask on the side, front and back puppets.
+if (import.meta.env.DEV && new URLSearchParams(location.search).has('masktest')) {
+  void (async () => {
+    const { MASKS } = await import('./game/masks');
+    const { puppetFrontFrames, puppetBackFrames } = await import('./game/puppet');
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#F6E7C8;overflow:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px';
+    document.body.append(wrap);
+    const only = new URLSearchParams(location.search).get('masktest');
+    for (const m of MASKS.filter((x) => !only || x.id === only)) {
+      const l = { ...look, mask: m.id };
+      const [s] = await puppetFrames(player, null, 1, 360, { mode: 'stand', look: l });
+      const [f] = await puppetFrontFrames(player, null, 1, 180, 260, { mode: 'stand', look: l });
+      const [b] = await puppetBackFrames(player, 1, 180, 260, { mode: 'stand', look: l });
+      for (const c of [s, f, b]) { c.style.width = '100%'; c.title = m.id; wrap.append(c); }
+    }
+  })();
 }

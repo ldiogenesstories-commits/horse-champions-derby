@@ -76,7 +76,9 @@ export class Race {
       if (e.plan.start === 'settle') startDelay += 0.1;
       let stumbled = false;
       // Fiery horses with poor gate skill can stumble on a Fast Break.
-      const stumbleOdds = e.plan.start === 'fast' ? 0.12 * (1 - gate) * (0.5 + e.def.fire) : 0.03 * (1 - gate);
+      let stumbleOdds = e.plan.start === 'fast' ? 0.12 * (1 - gate) * (0.5 + e.def.fire) : 0.03 * (1 - gate);
+      // Blinkers settle a skittish horse in the gate.
+      if (e.maskHelp === 'gate') { stumbleOdds *= 0.4; startDelay -= 0.03; }
       if (this.rng() < stumbleOdds) {
         startDelay += 0.7;
         stumbled = true;
@@ -95,6 +97,7 @@ export class Race {
         confidence: Math.min(e.confidence ?? e.def.boldness, e.confidenceCap ?? 100),
         confCap: e.confidenceCap ?? 100,
         buff: e.buff,
+        maskHelp: e.maskHelp,
         boxedTotal: 0,
         overRaced: false,
         energyAtClose: -1,
@@ -290,7 +293,7 @@ export class Race {
     h.boxedT = h.boxed ? h.boxedT + dt : 0;
     if (h.boxed) h.boxedTotal += dt;
     // Loners hate being crowded: boxing hurts double.
-    if (h.boxed) h.confidence = clamp(h.confidence - (need === 'loner' && !h.buff ? 5 : 2.5) * dt, 0, h.confCap);
+    if (h.boxed) h.confidence = clamp(h.confidence - (need === 'loner' && !h.buff ? 5 : 2.5) * (h.maskHelp === 'traffic' ? 0.5 : 1) * dt, 0, h.confCap);
     if (h.boxed && !wasBoxed && h.phase !== 'start' && (h.isPlayer || h.rank <= 3)) {
       this.emit(`No. ${h.def.number} is boxed in${h.lane < 0.5 ? ' on the rail' : ''}!`, h.isPlayer ? 'player' : 'info', h, 'boxed');
     }
@@ -307,7 +310,7 @@ export class Race {
     const stamK = Math.pow(80 / (40 + s.stamina), 1 + (this.distance - LAP) / 3000);
     let drain = 3.0 * Math.pow(Math.max(effort, 0), 6) * stamK * lenK * this.tuning.staminaDrain;
     // Fiery horses held back fight the jockey and waste energy.
-    if (f < 0.88 && h.phase !== 'close') drain += 0.35 * h.def.fire;
+    if (f < 0.88 && h.phase !== 'close') drain += 0.35 * h.def.fire * (h.maskHelp === 'calm' ? 0.5 : 1);
     if (!h.auto && h.holding) drain -= need === 'intense' && !h.buff ? 0.25 : 0.5;
     if (need === 'lazy') drain *= 0.97; // economical, if unambitious
     if (need === 'intense' && !h.buff && h.phase === 'track') drain *= 1.02;

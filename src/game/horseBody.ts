@@ -20,6 +20,8 @@ export interface Look {
   polish: boolean;
   /** Saddle pad colour from the Shop; empty = racing colour. */
   padColor?: string;
+  /** Race mask (see masks.ts); empty = none. */
+  mask?: string;
 }
 export const DEFAULT_LOOK: Look = { mane: 'loose', tail: 'loose', forelock: 'loose', bow: 'none', bowColor: '', pad: false, wraps: false, crown: false, polish: false };
 

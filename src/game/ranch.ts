@@ -26,13 +26,14 @@ const FB_FRAMES = 6;
 const SIDE_W = 170; // world-screen width of the side sprite
 const K = SIDE_W / 320; // svg px -> world-screen units
 
-export type StationId = 'barn' | 'feed' | 'shade' | 'train' | 'dig' | 'trophy';
+export type StationId = 'barn' | 'feed' | 'shade' | 'train' | 'dig' | 'trophy' | 'groom';
 export interface Station { id: StationId; x: number; y: number; label: string; hint: string }
 export const STATIONS: Station[] = [
   { id: 'barn', x: 330, y: 205, label: 'Barn', hint: 'Grooming, jockey, treats & more' },
   { id: 'feed', x: 700, y: 300, label: 'Feed trough', hint: 'Feed your horse · 1 action' },
   { id: 'shade', x: 1290, y: 330, label: 'Shade tree', hint: 'Rest in the shade · 1 action' },
   { id: 'train', x: 2250, y: 470, label: 'Training grounds', hint: 'Mini-game drills · 1 action' },
+  { id: 'groom', x: 150, y: 480, label: 'Grooming Station', hint: 'Masks, braids, bows & a bath · free' },
   { id: 'trophy', x: 2010, y: 215, label: 'Trophy Room', hint: 'Trophies, legends & keepsakes · free' },
 ];
 
@@ -1032,7 +1033,7 @@ export class Ranch {
     // Back fence.
     this.fenceRun(g, FENCE.x0, FENCE.x1, FENCE.y0, x0, x1, null);
     // Side fences (the right one has the training gate).
-    this.sideFence(g, FENCE.x0, null);
+    this.sideFence(g, FENCE.x0, [420, 540]);
     this.sideFence(g, FENCE.x1, [420, 540]);
 
     // Depth-sorted props and the horse.
@@ -1044,7 +1045,8 @@ export class Ranch {
       ...this.decor(g, t),
       { y: 245, draw: () => this.bigTree(g, 1290, 245, t) },
       { y: 470, draw: () => this.gateSign(g, 2290, 470) },
-      { y: 820, draw: () => this.paperTree(g, 140, this.sy(820), 1.9, '#5E9B5A') },
+      { y: 470, draw: () => this.gateSign(g, 110, 470, '← GROOMING', '#E2577A') },
+      { y: 820, draw: () => this.paperTree(g, 430, this.sy(830), 1.9, '#5E9B5A') },
       { y: 760, draw: () => this.paperTree(g, 2210, this.sy(760), 1.7, '#4F8A5B') },
       { y: 290, draw: () => this.paperTree(g, 2235, this.sy(290), 1.5, '#5E9B5A') },
       { y: this.y, draw: () => this.drawHorse(g) },
@@ -1066,7 +1068,7 @@ export class Ranch {
     // Station marker: a bobbing paper arrow over the station you're next to.
     if (this.near) {
       const s = this.near;
-      const top = s.id === 'barn' ? this.sy(60) - 150 : s.id === 'shade' ? this.sy(245) - 260 : s.id === 'train' ? this.sy(470) - 120 : s.id === 'trophy' ? this.sy(150) - 230 : this.sy(245) - 70;
+      const top = s.id === 'barn' ? this.sy(60) - 150 : s.id === 'shade' ? this.sy(245) - 260 : s.id === 'train' ? this.sy(470) - 120 : s.id === 'trophy' ? this.sy(150) - 230 : s.id === 'groom' ? this.sy(480) - 140 : this.sy(245) - 70;
       const bob = Math.sin(t * 5) * 5;
       g.fillStyle = '#FFD23F'; g.strokeStyle = INK; g.lineWidth = 2.5;
       g.beginPath(); g.moveTo(s.x - 14, top + bob); g.lineTo(s.x + 14, top + bob); g.lineTo(s.x + 14, top + 14 + bob); g.lineTo(s.x + 24, top + 14 + bob); g.lineTo(s.x, top + 36 + bob); g.lineTo(s.x - 24, top + 14 + bob); g.lineTo(s.x - 14, top + 14 + bob); g.closePath(); g.fill(); g.stroke();
@@ -1317,12 +1319,16 @@ export class Ranch {
     drawArt(g, 'dock', cx - POND.rx - 70, cy + 30, 190, 0.9);
   }
 
-  private gateSign(g: CanvasRenderingContext2D, x: number, y: number): void {
+  private gateSign(g: CanvasRenderingContext2D, x: number, y: number, text = 'TRAINING →', fill = PAPER): void {
     const sy = this.sy(y);
+    const left = text.startsWith('←');
     g.strokeStyle = INK; g.lineWidth = 2.5;
     g.fillStyle = '#8A5A36'; g.fillRect(x - 4, sy - 90, 8, 90); g.strokeRect(x - 4, sy - 90, 8, 90);
-    g.fillStyle = PAPER; g.beginPath(); g.moveTo(x - 66, sy - 112); g.lineTo(x + 50, sy - 112); g.lineTo(x + 68, sy - 96); g.lineTo(x + 50, sy - 80); g.lineTo(x - 66, sy - 80); g.closePath(); g.fill(); g.stroke();
-    g.fillStyle = INK; g.font = '900 14px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('TRAINING →', x, sy - 96);
+    g.fillStyle = fill; g.beginPath();
+    if (left) { g.moveTo(x + 66, sy - 112); g.lineTo(x - 50, sy - 112); g.lineTo(x - 68, sy - 96); g.lineTo(x - 50, sy - 80); g.lineTo(x + 66, sy - 80); }
+    else { g.moveTo(x - 66, sy - 112); g.lineTo(x + 50, sy - 112); g.lineTo(x + 68, sy - 96); g.lineTo(x + 50, sy - 80); g.lineTo(x - 66, sy - 80); }
+    g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = fill === PAPER ? INK : '#FFFBF2'; g.font = '900 14px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x, sy - 96);
   }
 
   /** A post-and-rail fence along a row of depth y. */
