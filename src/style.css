@@ -1102,3 +1102,22 @@ body[data-screen="menu"] #snd { display: none; }
 .sb-trend { margin-top: 6px !important; color: var(--ink-soft); font-weight: 700; }
 .feed-bag-head { list-style: none; margin: 6px 2px 0; font-size: 12px; font-weight: 800; color: var(--ink-soft); text-transform: uppercase; letter-spacing: 0.05em; }
 .feed-bag button { background: #EEF3FB !important; border-style: dashed !important; }
+
+/* Big-race countdown pennant on the ranch */
+.rn-count { position: absolute; left: 10px; top: calc(max(10px, env(safe-area-inset-top)) + 64px); background: #7A2E8E; color: #FFE9A8; font: 800 12px var(--body); padding: 5px 18px 5px 10px; border: 2.5px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 50%, 100% 100%, 0 100%); transform: rotate(-1.5deg); pointer-events: none; }
+.rn-count[hidden] { display: none; }
+/* The messenger bird's scroll */
+.rn-scroll { background: #F7EBCB; border-style: solid; text-align: center; }
+.rn-scroll::before, .rn-scroll::after { content: ''; position: absolute; left: -8px; right: -8px; height: 14px; background: #D9BE84; border: 2.5px solid #8C6A2E; border-radius: 8px; }
+.rn-scroll::before { top: -9px; }
+.rn-scroll::after { bottom: -9px; }
+.rn-scroll .rn-moment-k { color: #8C6A2E; margin-top: 4px; }
+.rn-scroll.big .rn-moment-k { color: #7A2E8E; }
+.rn-scroll h3 { margin: 2px 0 4px; font-family: var(--display); font-size: 24px; }
+.rh-blurb { margin: 0 0 8px; font-size: 13px; color: var(--ink-soft); font-weight: 600; }
+.rh-facts { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 3px; font-size: 13px; font-weight: 700; text-align: left; justify-items: start; padding-left: 12%; }
+.rh-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 6px; }
+.rh-btns button { font: 800 15px var(--body); padding: 10px; border-radius: 22px; border: 2.5px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); cursor: pointer; }
+.rh-enter { background: var(--turf); color: #fff; }
+.rn-scroll.big .rh-enter { background: #7A2E8E; }
+.rh-pass { background: var(--paper); color: var(--ink); }

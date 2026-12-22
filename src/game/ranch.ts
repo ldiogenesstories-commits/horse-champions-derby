@@ -6,7 +6,7 @@ import type { HorseDef } from '../sim/types';
 import type { Look } from './horseBody';
 import { puppetBackFrames, puppetFrames, puppetFrontFrames, type MoodMode } from './puppet';
 import { RanchLife } from './ranchLife';
-import { knock, splash } from './sfx';
+import { critterSound, knock, splash } from './sfx';
 import { drawArt, drawSway, ranchImg, ready, type RanchArt } from './ranchArt';
 import type { FriendId } from './critters';
 
@@ -327,6 +327,88 @@ export class Ranch {
 
   /** Bring a wild visitor (butterflies, songbirds, a rabbit) over right now. */
   surpriseVisit(): void { this.life.visit(); }
+
+  // ---------- The messenger bird: flies in with a race scroll ----------
+  private bird: { t: number; stage: 'fly' | 'perch' | 'leave'; fx: number; fy: number; x: number; y: number; dur: number; scroll: boolean; done?: () => void } | null = null;
+  /** A paper bird flies in, lands beside the horse with a scroll, then calls arrived(). */
+  heraldArrive(arrived: () => void): void {
+    const side = this.facing === 'left' ? -1 : 1;
+    const x = Math.max(FENCE.x0 + 60, Math.min(FENCE.x1 - 60, this.x + side * 120));
+    this.bird = { t: 0, stage: 'fly', fx: x - side * 520, fy: this.sy(this.y) - 420, x, y: this.sy(this.y + 12), dur: 2.4, scroll: true, done: arrived };
+    critterSound('bird');
+  }
+  /** The bird takes off and flies away (scroll delivered). */
+  heraldLeave(): void {
+    if (!this.bird) return;
+    const b = this.bird;
+    this.bird = { t: 0, stage: 'leave', fx: b.x, fy: b.y, x: b.x + 560, y: b.y - 460, dur: 1.8, scroll: false };
+    critterSound('bird');
+  }
+  get heraldBusy(): boolean { return !!this.bird; }
+
+  private drawBird(g: CanvasRenderingContext2D, t: number, dt: number): void {
+    const b = this.bird;
+    if (!b) return;
+    b.t += dt;
+    let x: number, y: number, flap: number, facing = b.x >= b.fx ? 1 : -1;
+    if (b.stage === 'perch') {
+      x = b.x; y = b.y; flap = 0;
+      if (Math.sin(t * 2.2) > 0.97) y -= 6; // a little hop now and then
+    } else {
+      const k = Math.min(1, b.t / b.dur);
+      const e = b.stage === 'fly' ? 1 - (1 - k) * (1 - k) : k * k;
+      // An arc: swoop in (or climb away) with a bit of bob.
+      x = b.fx + (b.x - b.fx) * e;
+      y = b.fy + (b.y - b.fy) * e - Math.sin(k * Math.PI) * (b.stage === 'fly' ? 60 : 20) + Math.sin(t * 14) * 3 * (1 - k * 0.5);
+      flap = Math.sin(t * (b.stage === 'fly' && k > 0.85 ? 10 : 22));
+      if (k >= 1) {
+        if (b.stage === 'fly') { b.stage = 'perch'; b.t = 0; const d = b.done; b.done = undefined; this.bits.push(...Array.from({ length: 6 }, () => ({ x: b.x, y: b.y, vx: (Math.random() - 0.5) * 120, vy: -40 - Math.random() * 60, life: 0.5, c: '#D9C095' }))); d?.(); }
+        else { this.bird = null; return; }
+      }
+    }
+    // Shadow on the ground when it's close.
+    if (b.stage === 'perch' || (b.stage === 'fly' && b.t / b.dur > 0.6)) { g.fillStyle = 'rgba(43,33,24,.16)'; g.beginPath(); g.ellipse(x, b.y + 2, 18, 5, 0, 0, Math.PI * 2); g.fill(); }
+    g.save();
+    g.translate(x, y - (b.stage === 'perch' ? 22 : 0));
+    g.scale(facing * 1.25, 1.25);
+    g.strokeStyle = INK; g.lineWidth = 2.2; g.lineJoin = 'round';
+    // Legs (perched).
+    if (b.stage === 'perch') { g.beginPath(); g.moveTo(-3, 10); g.lineTo(-4, 18); g.moveTo(4, 10); g.lineTo(5, 18); g.stroke(); }
+    // Tail.
+    g.fillStyle = '#2F5DA8'; g.beginPath(); g.moveTo(-14, -2); g.lineTo(-30, -10); g.lineTo(-28, 2); g.lineTo(-14, 6); g.closePath(); g.fill(); g.stroke();
+    // Far wing.
+    const wing = (dy: number, col: string) => { g.fillStyle = col; g.beginPath(); g.moveTo(-4, -4); g.quadraticCurveTo(-8, -4 - 22 * dy, -22, -6 - 20 * dy); g.quadraticCurveTo(-10, 4, 4, 0); g.closePath(); g.fill(); g.stroke(); };
+    if (b.stage !== 'perch') wing(flap * 0.8, '#3D6FBE');
+    // Body and orange breast (felt bluebird).
+    g.fillStyle = '#4F86C6'; g.beginPath(); g.ellipse(0, 0, 17, 12, -0.15, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.fillStyle = '#F2A65A'; g.beginPath(); g.ellipse(5, 4, 9, 7, 0.2, 0, Math.PI * 2); g.fill();
+    // Head.
+    g.fillStyle = '#4F86C6'; g.beginPath(); g.arc(14, -9, 9, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.fillStyle = INK; g.beginPath(); g.arc(17, -11, 1.8, 0, Math.PI * 2); g.fill();
+    // Beak.
+    g.fillStyle = '#FFD23F'; g.beginPath(); g.moveTo(22, -10); g.lineTo(30, -7); g.lineTo(22, -5); g.closePath(); g.fill(); g.stroke();
+    // A little red messenger cap.
+    g.fillStyle = '#C8452D'; g.beginPath(); g.moveTo(8, -15); g.quadraticCurveTo(14, -24, 21, -16); g.closePath(); g.fill(); g.stroke();
+    // The scroll, held in the beak, with a red ribbon.
+    if (b.scroll) {
+      g.save(); g.translate(30, -4); g.rotate(0.25);
+      g.fillStyle = '#F7EBCB'; g.beginPath(); g.rect(-4, -3, 8, 22); g.fill(); g.stroke();
+      g.fillStyle = '#D9BE84'; g.beginPath(); g.ellipse(0, -3, 5, 2.5, 0, 0, Math.PI * 2); g.fill(); g.stroke(); g.beginPath(); g.ellipse(0, 19, 5, 2.5, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.fillStyle = '#C8452D'; g.fillRect(-4.5, 7, 9, 3);
+      g.restore();
+    }
+    // Near wing (folded when perched).
+    if (b.stage === 'perch') { g.fillStyle = '#3D6FBE'; g.beginPath(); g.ellipse(-4, -1, 11, 6, -0.3, 0, Math.PI * 2); g.fill(); g.stroke(); }
+    else wing(flap, '#5C93D3');
+    g.restore();
+    // A bobbing "!" while it waits with the message.
+    if (b.stage === 'perch' && b.scroll) {
+      const by = y - 74 + Math.sin(t * 4) * 4;
+      g.fillStyle = PAPER; g.strokeStyle = INK; g.lineWidth = 2.5;
+      g.beginPath(); g.arc(x, by, 13, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.fillStyle = '#C8452D'; g.font = '900 17px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('!', x, by + 1);
+    }
+  }
 
   /** Place this week's dig spot (a seeded spot somewhere on the pasture), or clear it. */
   setDigSpot(seed: number | null): void {
@@ -869,6 +951,7 @@ export class Ranch {
     this.dust = this.dust.filter((d) => d.life > 0);
     for (const d of this.dust) { g.fillStyle = `rgba(169,143,110,${d.life})`; g.beginPath(); g.arc(d.x, this.sy(d.y) - 4, d.r, 0, Math.PI * 2); g.fill(); }
     this.life.drawFireflies(g, (y) => this.sy(y), t);
+    this.drawBird(g, t, dt);
     // Front fence last (in front of everything).
     this.fenceRun(g, FENCE.x0, FENCE.x1, FENCE.y1, x0, x1, null);
     // Station marker: a bobbing paper arrow over the station you're next to.
