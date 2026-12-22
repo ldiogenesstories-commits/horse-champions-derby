@@ -8,6 +8,7 @@ import { portraitSVG } from '../game/portrait';
 import { hd, hdCoin, hdShort } from '../game/money';
 import { LOGO } from '../game/transitions';
 import { coinSound, isMuted, setMuted } from '../game/sfx';
+import { setStickSide, stickSide } from '../game/stickSide';
 import { audioCredits } from '../game/audioAssets';
 import {
   buyHorseSlot, buyItem, claimFreeHorse, emptySlots, freeHorseReady, getProfile, owns, wallet,
@@ -271,6 +272,7 @@ export function runHome(root: HTMLElement, o: HomeOpts): { refresh: () => void }
     front.innerHTML = `<div class="hm-page">${pageHead('Options', 'Settings')}
       <div class="card hm-opts">
         <button class="big ghost" id="hm-o-snd">${isMuted() ? '🔇 Sound is off' : '🔊 Sound is on'}</button>
+        <button class="big ghost" id="hm-o-stick">🕹 Joystick starts on the ${stickSide()}</button>
         <button class="big ghost" id="hm-o-intro">▶ Replay the intro</button>
         <button class="big ghost" id="hm-o-backup">☁️ Backup &amp; restore</button>
       </div>
@@ -280,6 +282,7 @@ export function runHome(root: HTMLElement, o: HomeOpts): { refresh: () => void }
         <ul class="muted hm-credits">${audioCredits().map((c) => `<li>&ldquo;${esc(c.title)}&rdquo; by <a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.by)}</a> (${esc(c.license)})${c.note ? `, ${esc(c.note)}` : ''}</li>`).join('')}</ul></div></div>`;
     wireHome();
     front.querySelector('#hm-o-snd')!.addEventListener('click', () => { setMuted(!isMuted()); options(); });
+    front.querySelector('#hm-o-stick')!.addEventListener('click', () => { setStickSide(stickSide() === 'right' ? 'left' : 'right'); options(); });
     front.querySelector('#hm-o-intro')!.addEventListener('click', o.onIntro);
     front.querySelector('#hm-o-backup')!.addEventListener('click', o.onBackup);
   }
