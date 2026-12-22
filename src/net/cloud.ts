@@ -29,6 +29,14 @@ async function call<T>(fn: string, args: Record<string, unknown>): Promise<T | n
       localStorage.setItem(k, String(used + 1));
       return (used + 1) as T;
     }
+    if (fn === 'family_put' || fn === 'family_get' || fn === 'family_leave') {
+      // A fake family table: { [code]: { [member]: data } }, members shown under a stand-in hash.
+      const k = fake(`family-${(args.p_code as string).toUpperCase()}`);
+      const all: Record<string, unknown> = JSON.parse(localStorage.getItem(k) ?? '{}');
+      if (fn === 'family_put') { all[args.p_member as string] = { ...(args.p_data as object), updated: new Date().toISOString() }; localStorage.setItem(k, JSON.stringify(all)); return null; }
+      if (fn === 'family_leave') { delete all[args.p_member as string]; localStorage.setItem(k, JSON.stringify(all)); return null; }
+      return Object.entries(all).map(([m, d]) => ({ ...(d as object), id: `h${m.slice(0, 6)}` })) as T;
+    }
     if (fn === 'save_put') { localStorage.setItem(fake(args.p_key as string), JSON.stringify(args.p_data)); return null; }
     const raw = localStorage.getItem(fake((args.p_code ?? args.p_key) as string));
     return raw ? (JSON.parse(raw) as T) : null;
@@ -164,4 +172,79 @@ export async function restoreBackup(code: string): Promise<boolean> {
   localStorage.setItem(SYNC_KEY, code);
   localStorage.setItem(SYNC_AT, String(b.at));
   return true;
+}
+
+
+// ---------- Family Cup ----------
+// Each phone posts its own totals under a shared family code; the Cup ranks everyone.
+const FAMILY_KEY = 'hcd-family-v1';
+const MEMBER_KEY = 'hcd-family-member';
+const A32 = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+const randCode = (n: number): string => { const buf = new Uint32Array(n); crypto.getRandomValues(buf); return Array.from(buf, (x) => A32[x % A32.length]).join(''); };
+export interface FamilyLink { code: string; name: string }
+export interface FamilyStats { name: string; wins: number; bigWins: number; horses: number; best: { name: string; wins: number; note: string } | null; color: string }
+export interface FamilyMember extends FamilyStats { id: string; updated: string; me?: boolean }
+
+export function familyLink(): FamilyLink | null {
+  try { const f = JSON.parse(localStorage.getItem(FAMILY_KEY) ?? 'null'); return f?.code ? f : null; } catch { return null; }
+}
+export function setFamilyLink(f: FamilyLink | null): void {
+  if (f) localStorage.setItem(FAMILY_KEY, JSON.stringify(f)); else localStorage.removeItem(FAMILY_KEY);
+}
+function memberId(): string {
+  let m = localStorage.getItem(MEMBER_KEY);
+  if (!m) { m = `M-${randCode(16)}`; localStorage.setItem(MEMBER_KEY, m); }
+  return m;
+}
+export const newFamilyCode = (): string => `FAM-${randCode(6)}`;
+export function cleanFamilyCode(input: string): string | null {
+  const raw = input.toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/O/g, '0').replace(/I/g, '1');
+  const body = raw.startsWith('FAM') ? raw.slice(3) : raw;
+  return body.length === 6 && /^[2-9A-HJ-NP-Z]{6}$/.test(body) ? `FAM-${body}` : null;
+}
+export async function pushFamily(stats: FamilyStats): Promise<void> {
+  const f = familyLink();
+  if (!f) return;
+  await call('family_put', { p_code: f.code, p_member: memberId(), p_data: stats });
+}
+/** Everyone in the family, with this phone marked `me`. */
+export async function fetchFamily(): Promise<FamilyMember[]> {
+  const f = familyLink();
+  if (!f) return [];
+  const rows = (await call<FamilyMember[]>('family_get', { p_code: f.code })) ?? [];
+  const mine = await meHash();
+  return rows.map((r) => ({ ...r, me: r.id === mine }));
+}
+export async function leaveFamily(): Promise<void> {
+  const f = familyLink();
+  if (f) await call('family_leave', { p_code: f.code, p_member: memberId() }).catch(() => null);
+  setFamilyLink(null);
+}
+/** The same hash the server shows for this phone (md5 of the member id; the fake cloud uses a prefix). */
+async function meHash(): Promise<string> {
+  const m = memberId();
+  if (LOCAL_MODE) return `h${m.slice(0, 6)}`;
+  return md5(m);
+}
+// Tiny MD5 (for matching our own row in the Family Cup list).
+function md5(str: string): string {
+  const k: number[] = []; for (let i = 0; i < 64; i++) k[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 2 ** 32) >>> 0;
+  const r = [7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21];
+  const bytes = new TextEncoder().encode(str);
+  const len = bytes.length; const n = (((len + 8) >> 6) + 1) * 16; const w = new Array<number>(n).fill(0);
+  for (let i = 0; i < len; i++) w[i >> 2] |= bytes[i] << ((i % 4) * 8);
+  w[len >> 2] |= 0x80 << ((len % 4) * 8); w[n - 2] = len * 8;
+  let a0 = 0x67452301, b0 = 0xefcdab89, c0 = 0x98badcfe, d0 = 0x10325476;
+  for (let o = 0; o < n; o += 16) {
+    let a = a0, b = b0, c = c0, d = d0;
+    for (let i = 0; i < 64; i++) {
+      let f: number, g: number;
+      if (i < 16) { f = (b & c) | (~b & d); g = i; } else if (i < 32) { f = (d & b) | (~d & c); g = (5 * i + 1) % 16; } else if (i < 48) { f = b ^ c ^ d; g = (3 * i + 5) % 16; } else { f = c ^ (b | ~d); g = (7 * i) % 16; }
+      const t = d; d = c; c = b;
+      const x = (a + f + k[i] + w[o + g]) | 0;
+      b = (b + ((x << r[i]) | (x >>> (32 - r[i])))) | 0; a = t;
+    }
+    a0 = (a0 + a) | 0; b0 = (b0 + b) | 0; c0 = (c0 + c) | 0; d0 = (d0 + d) | 0;
+  }
+  return [a0, b0, c0, d0].map((v) => Array.from({ length: 4 }, (_, i) => ((v >>> (i * 8)) & 255).toString(16).padStart(2, '0')).join('')).join('');
 }

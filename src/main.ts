@@ -39,7 +39,7 @@ import { DEFAULT_JOCKEY, silksBadge, type Jockey } from './game/jockey';
 import { runJockeyRoom } from './training/jockeyRoom';
 import { Broadcast } from './game/broadcast';
 import { Ranch, type Quirk, type Station } from './game/ranch';
-import { backupCode, backupNow, cleanBackupCode, cleanCardCode, fetchCard, lastBackup, onBackupStatus, peekBackup, publishCard, restoreBackup, restoreUrl, scheduleBackup, useCardFoalSlot } from './net/cloud';
+import { backupCode, backupNow, cleanBackupCode, cleanCardCode, fetchCard, lastBackup, onBackupStatus, peekBackup, publishCard, restoreBackup, restoreUrl, scheduleBackup, useCardFoalSlot, cleanFamilyCode, familyLink, fetchFamily, leaveFamily, newFamilyCode, pushFamily, setFamilyLink, type FamilyStats } from './net/cloud';
 import { SHARED_FOAL_LIMIT } from './career/breeding';
 import { showPedigree } from './career/pedigreeView';
 import { playIntro, shouldPlayIntro } from './intro/intro';
@@ -643,6 +643,7 @@ function showResults(r: Race): void {
   // Solo: the greeting happens on the ranch after the results (family races keep it here).
   $('praise-card').hidden = !net;
   pendingGreet = !net && !done;
+  if (!net) postFamily();
   $('race-again').hidden = true;
   $('to-paddock').textContent = net ? 'Back to the family room' : done ? 'Retirement ceremony 🎉' : 'Back to stable';
   if (done) $('res-title').textContent += ` · Farewell race`;
@@ -895,6 +896,7 @@ function retire(): void {
       jockey: { ...jockey },
     };
     hall.unshift(retiredCard);
+    setTimeout(postFamily, 500);
     saveHall();
     save();
     void shareCards();
@@ -1083,8 +1085,88 @@ function openTrophyRoom(from: Screen = onRanch() ? 'ranch' : 'stable'): void {
     : `<p class="muted">Retired horses hang here. Finish a ${CAREER_RACES}-race career to add your first legend.</p>`;
   void paintCardArt($('tr-wall'), wall);
   $('tr-legend').hidden = true;
+  void renderFamilyCup(true);
   show('trophy');
 }
+
+// ---------- Family Cup: everyone's wins on one plaque (each phone posts its own) ----------
+function myFamilyStats(): FamilyStats {
+  const f = familyLink();
+  const { cups, wins } = trophyTotals();
+  const own = hall.filter((c) => !c.guest);
+  const liveInHall = retiredCard && own.some((c) => c.code === retiredCard!.code);
+  const cands = own.map((c) => ({ name: c.horse.name, wins: c.record.w, note: c.badges.find((b) => b.startsWith('🏆')) ?? c.rank }));
+  if (!liveInHall && raceCount > 0) cands.push({ name: player.name, wins: record.w, note: (career.bigWins ?? []).length ? `🏆 ${career.bigWins![0]} winner` : `${currentClass(career).name} class` });
+  cands.sort((a, b) => b.wins - a.wins);
+  return { name: f?.name || (jockey.name !== 'You' ? jockey.name : 'Me'), wins, bigWins: Object.values(cups).reduce((a, n) => a + n, 0), horses: own.length + (liveInHall || raceCount === 0 ? 0 : 1), best: cands[0] ?? null, color: jockey.primary };
+}
+/** Post this phone's totals (quietly; the Cup catches up next time if offline). */
+function postFamily(): void { if (familyLink()) void pushFamily(myFamilyStats()).catch(() => null); }
+async function renderFamilyCup(post = false): Promise<void> {
+  const box = $('tr-cup');
+  const f = familyLink();
+  if (!f) {
+    const nm = jockey.name !== 'You' ? jockey.name : '';
+    box.innerHTML = `<p class="tr-cup-note">Race your family! Start a Family Cup and share the code, or join with a code someone gave you. Everyone's wins count on one plaque.</p>
+      <label class="tr-cup-l">Your name on the Cup<input id="fc-name" maxlength="16" value="${nm.replace(/"/g, '')}" placeholder="e.g. Dad" autocomplete="off"></label>
+      <button class="big go" id="fc-start">Start a Family Cup</button>
+      <div class="rename-row"><input id="fc-code" placeholder="FAM-XXXXXX" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Family code"><button class="big" id="fc-join">Join</button></div>
+      <p class="muted tr-cup-msg" id="fc-msg" aria-live="polite"></p>`;
+    return;
+  }
+  box.innerHTML = '<p class="tr-cup-note">Polishing the plaque…</p>';
+  try {
+    if (post) await pushFamily(myFamilyStats());
+    const rows = (await fetchFamily()).sort((a, b) => b.wins - a.wins || b.bigWins - a.bigWins);
+    const medal = ['🥇', '🥈', '🥉'];
+    box.innerHTML = `<div class="tr-plaque"><div class="tr-plaque-h">FAMILY CUP</div>
+      ${rows.length ? rows.map((m, i) => `<div class="tr-row${m.me ? ' me' : ''}"><span class="tr-medal">${medal[i] ?? `${i + 1}.`}</span><span class="tr-silk" style="background:${/^#[0-9a-f]{3,8}$/i.test(m.color) ? m.color : '#C8452D'}"></span><span class="tr-who"><b>${escapeHtml(m.name)}${m.me ? ' <i>(you)</i>' : ''}</b><small>${m.best ? `Best: ${escapeHtml(m.best.name)} · ${escapeHtml(m.best.note)}` : 'No races yet'}</small></span><span class="tr-wins"><b>${m.wins}</b><small>win${m.wins === 1 ? '' : 's'}${m.bigWins ? ` · ${m.bigWins}🏆` : ''}</small></span></div>`).join('') : '<p class="tr-cup-note">No one has posted yet.</p>'}
+      <p class="tr-plaque-foot">Counts wins from every horse, every career</p></div>
+      <div class="tr-cup-code">Family code <b>${f.code}</b> · you're <b>${escapeHtml(f.name)}</b></div>
+      <div class="tr-cup-btns"><button class="ghost small" id="fc-share">Share code</button><button class="ghost small" id="fc-refresh">Refresh</button><button class="ghost small" id="fc-leave">Leave</button></div>
+      <p class="muted tr-cup-msg" id="fc-msg" aria-live="polite"></p>`;
+  } catch {
+    box.innerHTML = `<p class="tr-cup-note">Couldn't reach the Family Cup right now (offline?). Your wins will post next time.</p><div class="tr-cup-code">Family code <b>${f.code}</b></div><div class="tr-cup-btns"><button class="ghost small" id="fc-refresh">Try again</button><button class="ghost small" id="fc-leave">Leave</button></div><p class="muted tr-cup-msg" id="fc-msg"></p>`;
+  }
+}
+const escapeHtml = (t: string): string => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+$('tr-cup').addEventListener('click', async (e) => {
+  const id = (e.target as HTMLElement).closest('button')?.id;
+  const msg = (t: string) => { const m = document.getElementById('fc-msg'); if (m) m.textContent = t; };
+  const nameIn = () => ((document.getElementById('fc-name') as HTMLInputElement | null)?.value ?? '').trim().slice(0, 16);
+  if (id === 'fc-start') {
+    const name = nameIn();
+    if (!name) { msg('Type your name for the Cup first.'); return; }
+    setFamilyLink({ code: newFamilyCode(), name });
+    scheduleBackup();
+    await renderFamilyCup(true);
+    msg('Cup started! Share the code so the family can join.');
+  } else if (id === 'fc-join') {
+    const name = nameIn();
+    const code = cleanFamilyCode((document.getElementById('fc-code') as HTMLInputElement).value);
+    if (!name) { msg('Type your name for the Cup first.'); return; }
+    if (!code) { msg('That doesn\'t look like a family code (FAM- and 6 letters or numbers).'); return; }
+    setFamilyLink({ code, name });
+    scheduleBackup();
+    await renderFamilyCup(true);
+  } else if (id === 'fc-refresh') {
+    await renderFamilyCup(true);
+  } else if (id === 'fc-share') {
+    const f = familyLink();
+    if (!f) return;
+    const text = `Join our Horse Champions Derby Family Cup! Open the Trophy Room and enter the code ${f.code}`;
+    try {
+      if (navigator.share) await navigator.share({ text });
+      else { await navigator.clipboard.writeText(f.code); msg('Code copied.'); }
+    } catch { /* cancelled */ }
+  } else if (id === 'fc-leave') {
+    const b = document.getElementById('fc-leave')!;
+    if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Tap again to leave'; return; }
+    await leaveFamily();
+    scheduleBackup();
+    await renderFamilyCup();
+  }
+});
 function showLegend(code: string): void {
   const c = hall.find((x) => x.code === code);
   if (!c) return;
