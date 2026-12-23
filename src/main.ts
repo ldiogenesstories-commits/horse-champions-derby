@@ -15,7 +15,7 @@ import { RaceAmbience, SceneAmbience, bugle, gateBell, hoofClop, isMuted, setMut
 import { stopMusic } from './game/audioAssets';
 import { preloadGate, runGate, type GateHandle } from './game/gateScene';
 import { GateSync } from './net/gateSync';
-import { runStride } from './game/strideStart';
+import { prepareStride, runStride, type StrideArt } from './game/strideStart';
 import type { BreakGrade } from './sim/gateBreak';
 import { playFinishSplash, playTransition, transitionDone, type TransitionKind } from './game/transitions';
 import { runGateDrill, type DrillResult } from './training/gateDrill';
@@ -370,15 +370,21 @@ let stopStride: (() => void) | null = null;
 let lastBreak: BreakGrade | null = null;
 function endStart(): void { gate?.stop(); gateSync?.stop(); stopStride?.(); gate = null; gateSync = null; stopStride = null; }
 
-/** After the cut to the track: tap along with the first strides (only when you're riding). */
-function findStride(): void {
+/** The gate waits for this art too, but never for long. */
+const artReady = (art: StrideArt): Promise<void> => Promise.race([art.ready, new Promise<void>((r) => setTimeout(r, 4000))]);
+
+/** Straight after the gate: alongside your horse, tap with its first strides (only when you're riding). */
+function findStride(art: StrideArt, night: boolean): void {
   const r = race;
   if (!r?.player || r.player.auto || r.finished) return;
-  const a = $('infield').getBoundingClientRect();
   const st = $('stage').getBoundingClientRect();
+  const c = $('controls').getBoundingClientRect();
   const land = $('stage').classList.contains('landscape');
-  const bottom = land ? a.bottom : $('controls').getBoundingClientRect().bottom;
-  stopStride = runStride($('stage'), { left: a.left - st.left, top: a.top - st.top, width: a.width, height: bottom - a.top + 8 }, (score) => { stopStride = null; if (race === r) playStride(score); });
+  stopStride = runStride({
+    host: $('stage'), race: r, art, night,
+    button: land || !c.width ? null : { left: c.left - st.left, top: c.top - st.top, width: c.width, height: c.height },
+    onDone: (score) => { if (race === r) playStride(score); },
+  });
 }
 
 function playStride(score: number): void {
@@ -388,9 +394,8 @@ function playStride(score: number): void {
 
 /** Family race: every device shows the gate, the bell is shared, and each phone times its own tap. */
 function launchFamilyGate(r: Race, n: NonNullable<typeof net>, seed: number, roster: StartMsg['roster'], devices: string[]): void {
-  let cut = false;
-  let off = false;
-  const stride = () => { if (cut && off && race === r && !n.tv) findStride(); };
+  const riders = new Map(roster.map((m) => [horseIdFor(m.id), { name: m.name && m.name !== 'You' ? m.name : m.horse.name, jockey: m.jockey as Jockey | undefined }]));
+  const art = n.tv ? null : prepareStride(r, jockey, riders);
   const sync = new GateSync({
     seed, host: n.host, me: deviceId, riders: roster.map((m) => m.id), devices,
     send: (m) => n.room.send(m),
@@ -399,20 +404,18 @@ function launchFamilyGate(r: Race, n: NonNullable<typeof net>, seed: number, ros
     onOff: (breaks) => {
       if (race !== r) return;
       for (const [id, grade] of Object.entries(breaks)) r.playBreak(horseIdFor(id), grade);
-      off = true;
       scenePlay.off();
       scene.setHeld(false);
       if (!n.tv) raceAmb.start();
-      stride();
     },
   });
   const scenePlay = runGate({
-    host: $('race'), race: r, jockey, auto: false, night: false, ready: transitionDone(),
+    host: $('race'), race: r, jockey, auto: false, night: false, ready: Promise.all([transitionDone(), art && artReady(art)]).then(() => undefined),
     onBreak: (grade) => { if (!n.tv && grade) { lastBreak = grade; sync.broke(grade); } },
-    onCut: () => { cut = true; stride(); },
+    onCut: () => { if (art && race === r) findStride(art, false); },
     family: {
       tv: n.tv,
-      riders: new Map(roster.map((m) => [horseIdFor(m.id), { name: m.name && m.name !== 'You' ? m.name : m.horse.name, jockey: m.jockey as Jockey | undefined }])),
+      riders,
       onReady: () => sync.ready(),
     },
   });
@@ -450,15 +453,17 @@ function launchRace(narratorSeed: number, roster: StartMsg['roster'] = [], devic
   } else {
     // Solo: the starting gate up close, then a cut to the overhead view.
     const r = race!;
+    const night = raceEvent?.id === 'night';
+    const art = rideAuto ? null : prepareStride(r, jockey);
     gate = runGate({
-      host: $('race'), race: r, jockey, auto: rideAuto, night: raceEvent?.id === 'night', ready: transitionDone(),
+      host: $('race'), race: r, jockey, auto: rideAuto, night, ready: Promise.all([transitionDone(), art && artReady(art)]).then(() => undefined),
       onBreak: (grade) => {
         lastBreak = grade;
         if (grade) r.playBreak(myHorseId, grade);
         scene.setHeld(false);
         raceAmb.start();
       },
-      onCut: () => { if (race === r) findStride(); },
+      onCut: () => { if (art && race === r) findStride(art, night); },
     });
   }
   if (net) {

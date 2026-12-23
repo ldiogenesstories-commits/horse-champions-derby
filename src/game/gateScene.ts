@@ -93,7 +93,7 @@ function fibres(): HTMLCanvasElement {
 }
 
 /** A piece of felt: base colour, fibres, soft light from above and a stitched edge. */
-function felt(w: number, h: number, color: string, o: { r?: number; stitch?: string | null; edge?: number } = {}): HTMLCanvasElement {
+export function felt(w: number, h: number, color: string, o: { r?: number; stitch?: string | null; edge?: number } = {}): HTMLCanvasElement {
   const S = 2;
   const c = document.createElement('canvas');
   c.width = w * S; c.height = h * S;
