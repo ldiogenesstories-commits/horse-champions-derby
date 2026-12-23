@@ -19,10 +19,20 @@ are public by design; they can be overridden with `VITE_SUPABASE_URL` and `VITE_
 Open the built file (or add `?local` to the URL) in several tabs of one browser: rooms link the tabs
 directly, no server needed.
 
+## Play stats
+`src/stats/` decides what is recorded and where it goes. It is off until one of the two routes in
+`src/stats/config.ts` is switched on; until then the age question never shows.
+- **13 and up:** set `VITE_POSTHOG_KEY` in Vercel. Players are asked first, and can switch it off in Options.
+- **Under 13:** a smaller set, to our own Supabase. Run `supabase/stats.sql`, then set `VITE_KIDS_STATS=on`.
+  Keep this off until a children's-privacy lawyer has approved it.
+- Open the game once with `?tester=1` on your own devices so they can be filtered out (`?tester=0` undoes it).
+- Add an event in `Events` in `src/stats/stats.ts`, then call `track()`. Never send anything a player typed.
+
 ## Layout
 - `src/sim/` race engine (seeded, fixed-step), field and foal generation, growth rules (bands, hidden peaks, tiers)
 - `src/game/` Phaser race scene, portraits, full-body horse, jockey, barn critters, names
 - `src/training/` the six drills, grooming kit, jockey room, grades
 - `src/career/` 25-race career, retirement cards + QR, breeding
+- `src/stats/` play stats: age question, consent, tracking
 - `src/net/` family-play rooms (Supabase Realtime or local tabs) and the lobby
 - `src/main.ts` stable hub, race office, results and the glue
