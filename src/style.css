@@ -1290,6 +1290,17 @@ body:has(.gs) .snd-btn { display: none; }
 @media (prefers-reduced-motion: reduce) { .stride *, .stride.out { animation: none !important; } }
 @media (max-height: 500px) { .gs-go { height: 54px; font-size: 18px; bottom: 12px; } .gs-go.now { font-size: 28px; } .gs-splash { bottom: 4%; padding: 6px 0 8px; } .stride.wide .stride-tap { width: 120px; height: 58px; font-size: 26px; } }
 
+/* ---------- The home stretch, seen from alongside ---------- */
+.hstretch { position: absolute; inset: 0; z-index: 7; overflow: hidden; background: #6FB3D2; touch-action: none; user-select: none; -webkit-user-select: none; animation: hs-in .3s cubic-bezier(.2,.4,.5,1); }
+.hstretch canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.photofin { position: absolute; inset: 0; z-index: 12; overflow: hidden; background: #2B2118; touch-action: none; user-select: none; -webkit-user-select: none; }
+.photofin canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#stage:has(.hstretch) #controls, #stage:has(.hstretch) #lane-controls { z-index: 9; }
+#stage.landscape:has(.hstretch) .ctl { z-index: 9; }
+#stage:has(.hstretch.over) #controls, #stage:has(.hstretch.over) #lane-controls, #stage:has(.hstretch.over) .ctl { opacity: 0; pointer-events: none; transition: opacity .2s; }
+.hs-say { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@keyframes hs-in { from { clip-path: polygon(0 0, 0 0, -30% 100%, 0 100%); } to { clip-path: polygon(0 0, 130% 0, 100% 100%, 0 100%); } }
+@media (prefers-reduced-motion: reduce) { .hstretch { animation: none; } }
 /* ---------- Age and play stats questions ---------- */
 .ask { position: fixed; inset: 0; z-index: 850; display: grid; place-items: center; padding: 16px; overflow-y: auto; background: rgba(23, 17, 11, .6); }
 .ask-card { width: 100%; max-width: 400px; background: var(--paper); border: 4px solid var(--ink); border-radius: 20px; padding: 20px; box-shadow: 0 6px 0 var(--ink); }

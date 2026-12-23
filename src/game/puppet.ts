@@ -364,7 +364,7 @@ function patternMask(pattern: SilksPattern, w: number, h: number): Uint8ClampedA
 type Src = HTMLImageElement | HTMLCanvasElement;
 
 /** The images for one horse + rider, recoloured. Chestnut coats keep the original felt. */
-async function partsFor(def: HorseDef, j: Jockey | null, order: Part[], look: Look = DEFAULT_LOOK): Promise<Map<string, Src>> {
+async function partsFor(def: HorseDef, j: Jockey | null, order: Part[], look: Look = DEFAULT_LOOK, breathe?: () => Promise<unknown>): Promise<Map<string, Src>> {
   const imgs = await loadBase();
   const coat = COATS[def.coat ?? 'bay'];
   const natural = (def.coat ?? 'bay') === 'chestnut';
@@ -375,6 +375,7 @@ async function partsFor(def: HorseDef, j: Jockey | null, order: Part[], look: Lo
     if (p.show && !p.show(look, j)) continue;
     const img = imgs.get(p.srcFor ? p.srcFor(j) : p.src)!;
     const dark = p.far ? 0.72 : 1;
+    if (breathe && p.tint) await breathe();
     let src: Src = img;
     if (p.tint === 'coat') src = natural && !p.far ? img : recolour(img, natural ? '' : coat.body, 'coat', dark);
     else if (p.tint === 'mane') src = natural ? img : recolour(img, coat.mane, 'mane');
@@ -413,13 +414,13 @@ function poseWorld(rig: Rig, ph: number, mode: PuppetMode, k: number, root: Vec,
   return world;
 }
 
-function bake(rig: Rig, parts: Map<string, Src>, order: Part[], frames: number, W: number, H: number, mode: PuppetMode, base: number, look: Look = DEFAULT_LOOK, j: Jockey | null = null, extra?: Pose): HTMLCanvasElement[] {
+function bake(rig: Rig, parts: Map<string, Src>, order: Part[], frames: number, W: number, H: number, mode: PuppetMode, base: number, look: Look = DEFAULT_LOOK, j: Jockey | null = null, extra?: Pose, phase = 0): HTMLCanvasElement[] {
   const { k, root } = rig.fit(W, H, base);
   return Array.from({ length: frames }, (_, f) => {
     const c = document.createElement('canvas');
     c.width = W; c.height = H;
     const g = c.getContext('2d')!;
-    const world = poseWorld(rig, f / frames, mode, k, root, extra);
+    const world = poseWorld(rig, phase + f / frames, mode, k, root, extra);
     for (const p of order) {
       if (p.show && !p.show(look, j)) continue;
       const m = world.get(p.id)!;
@@ -474,6 +475,21 @@ export async function puppetFrames(def: HorseDef, j: Jockey | null, frames: numb
   const order = orderFor(SIDE, !!j);
   const look = { ...DEFAULT_LOOK, ...(o.look ?? def.look ?? {}) };
   return bake(RIGS.side, await partsFor(def, j, order, look), order, frames, width, Math.round(width * 290 / 320), o.mode ?? 'gallop', o.base ?? 0.93, look, j, o.grow !== undefined && o.grow < 1 ? growPose(o.grow, o.mode ?? 'gallop') : undefined);
+}
+
+/**
+ * The same gallop poses plus one big close-up, drawn a piece at a time with a pause between
+ * each, so it can happen while something else is moving on screen.
+ */
+export async function puppetGently(def: HorseDef, j: Jockey | null, o: { frames: number; width: number; base: number; close: number; closePhase: number }, breathe: () => Promise<unknown>): Promise<{ run: HTMLCanvasElement[]; close: HTMLCanvasElement }> {
+  const order = orderFor(SIDE, !!j);
+  const look = { ...DEFAULT_LOOK, ...(def.look ?? {}) };
+  const parts = await partsFor(def, j, order, look, breathe);
+  const pose = (w: number, base: number, phase: number) => bake(RIGS.side, parts, order, 1, w, Math.round(w * 290 / 320), 'gallop', base, look, j, undefined, phase)[0];
+  const run: HTMLCanvasElement[] = [];
+  for (let i = 0; i < o.frames; i++) { await breathe(); run.push(pose(o.width, o.base, i / o.frames)); }
+  await breathe();
+  return { run, close: pose(o.close, 0.93, o.closePhase) };
 }
 
 /** Head-on poses, width × height, hooves on 96% of the height by default. */

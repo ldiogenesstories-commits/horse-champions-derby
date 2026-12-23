@@ -16,6 +16,10 @@ import { stopMusic } from './game/audioAssets';
 import { preloadGate, runGate, type GateHandle } from './game/gateScene';
 import { GateSync } from './net/gateSync';
 import { prepareStride, runStride, type StrideArt } from './game/strideStart';
+import { prepareStretch, runHomeStretch, type StretchArt, type StretchHandle } from './game/homeStretch';
+import { familyPhoto, marginWord, photoFinish, tightAtWire } from './sim/photo';
+import { runPhoto, type PhotoHandle } from './game/photoFinish';
+import { STRETCH_LEFT } from './sim/race';
 import type { BreakGrade } from './sim/gateBreak';
 import { playFinishSplash, playTransition, transitionDone, type TransitionKind } from './game/transitions';
 import { runGateDrill, type DrillResult } from './training/gateDrill';
@@ -372,7 +376,81 @@ let gate: GateHandle | null = null;
 let gateSync: GateSync | null = null;
 let stopStride: (() => void) | null = null;
 let lastBreak: BreakGrade | null = null;
-function endStart(): void { gate?.stop(); gateSync?.stop(); stopStride?.(); gate = null; gateSync = null; stopStride = null; }
+function endStart(): void { gate?.stop(); gateSync?.stop(); stopStride?.(); stretch?.stop(); tvPhoto?.stop(); gate = null; tvPhoto = null; gateSync = null; stopStride = null; stretch = null; stretchArt = null; }
+
+// The home stretch, seen from alongside, and the photo when the finish is truly close.
+let stretch: StretchHandle | null = null;
+let stretchArt: StretchArt | null = null;
+let photoPlaying: Promise<void> | null = null;
+/** The host's own word on the finish (family races, on phones that aren't the host). */
+let official: ReturnType<typeof photoFinish> = 'wait';
+let crossedAt = 0;
+
+function enterStretch(r: Race): void {
+  if (!stretchArt || stretch || r.distance - r.player!.dist > STRETCH_LEFT || r.player!.finished) return;
+  stopStride?.(); stopStride = null;
+  stretch = runHomeStretch({
+    host: $('stage'), race: r, art: stretchArt, night: raceEvent?.id === 'night',
+    lead: () => (net ? null : scene.lead),
+    floor: () => ($('stage').classList.contains('landscape') ? null : $(rideAuto && !net ? 'lane-controls' : 'controls').offsetTop || null),
+    onLane: (lane) => myInput({ lane }),
+  });
+}
+
+/** Your horse has crossed: the photo if it was close, the finish splash if not. */
+function crossTheLine(r: Race, p: NonNullable<Race['player']>): void {
+  crossedAt ||= performance.now();
+  let close = net && !net.host ? official : photoFinish(r);
+  if (close === 'wait') {
+    if (performance.now() - crossedAt < 1500) return;
+    close = null; // lost the host: call it on what we have
+  }
+  finishSplashed = true;
+  scene.rate = 1;
+  raceAmb.duck(0.5);
+  if (!close || !stretch) {
+    if (!net) scene.freeze(1700); // solo: true freeze-frame; family races keep running for everyone
+    void playFinishSplash({ place: p.place, ord: ordinal(p.place), name: player.name, color: p.def.color });
+    return;
+  }
+  if (!net) scene.setHeld(true);
+  raceAmb.set(0.2, 0, 1);
+  $('rt-pos').textContent = '?';
+  setCall('It’s a photo! Too close to call!', 'big');
+  if (close.ahead.place === 1) narrator.photoMargin = marginWord(close.margin);
+  hideResult = true;
+  const playing = photoPlaying = stretch.photo(close, ordinal, () => {
+    if (race !== r) return;
+    hideResult = false;
+    $('rt-pos').textContent = ordinal(p.place);
+    tickNarration(r);
+  });
+  void playing.then(() => {
+    if (photoPlaying === playing) photoPlaying = null;
+    if (race === r) { hideResult = false; if (!net) scene.setHeld(false); }
+  });
+}
+let hideResult = false;
+
+// The TV's photo, so the whole room finds out together: same rule and timing as the phones.
+let tvPhoto: PhotoHandle | null = null;
+let tvRiders = new Map<string, string>(); // horse id -> who's riding
+let tvRevealed = false;
+/** The finish is too close to say yet (or the photo hasn't been shown): the TV gives nothing away. */
+const tvHush = (): boolean => !!net?.tv && !!race && !tvRevealed && (!!tvPhoto || familyPhoto(race, new Set(tvRiders.keys())) !== null);
+function tvCheckPhoto(r: Race): void {
+  if (!net?.tv || tvPhoto || tvRevealed || !stretchArt) return;
+  const close = familyPhoto(r, new Set(tvRiders.keys()));
+  if (!close || close === 'wait') return;
+  setCall('It’s a photo! Too close to call!', 'big');
+  if (close.ahead.place === 1) narrator.photoMargin = marginWord(close.margin);
+  tvPhoto = runPhoto({
+    host: $('stage'), art: stretchArt.close, photo: close, hero: null, ord: ordinal, rider: (h) => tvRiders.get(h.def.id),
+    onReveal: () => { if (race !== r) return; tvRevealed = true; broadcast?.cheered(); tickNarration(r); },
+  });
+  const playing = photoPlaying = tvPhoto.done;
+  void playing.then(() => { if (photoPlaying === playing) photoPlaying = null; tvPhoto = null; });
+}
 
 /** The gate waits for this art too, but never for long. */
 const artReady = (art: StrideArt): Promise<void> => Promise.race([art.ready, new Promise<void>((r) => setTimeout(r, 4000))]);
@@ -425,6 +503,7 @@ function launchFamilyGate(r: Race, n: NonNullable<typeof net>, seed: number, ros
   });
   gate = scenePlay;
   gateSync = sync;
+  stretchArt = prepareStretch(r, jockey, art, riders, () => race === r, n.tv);
 }
 
 /** Show the race screen and start the scene for whatever race is set up. */
@@ -442,6 +521,12 @@ function launchRace(narratorSeed: number, roster: StartMsg['roster'] = [], devic
   lastTickMs = performance.now();
   setCall('Horses are loading into the gate…', 'info');
   finishSplashed = false;
+  hideResult = false;
+  photoPlaying = null;
+  official = 'wait';
+  crossedAt = 0;
+  tvRevealed = false;
+  tvRiders = new Map(roster.map((m) => [horseIdFor(m.id), m.name && m.name !== 'You' ? m.name : '']));
   show('race');
   // Don't start the clock while a curtain is still covering the gate.
   scene.setHeld(true);
@@ -459,6 +544,7 @@ function launchRace(narratorSeed: number, roster: StartMsg['roster'] = [], devic
     const r = race!;
     const night = raceEvent?.id === 'night';
     const art = rideAuto ? null : prepareStride(r, jockey);
+    stretchArt = prepareStretch(r, jockey, art, undefined, () => race === r);
     gate = runGate({
       host: $('race'), race: r, jockey, auto: rideAuto, night, ready: Promise.all([transitionDone(), art && artReady(art)]).then(() => undefined),
       onBreak: (grade) => {
@@ -588,26 +674,27 @@ const hooks = {
       net.room.send({ type: 'snap', snap: makeSnapshot(r) });
     }
     const p = r.player;
-    if (!p) { tickNarration(r); return; }
-    if (p.finished && !finishSplashed && !net?.tv) {
-      finishSplashed = true;
-      if (!net) scene.freeze(1700); // solo: true freeze-frame; family races keep running for everyone
-      raceAmb.duck(0.5);
-      void playFinishSplash({ place: p.place, ord: ordinal(p.place), name: player.name, color: p.def.color });
+    if (!p) { if (net?.host) tvCheckPhoto(r); if (!tvHush()) tickNarration(r); return; }
+    if (!net?.tv) {
+      enterStretch(r);
+      if (!net && stretch && scene.rate === 1 && tightAtWire(r)) { if (stretch.tense()) scene.rate = 0.16; }
+      if ((p.finished || crossedAt) && !finishSplashed) crossTheLine(r, p);
     }
+    // Nothing gives the result away before the photo does.
+    const secret = hideResult || (!!stretch && !finishSplashed && r.distance - p.dist < 3);
     renderRibbon(r);
     phoneSoundscape(r);
     $('b-energy').style.width = `${p.energy}%`;
     $('b-conf').style.width = `${p.confidence}%`;
     $('b-cap').style.left = `${p.confCap}%`;
-    $('rt-pos').textContent = p.finished ? ordinal(p.place) : ordinal(p.rank);
+    if (!secret) $('rt-pos').textContent = p.finished ? ordinal(p.place) : ordinal(p.rank);
     const phaseText = { gate: 'At the gate', start: 'The break', track: 'Track', close: 'Closing', done: 'Finished' }[p.phase];
     const pct = Math.min(100, Math.round((p.dist / r.distance) * 100));
     const { lap, laps } = r.lap(p);
     $('rt-phase').textContent = laps > 1 ? `Lap ${lap} of ${laps} · ${phaseText}` : `${phaseText} · ${pct}%`;
     $('pm-track').classList.toggle('now', p.phase === 'track' || p.phase === 'start');
     $('pm-close').classList.toggle('now', p.phase === 'close');
-    tickNarration(r);
+    if (!secret) tickNarration(r);
   },
   onFinish(r: Race) {
     if (net) { if (net.host) { net.room.send({ type: 'final', snap: makeSnapshot(r) }); finishFamilyRace(); } return; }
@@ -2255,8 +2342,14 @@ function handleNet(room: Room, m: Msg): void {
   else if (m.type === 'snap' && !net.host) {
     if (gateSync?.waiting) gateSync.force(); // the host is already racing
     applySnapshot(race, m.snap as Snapshot);
+    if (race.player?.finished && official === 'wait') official = photoFinish(race);
+    tvCheckPhoto(race);
   }
-  else if (m.type === 'final' && !net.host) { applySnapshot(race, m.snap as Snapshot); race.finished = true; finishFamilyRace(); }
+  else if (m.type === 'final' && !net.host) {
+    applySnapshot(race, m.snap as Snapshot);
+    race.finished = true;
+    finishFamilyRace();
+  }
 }
 
 function startFamilyRace(room: Room, start: StartMsg, members: Member[]): void {
@@ -2314,6 +2407,7 @@ let broadcast: Broadcast | null = null;
 function startBroadcast(jockeys: Map<string, Jockey>, title: string): void {
   if (!race) return;
   broadcast ??= new Broadcast($('stage'), () => {});
+  broadcast.hush = tvHush;
   const r = race;
   void broadcast.load(r, jockeys).then(() => { if (race === r && broadcast) { broadcast.start(); broadcast.setTitle(title); } });
 }
@@ -2323,6 +2417,12 @@ function stopBroadcast(): void { broadcast?.stop(); }
 function finishFamilyRace(): void {
   if (netDone || !race || !net) return;
   netDone = true;
+  // Let a photo that's still on screen finish first.
+  const r = race, n = net;
+  if (photoPlaying) void photoPlaying.then(() => { if (race === r && net === n && $('race').classList.contains('active')) familyResults(r, n); });
+  else familyResults(r, n);
+}
+function familyResults(race: Race, net: { tv: boolean }): void {
   stopBroadcast();
   if (net.tv) {
     const st = race.standings();
