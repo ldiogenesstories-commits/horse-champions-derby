@@ -18,6 +18,8 @@ import { SHOP, SHOP_SECTIONS, type ShopItem } from '../profile/shop';
 import { decorPreview } from '../profile/decor';
 import { silksDefs } from '../game/jockey';
 import { CAREER_RACES } from '../career/career';
+import { enterScreen, setSharing, sharingState } from '../stats/stats';
+import { askStats } from '../stats/ask';
 import hills from '../game/scenery/hills.webp';
 import sun from '../game/scenery/sun.webp';
 import cloud1 from '../game/scenery/cloud1.webp';
@@ -270,12 +272,14 @@ export function runHome(root: HTMLElement, o: HomeOpts): { refresh: () => void }
 
   // ---------- Options ----------
   function options(): void {
+    const share = sharingState();
     front.innerHTML = `<div class="hm-page">${pageHead('Options', 'Settings')}
       <div class="card hm-opts">
         <button class="big ghost" id="hm-o-snd">${isMuted() ? '🔇 Sound is off' : '🔊 Sound is on'}</button>
         <button class="big ghost" id="hm-o-stick">🕹 Joystick starts on the ${stickSide()}</button>
         <button class="big ghost" id="hm-o-intro">▶ Replay the intro</button>
         <button class="big ghost" id="hm-o-backup">☁️ Backup &amp; restore</button>
+        ${share ? `<button class="big ghost" id="hm-o-stats">📊 ${share === 'ask' ? 'Play stats: answer the age question' : `Play stats are ${share}`}</button>` : ''}
       </div>
       <div class="card"><div class="card-title">Credits</div>
         <p>Horse Champions Derby: a family game by J.O., inspired by the arcade horse-racing games he loves.</p>
@@ -286,6 +290,10 @@ export function runHome(root: HTMLElement, o: HomeOpts): { refresh: () => void }
     front.querySelector('#hm-o-stick')!.addEventListener('click', () => { setStickSide(stickSide() === 'right' ? 'left' : 'right'); options(); });
     front.querySelector('#hm-o-intro')!.addEventListener('click', o.onIntro);
     front.querySelector('#hm-o-backup')!.addEventListener('click', o.onBackup);
+    front.querySelector('#hm-o-stats')?.addEventListener('click', () => {
+      if (share === 'ask') void askStats(true).then(options);
+      else { setSharing(share === 'off'); options(); }
+    });
   }
 
   function go(p: Page): void {
@@ -293,6 +301,7 @@ export function runHome(root: HTMLElement, o: HomeOpts): { refresh: () => void }
     confirmId = '';
     front.scrollTop = 0;
     root.classList.toggle('hm-paged', p !== 'menu');
+    enterScreen(p === 'stable' ? 'mystable' : p); // the barn screen is already called 'stable'
     render();
   }
 

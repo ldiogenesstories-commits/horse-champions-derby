@@ -4,6 +4,7 @@ import { portraitSVG } from '../game/portrait';
 import { silksBadge, type Jockey } from '../game/jockey';
 import { deviceId, makeRoomCode, normalizeCode, openRoom, type Member, type Msg, type Room } from './room';
 import type { Ride, RosterEntry } from './netRace';
+import { setTv } from '../stats/stats';
 
 export interface StartMsg { type: 'start'; seed: number; distKey: string; roster: RosterEntry[] }
 
@@ -91,6 +92,7 @@ export function runLobby(root: HTMLElement, o: LobbyOpts): Lobby {
 
   function enter(code: string, tv: boolean, creator = false): void {
     lastSig = '';
+    setTv(tv);
     root.innerHTML = `
       <div class="lb-top"><div><div class="eyebrow">Room code</div><div class="lb-code" id="lb-roomcode">${code}</div></div><button class="ghost small" id="lb-leave">Leave</button></div>
       <p class="muted" id="lb-conn">Connecting…</p>
@@ -110,7 +112,7 @@ export function runLobby(root: HTMLElement, o: LobbyOpts): Lobby {
     room.onMessage((m: Msg) => {
       if (m.type === 'start') o.onStart(room!, m as unknown as StartMsg, members);
     });
-    $('lb-leave').addEventListener('click', () => { room?.leave(); room = null; home(); });
+    $('lb-leave').addEventListener('click', () => { room?.leave(); room = null; setTv(false); home(); });
     $('lb-ready').addEventListener('click', () => { if (!me) return; me = { ...me, ready: !me.ready }; room!.setMe(me); render(); });
     render();
   }
@@ -162,7 +164,7 @@ export function runLobby(root: HTMLElement, o: LobbyOpts): Lobby {
   if (o.joinAsScreen) enter(normalizeCode(o.joinAsScreen), true);
   else home();
   return {
-    leave: () => { room?.leave(); room = null; },
+    leave: () => { room?.leave(); room = null; setTv(false); },
     /** After a race: everyone comes back to the room, not ready yet. */
     backToRoom: () => {
       if (!room || !me) return;
