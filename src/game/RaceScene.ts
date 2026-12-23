@@ -111,10 +111,7 @@ export class RaceScene extends Phaser.Scene {
     this.scale.on('resize', () => this.layout());
     this.layout();
 
-    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.onDown(p));
-    this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.onMove(p));
-    this.input.on('pointerup', (p: Phaser.Input.Pointer) => this.onUp(p));
-    this.input.on('pointerupoutside', (p: Phaser.Input.Pointer) => this.onUp(p));
+    this.bindDrag();
   }
 
   private buildLabels(): void {
@@ -315,20 +312,47 @@ export class RaceScene extends Phaser.Scene {
   }
 
   // ---------- Drag your horse to change lanes ----------
-  private onDown(p: Phaser.Input.Pointer): void {
+  // Read the finger from the page itself. Phaser measures its canvas while the curtain still
+  // hides it, so its own pointer positions can be wildly off. Listening on the whole stage also
+  // catches a thumb that lands on the infield side of a horse running along the rail.
+  private bindDrag(): void {
+    const canvas = this.game.canvas;
+    const stage = canvas.closest<HTMLElement>('#stage') ?? canvas;
+    let id: number | null = null;
+    const at = (e: PointerEvent) => {
+      const b = canvas.getBoundingClientRect();
+      return { x: ((e.clientX - b.left) * this.scale.width) / b.width, y: ((e.clientY - b.top) * this.scale.height) / b.height };
+    };
+    stage.addEventListener('pointerdown', (e) => {
+      if (id !== null && this.dragging) return; // a second finger (Hold or Whip) leaves the drag alone
+      if ((e.target as HTMLElement).closest('button, select, input, label, a')) return;
+      const p = at(e);
+      this.onDown(p.x, p.y);
+      if (this.dragging) id = e.pointerId;
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== id || !this.dragging) return;
+      const p = at(e);
+      this.updateDragLane(p.x, p.y);
+    });
+    window.addEventListener('pointerup', (e) => {
+      if (e.pointerId !== id) return;
+      id = null;
+      const p = at(e);
+      this.onUp(p.x, p.y);
+    });
+    window.addEventListener('pointercancel', (e) => { if (e.pointerId === id) { id = null; this.dragging = false; } });
+  }
+
+  private onDown(x: number, y: number): void {
     const pl = this.race?.player;
     if (!pl || pl.finished || pl.auto) return;
     const pos = this.point(pl.dist, pl.lane);
-    if (Phaser.Math.Distance.Between(p.x, p.y, pos.x, pos.y) > Math.max(56 * this.dpr, this.tokR * 5)) return;
+    if (Phaser.Math.Distance.Between(x, y, pos.x, pos.y) > Math.max(56 * this.dpr, this.tokR * 5)) return;
     this.dragging = true;
-    this.dragStart = { x: p.x, y: p.y };
+    this.dragStart = { x, y };
     this.dragBaseLane = Math.round(pl.lane);
     this.dragLane = this.dragBaseLane;
-  }
-
-  private onMove(p: Phaser.Input.Pointer): void {
-    if (!this.dragging) return;
-    this.updateDragLane(p.x, p.y);
   }
 
   /** Where the finger is, as a lane. ~14px per lane; a quick flick of 8px+ always moves at least one lane. */
@@ -346,10 +370,10 @@ export class RaceScene extends Phaser.Scene {
     this.dragLane = Phaser.Math.Clamp(this.dragBaseLane + steps, 0, MAX_LANE);
   }
 
-  private onUp(p?: Phaser.Input.Pointer): void {
+  private onUp(x: number, y: number): void {
     if (!this.dragging) return;
     // A fast flick can lift before the last move event, so read where the finger ended.
-    if (p) this.updateDragLane(p.x, p.y);
+    this.updateDragLane(x, y);
     this.dragging = false;
     if (this.dragLane !== this.dragBaseLane) this.hooks.onLaneRequest(this.dragLane);
   }
