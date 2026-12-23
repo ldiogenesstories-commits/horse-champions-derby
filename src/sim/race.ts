@@ -20,7 +20,7 @@ export const STEP = 1 / 30;
 
 // Race landmarks are measured in meters so they hold across distances.
 const START_LEN = 150; // the break
-const STRETCH_LEFT = 132; // top of the home stretch
+export const STRETCH_LEFT = 132; // top of the home stretch
 const DRIVE_LEFT = 180; // when riders start driving in earnest
 const CALL_LEFT = 216; // "down the stretch they come"
 /** Meters before the finish where the closing phase starts. */
@@ -64,6 +64,7 @@ export class Race {
   private leaderId = '';
   private stretchCalled = false;
   private finishCount = 0;
+  private crossed: HorseState[] = [];
   tuning: Tuning;
 
   constructor(entrants: Entrant[], seed: number, tuning: Tuning = DEFAULT_TUNING, distance: number = RACE_DISTANCE) {
@@ -211,6 +212,14 @@ export class Race {
       }
       this.updateHorse(h, dt, order);
     }
+    // Horses crossing in the same instant are placed by who actually got there first.
+    this.crossed.sort((a, b) => a.finishTime - b.finishTime);
+    for (const h of this.crossed) {
+      h.place = ++this.finishCount;
+      if (h.place === 1) this.emit(`No. ${h.def.number} ${h.def.name} wins it!`, 'big', h, 'win');
+      else if (h.isPlayer) this.emit(`No. ${h.def.number} finishes ${ordinal(h.place)}.`, 'player', h, 'playerFinish');
+    }
+    this.crossed.length = 0;
 
     // Leader change commentary.
     const leader = order.find((h) => !h.finished) ?? order[0];
@@ -377,10 +386,8 @@ export class Race {
       const frac = (this.distance - before) / (h.dist - before);
       h.finished = true;
       h.finishTime = this.t - dt + frac * dt;
-      h.place = ++this.finishCount;
       h.phase = 'done';
-      if (h.place === 1) this.emit(`No. ${h.def.number} ${h.def.name} wins it!`, 'big', h, 'win');
-      else if (h.isPlayer) this.emit(`No. ${h.def.number} finishes ${ordinal(h.place)}.`, 'player', h, 'playerFinish');
+      this.crossed.push(h);
     }
   }
 

@@ -88,11 +88,17 @@ export class RaceScene extends Phaser.Scene {
   private holdUntil = 0;
   setHeld(on: boolean): void { this.held = on; if (!on) this.acc = 0; }
   freeze(ms: number): void { this.holdUntil = performance.now() + ms; }
+  /** Slow motion: 1 = normal. */
+  rate = 1;
+  /** Race seconds since the last step, for drawing between steps. */
+  get lead(): number { return this.acc; }
 
   setup(race: Race, hooks: SceneHooks, gameSpeed: number): void {
     this.race = race;
     this.hooks = hooks;
     this.gameSpeed = gameSpeed;
+    this.rate = 1;
+    this.holdUntil = 0;
     this.acc = 0;
     this.finishTimer = -1;
     if (this.trackG) {
@@ -210,7 +216,7 @@ export class RaceScene extends Phaser.Scene {
   update(_t: number, deltaMs: number): void {
     if (!this.race) return;
     if (this.held || performance.now() < this.holdUntil) { this.acc = 0; this.drawHorses(); return; }
-    this.acc += Math.min(deltaMs, 100) / 1000 * this.gameSpeed;
+    this.acc += Math.min(deltaMs, 100) / 1000 * this.gameSpeed * this.rate;
     let n = 0;
     while (this.acc >= STEP && n < 12) {
       this.race.step(STEP);

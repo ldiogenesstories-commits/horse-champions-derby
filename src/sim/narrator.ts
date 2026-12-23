@@ -111,6 +111,8 @@ export class Narrator {
   private playerWasBoxed = false;
   private ledAll = new Map<string, boolean>();
   private finishHandled = false;
+  /** The screen already played the photo of the winner: the gap it showed, in words. */
+  photoMargin: string | null = null;
   private rng: () => number;
 
   constructor(seed = 1) {
@@ -386,11 +388,11 @@ export class Narrator {
     const others = race.horses.filter((h) => h !== winner).sort((a, b) => b.dist - a.dist);
     const second = others[0];
     const m = Math.max(0, race.distance - second.dist);
-    const margin = marginWords(m);
+    const margin = this.photoMargin ?? marginWords(m);
     const name = winner.def.name;
     const kind = winner.isPlayer ? 'player' : 'big';
     let delay = 0;
-    if (m < 0.35) {
+    if (m < 0.35 && !this.photoMargin) {
       this.say('photo', {}, 'big', P_FINISH, { hold: 1.4 });
       delay = 1.4;
     }

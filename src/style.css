@@ -1289,3 +1289,14 @@ body:has(.gs) .snd-btn { display: none; }
 .stride.out { pointer-events: none; animation: gs-out .32s cubic-bezier(.5,0,.8,.6) forwards; }
 @media (prefers-reduced-motion: reduce) { .stride *, .stride.out { animation: none !important; } }
 @media (max-height: 500px) { .gs-go { height: 54px; font-size: 18px; bottom: 12px; } .gs-go.now { font-size: 28px; } .gs-splash { bottom: 4%; padding: 6px 0 8px; } .stride.wide .stride-tap { width: 120px; height: 58px; font-size: 26px; } }
+
+/* ---------- The home stretch, seen from alongside ---------- */
+.hstretch { position: absolute; inset: 0; z-index: 7; overflow: hidden; background: #6FB3D2; touch-action: none; user-select: none; -webkit-user-select: none; animation: hs-in .3s cubic-bezier(.2,.4,.5,1); }
+.hstretch canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.hstretch.photo { z-index: 12; }
+#stage:has(.hstretch) #controls, #stage:has(.hstretch) #lane-controls { z-index: 9; }
+#stage.landscape:has(.hstretch) .ctl { z-index: 9; }
+#stage:has(.hstretch.over) #controls, #stage:has(.hstretch.over) #lane-controls, #stage:has(.hstretch.over) .ctl { opacity: 0; pointer-events: none; transition: opacity .2s; }
+.hs-say { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@keyframes hs-in { from { clip-path: polygon(0 0, 0 0, -30% 100%, 0 100%); } to { clip-path: polygon(0 0, 130% 0, 100% 100%, 0 100%); } }
+@media (prefers-reduced-motion: reduce) { .hstretch { animation: none; } }
