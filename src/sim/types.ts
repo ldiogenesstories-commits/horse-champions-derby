@@ -125,6 +125,8 @@ export interface HorseState {
   boxedT: number;
   startDelay: number;
   stumbled: boolean;
+  /** Stride rhythm found after the break (0-1), for hand-ridden starts. */
+  stride?: number;
   finished: boolean;
   finishTime: number;
   place: number;

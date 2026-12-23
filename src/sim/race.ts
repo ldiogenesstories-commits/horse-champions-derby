@@ -14,6 +14,8 @@ import {
   type Tuning,
 } from './types';
 
+import { BREAK_DELAY, STRIDE_CONFIDENCE, STRIDE_SAVING, breakScale, type BreakGrade } from './gateBreak';
+
 export const STEP = 1 / 30;
 
 // Race landmarks are measured in meters so they hold across distances.
@@ -123,6 +125,28 @@ export class Race {
 
   get player(): HorseState | undefined {
     return this.horses.find((h) => h.isPlayer);
+  }
+
+  /**
+   * A hand-ridden break from the gate: the player's timing replaces the luck of the draw
+   * (including the random stumble). Only counts before the horse has left the gate.
+   */
+  playBreak(id: string, grade: BreakGrade): void {
+    const h = this.horses.find((x) => x.def.id === id);
+    if (!h || h.phase !== 'gate' || h.auto) return;
+    const natural = 0.18 + (1 - h.def.stats.gate / 100) * 0.45
+      + (h.plan.start === 'fast' ? -0.08 : h.plan.start === 'settle' ? 0.1 : 0)
+      - (h.maskHelp === 'gate' ? 0.03 : 0);
+    h.startDelay = Math.max(0.05, this.t + natural + BREAK_DELAY[grade] * breakScale(h.plan.start));
+    h.stumbled = false;
+  }
+
+  /** How well the rider found the stride after the break (0-1). */
+  playStride(id: string, score: number): void {
+    const h = this.horses.find((x) => x.def.id === id);
+    if (!h || h.finished || h.auto) return;
+    h.stride = clamp(score, 0, 1);
+    h.confidence = clamp(h.confidence + STRIDE_CONFIDENCE * h.stride, 0, h.confCap);
   }
 
   /** Apply input for one horse (by id). */
@@ -323,6 +347,8 @@ export class Race {
     // Setting the pace in front is tiring.
     // (costlier the longer the race: front-runners shine in sprints)
     if (h.rank === 1 && h.phase !== 'start') drain *= 1.05 + 0.16 * (this.distance / LAP - 1);
+    // A rider who found the stride early wastes less.
+    if (h.stride) drain *= 1 - STRIDE_SAVING * h.stride;
     // Relaxed galloping is economical.
     if (f < 0.9) drain *= 0.8;
     h.energy = clamp(h.energy - drain * dt, 0, 100);
