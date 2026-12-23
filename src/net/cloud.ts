@@ -83,8 +83,8 @@ export async function fetchCard<T>(code: string): Promise<T | null> {
 // ---------- Backups ----------
 const SYNC_KEY = 'hcd-backup-code';
 const SYNC_AT = 'hcd-backup-at';
-/** Everything the game keeps on this device (except per-device ids and the fake cloud). */
-const BACKED_UP = (k: string) => k.startsWith('hcd-') && !k.startsWith('hcd-fakecloud-') && k !== 'hcd-device-id' && k !== SYNC_KEY && k !== SYNC_AT;
+/** Everything the game keeps on this device (except per-device ids, play stats and the fake cloud). */
+const BACKED_UP = (k: string) => k.startsWith('hcd-') && !k.startsWith('hcd-fakecloud-') && !k.startsWith('hcd-stats-') && k !== 'hcd-device-id' && k !== SYNC_KEY && k !== SYNC_AT;
 
 export function backupCode(): string {
   let code = localStorage.getItem(SYNC_KEY);

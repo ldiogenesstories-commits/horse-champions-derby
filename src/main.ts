@@ -54,6 +54,8 @@ import {
 import { ownedDecor } from './profile/shop';
 import { decorSVG } from './profile/decor';
 import { runHome } from './menu/home';
+import { enterScreen, initStats } from './stats/stats';
+import { askStats } from './stats/ask';
 import { hd, hdCoin, hdShort } from './game/money';
 
 /** Prize money ticks up like a slot machine (about a second). */
@@ -201,6 +203,7 @@ function showNow(id: Screen): void {
   if (id === 'menu') homeMenu?.refresh();
   if (id === 'stable' || id === 'ranch') renderStable();
   for (const s of SCREENS) $(s).classList.toggle('active', s === id);
+  enterScreen(id);
   document.body.dataset.screen = id; // lets the mute button find a free corner per screen
   if (id !== 'race') { raceAmb.stop(); endStart(); }
   if (id === 'pre') preloadGate();
@@ -216,6 +219,7 @@ let growing = false;
 function maybeGrowUp(): void {
   if (growing || hatching || !player.stage || player.stage === 'racer' || activeRetired()) return;
   growing = true;
+  enterScreen('foal');
   void runGrowingUp({
     horse: player,
     look,
@@ -226,7 +230,7 @@ function maybeGrowUp(): void {
       if (p.gateBonus) { const g0 = player.stats.gate; player.stats.gate = Math.min(potentialOf(player, 'gate'), player.stats.gate + p.gateBonus); noteStat('gate', player.stats.gate - g0, 'Growing up'); }
       save();
     },
-    onDone: () => { growing = false; renderStable(); },
+    onDone: () => { growing = false; enterScreen(document.body.dataset.screen!); renderStable(); },
   });
 }
 
@@ -2928,7 +2932,7 @@ homeMenu = runHome($('menu-root'), {
   onFamily: () => { fromMenu = true; if (hasHorse()) openFamily('family'); else openBreeding(); },
   onBigScreen: () => { fromMenu = true; openFamily('big'); },
   onHall: () => { fromMenu = true; renderHall(); },
-  onIntro: () => playIntro(() => show('menu')),
+  onIntro: () => { enterScreen('intro'); playIntro(() => show('menu')); },
   onBackup: () => {
     openBarn();
     ($('backup-box') as HTMLDetailsElement).open = true;
@@ -2943,6 +2947,7 @@ homeMenu = runHome($('menu-root'), {
     return newHorse();
   },
 });
+initStats();
 // After switching horses the page reloads straight into that horse's stable.
 const nextScreen = takeNextScreen();
 if (nextScreen) continueGame();
@@ -2963,8 +2968,9 @@ if (import.meta.env.DEV && new URLSearchParams(location.search).has('growtest'))
 // Opening sequence on every launch (Skip button), then the home menu.
 if (!nextScreen && shouldPlayIntro()) {
   sceneAmb.set(null); // keep the barn ambience out of the score
-  playIntro(() => show((document.body.dataset.screen as Screen) || 'menu'));
-}
+  enterScreen('intro');
+  playIntro(() => { show((document.body.dataset.screen as Screen) || 'menu'); void askStats(); });
+} else if (!nextScreen && document.body.dataset.screen === 'menu') void askStats();
 // Home buttons in the barn and on the ranch.
 $('st-home').addEventListener('click', () => show('menu'));
 $('rn-home').addEventListener('click', () => show('menu'));
