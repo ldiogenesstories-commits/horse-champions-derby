@@ -17,7 +17,8 @@ import { preloadGate, runGate, type GateHandle } from './game/gateScene';
 import { GateSync } from './net/gateSync';
 import { prepareStride, runStride, type StrideArt } from './game/strideStart';
 import { prepareStretch, runHomeStretch, type StretchArt, type StretchHandle } from './game/homeStretch';
-import { marginWord, photoFinish, tightAtWire } from './sim/photo';
+import { familyPhoto, marginWord, photoFinish, tightAtWire } from './sim/photo';
+import { runPhoto, type PhotoHandle } from './game/photoFinish';
 import { STRETCH_LEFT } from './sim/race';
 import type { BreakGrade } from './sim/gateBreak';
 import { playFinishSplash, playTransition, transitionDone, type TransitionKind } from './game/transitions';
@@ -375,7 +376,7 @@ let gate: GateHandle | null = null;
 let gateSync: GateSync | null = null;
 let stopStride: (() => void) | null = null;
 let lastBreak: BreakGrade | null = null;
-function endStart(): void { gate?.stop(); gateSync?.stop(); stopStride?.(); stretch?.stop(); gate = null; gateSync = null; stopStride = null; stretch = null; stretchArt = null; }
+function endStart(): void { gate?.stop(); gateSync?.stop(); stopStride?.(); stretch?.stop(); tvPhoto?.stop(); gate = null; tvPhoto = null; gateSync = null; stopStride = null; stretch = null; stretchArt = null; }
 
 // The home stretch, seen from alongside, and the photo when the finish is truly close.
 let stretch: StretchHandle | null = null;
@@ -431,6 +432,26 @@ function crossTheLine(r: Race, p: NonNullable<Race['player']>): void {
 }
 let hideResult = false;
 
+// The TV's photo, so the whole room finds out together: same rule and timing as the phones.
+let tvPhoto: PhotoHandle | null = null;
+let tvRiders = new Map<string, string>(); // horse id -> who's riding
+let tvRevealed = false;
+/** The finish is too close to say yet (or the photo hasn't been shown): the TV gives nothing away. */
+const tvHush = (): boolean => !!net?.tv && !!race && !tvRevealed && (!!tvPhoto || familyPhoto(race, new Set(tvRiders.keys())) !== null);
+function tvCheckPhoto(r: Race): void {
+  if (!net?.tv || tvPhoto || tvRevealed || !stretchArt) return;
+  const close = familyPhoto(r, new Set(tvRiders.keys()));
+  if (!close || close === 'wait') return;
+  setCall('It’s a photo! Too close to call!', 'big');
+  if (close.ahead.place === 1) narrator.photoMargin = marginWord(close.margin);
+  tvPhoto = runPhoto({
+    host: $('stage'), art: stretchArt.close, photo: close, hero: null, ord: ordinal, rider: (h) => tvRiders.get(h.def.id),
+    onReveal: () => { if (race !== r) return; tvRevealed = true; broadcast?.cheered(); tickNarration(r); },
+  });
+  const playing = photoPlaying = tvPhoto.done;
+  void playing.then(() => { if (photoPlaying === playing) photoPlaying = null; tvPhoto = null; });
+}
+
 /** The gate waits for this art too, but never for long. */
 const artReady = (art: StrideArt): Promise<void> => Promise.race([art.ready, new Promise<void>((r) => setTimeout(r, 4000))]);
 
@@ -482,7 +503,7 @@ function launchFamilyGate(r: Race, n: NonNullable<typeof net>, seed: number, ros
   });
   gate = scenePlay;
   gateSync = sync;
-  if (!n.tv) stretchArt = prepareStretch(r, jockey, art, riders, () => race === r);
+  stretchArt = prepareStretch(r, jockey, art, riders, () => race === r, n.tv);
 }
 
 /** Show the race screen and start the scene for whatever race is set up. */
@@ -504,6 +525,8 @@ function launchRace(narratorSeed: number, roster: StartMsg['roster'] = [], devic
   photoPlaying = null;
   official = 'wait';
   crossedAt = 0;
+  tvRevealed = false;
+  tvRiders = new Map(roster.map((m) => [horseIdFor(m.id), m.name && m.name !== 'You' ? m.name : '']));
   show('race');
   // Don't start the clock while a curtain is still covering the gate.
   scene.setHeld(true);
@@ -651,7 +674,7 @@ const hooks = {
       net.room.send({ type: 'snap', snap: makeSnapshot(r) });
     }
     const p = r.player;
-    if (!p) { tickNarration(r); return; }
+    if (!p) { if (net?.host) tvCheckPhoto(r); if (!tvHush()) tickNarration(r); return; }
     if (!net?.tv) {
       enterStretch(r);
       if (!net && stretch && scene.rate === 1 && tightAtWire(r)) { if (stretch.tense()) scene.rate = 0.16; }
@@ -2320,6 +2343,7 @@ function handleNet(room: Room, m: Msg): void {
     if (gateSync?.waiting) gateSync.force(); // the host is already racing
     applySnapshot(race, m.snap as Snapshot);
     if (race.player?.finished && official === 'wait') official = photoFinish(race);
+    tvCheckPhoto(race);
   }
   else if (m.type === 'final' && !net.host) {
     applySnapshot(race, m.snap as Snapshot);
@@ -2383,6 +2407,7 @@ let broadcast: Broadcast | null = null;
 function startBroadcast(jockeys: Map<string, Jockey>, title: string): void {
   if (!race) return;
   broadcast ??= new Broadcast($('stage'), () => {});
+  broadcast.hush = tvHush;
   const r = race;
   void broadcast.load(r, jockeys).then(() => { if (race === r && broadcast) { broadcast.start(); broadcast.setTitle(title); } });
 }
@@ -2392,6 +2417,12 @@ function stopBroadcast(): void { broadcast?.stop(); }
 function finishFamilyRace(): void {
   if (netDone || !race || !net) return;
   netDone = true;
+  // Let a photo that's still on screen finish first.
+  const r = race, n = net;
+  if (photoPlaying) void photoPlaying.then(() => { if (race === r && net === n && $('race').classList.contains('active')) familyResults(r, n); });
+  else familyResults(r, n);
+}
+function familyResults(race: Race, net: { tv: boolean }): void {
   stopBroadcast();
   if (net.tv) {
     const st = race.standings();
@@ -2400,10 +2431,7 @@ function finishFamilyRace(): void {
     show('family');
     return;
   }
-  // Let a photo that's still on screen finish first.
-  const r = race, n = net;
-  if (photoPlaying) void photoPlaying.then(() => { if (race === r && net === n && $('race').classList.contains('active')) showResults(r); });
-  else showResults(r);
+  showResults(race);
 }
 
 $('go-family').addEventListener('click', () => openFamily());

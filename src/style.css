@@ -1293,7 +1293,8 @@ body:has(.gs) .snd-btn { display: none; }
 /* ---------- The home stretch, seen from alongside ---------- */
 .hstretch { position: absolute; inset: 0; z-index: 7; overflow: hidden; background: #6FB3D2; touch-action: none; user-select: none; -webkit-user-select: none; animation: hs-in .3s cubic-bezier(.2,.4,.5,1); }
 .hstretch canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.hstretch.photo { z-index: 12; }
+.photofin { position: absolute; inset: 0; z-index: 12; overflow: hidden; background: #2B2118; touch-action: none; user-select: none; -webkit-user-select: none; }
+.photofin canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #stage:has(.hstretch) #controls, #stage:has(.hstretch) #lane-controls { z-index: 9; }
 #stage.landscape:has(.hstretch) .ctl { z-index: 9; }
 #stage:has(.hstretch.over) #controls, #stage:has(.hstretch.over) #lane-controls, #stage:has(.hstretch.over) .ctl { opacity: 0; pointer-events: none; transition: opacity .2s; }

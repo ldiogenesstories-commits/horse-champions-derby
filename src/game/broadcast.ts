@@ -66,6 +66,10 @@ export class Broadcast {
   private onShot: (s: Shot) => void;
   private amb = new RaceAmbience();
   private roared = false;
+  /** True while the finish is still a secret (a photo is coming): no winner on screen, no roar. */
+  hush: () => boolean = () => false;
+  /** The photo already had its roar. */
+  cheered(): void { this.roared = true; }
 
   constructor(host: HTMLElement, onShot: (s: Shot) => void) {
     this.onShot = onShot;
@@ -346,9 +350,8 @@ export class Broadcast {
     if (!r) return;
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
-    this.direct(r);
-    this.graphics(r);
-    this.soundscape(r);
+    const hush = this.hush();
+    if (!hush) { this.direct(r); this.graphics(r); this.soundscape(r); }
     // The drive home: freeze for a beat, rivals in shadow, the leader in full colour.
     const left = r.distance - Math.max(...r.horses.map((x) => x.dist));
     if (!this.fxDone && !r.finished && r.t > 4 && left < 110) {
@@ -384,7 +387,7 @@ export class Broadcast {
     if (this.shot === 'headon') this.drawHeadOn(g, r, w, h, dt);
     else this.drawSide(g, r, w, h, dt);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (this.shot !== 'winner') this.minimap(g, r, w, h);
+    if (this.shot !== 'winner' && !hush) this.minimap(g, r, w, h);
   }
 
   /** Side-on shots: wide trackside, close-up on one horse, fixed rail cam, winner cam. */

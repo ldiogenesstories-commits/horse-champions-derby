@@ -41,3 +41,22 @@ export function tightAtWire(r: Race): boolean {
   const front = d.filter((x) => x > 0 && x < PHOTO_M), back = d.filter((x) => x <= 0 && x > -PHOTO_M);
   return (front.length > 0 && ahead.length <= 3) || (back.length > 0 && ahead.length < 3);
 }
+
+/**
+ * The big screen's photo: the closest finish that involves one of the family's horses, by the
+ * same rule their phones use. 'wait' = one of them is still in a fight at the line.
+ */
+export function familyPhoto(r: Race, ids: Set<string>): PhotoFinish | 'wait' | null {
+  const st = r.standings();
+  if (!st[0]?.finished) return null;
+  const v = r.distance / st[0].finishTime;
+  for (let i = 0; i < 3 && i + 1 < st.length; i++) {
+    const [a, b] = [st[i], st[i + 1]];
+    if (!a.finished) return null;
+    if (!ids.has(a.def.id) && !ids.has(b.def.id)) continue;
+    if (!b.finished) return r.distance - b.dist < PHOTO_M * 1.5 ? 'wait' : null;
+    const margin = (b.finishTime - a.finishTime) * v;
+    if (margin <= PHOTO_M) return { ahead: a, behind: b, margin, won: true };
+  }
+  return null;
+}
