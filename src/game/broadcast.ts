@@ -139,6 +139,11 @@ export class Broadcast {
     this.canvas.style.display = 'none';
   }
 
+  /** The poses it has drawn, for the overhead view underneath to share. */
+  get poses(): { run: Map<string, HTMLCanvasElement[]>; front: Map<string, HTMLCanvasElement[]> } {
+    return { run: this.frames as Map<string, HTMLCanvasElement[]>, front: this.fronts as Map<string, HTMLCanvasElement[]> };
+  }
+
   destroy(): void { this.stop(); this.canvas.remove(); this.ui.remove(); }
 
   setTitle(t: string): void { const el = this.ui.querySelector('#bc-race'); if (el) el.textContent = t; }

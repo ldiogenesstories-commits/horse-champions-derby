@@ -9,7 +9,8 @@ import type { PhotoFinish } from '../sim/photo';
 import { cpuJockey } from './broadcast';
 import { runPhoto, type PhotoHandle } from './photoFinish';
 import type { Jockey } from './jockey';
-import { puppetGently } from './puppet';
+import type { FieldArt } from './feltOval';
+import { puppetEndOn, puppetGently } from './puppet';
 import { cameraCut, cutIn, freezeBeat } from './sfx';
 import type { StrideArt } from './strideStart';
 import { Dust, FLASH, FONT, INK, PAPER, RED, band, clamp, ease, ellipse, horseAt, makeTrackside, rays } from './trackside';
@@ -20,25 +21,31 @@ const RAIL = 294; // the inside rail, in a 390 x 560 composition
 const NOSE = 0.414; // nose to the middle of the sprite, as a share of its width
 const CLOSE_W = 900; // close-ups for the photo
 
-export interface StretchArt { run: Map<string, HTMLCanvasElement[]>; close: Map<string, HTMLCanvasElement> }
+export interface StretchArt extends FieldArt { close: Map<string, HTMLCanvasElement>; ready: Promise<void> }
 
-/** Draw the rest of the field a pose at a time while the race runs, so nothing hitches. `closeOnly`: just the photo close-ups (the TV). */
-export function prepareStretch(race: Race, jockey: Jockey, from: StrideArt | null, riders?: Map<string, { jockey?: Jockey }>, live: () => boolean = () => true, closeOnly = false): StretchArt {
-  const art: StretchArt = { run: new Map(), close: new Map() };
-  void (async () => {
+/**
+ * Draw the field a piece at a time while the start plays, so nothing hitches: from behind and
+ * side-on first (the overhead view opens with those), then head-on, then the photo close-ups.
+ */
+export function prepareStretch(race: Race, jockey: Jockey, from: StrideArt | null, riders?: Map<string, { jockey?: Jockey }>, live: () => boolean = () => true): StretchArt {
+  const art: StretchArt = { run: new Map(), back: new Map(), front: new Map(), close: new Map(), ready: Promise.resolve() };
+  art.ready = (async () => {
     await from?.ready;
     const me = race.player;
-    const breathe = async () => { await new Promise((r) => setTimeout(r, 25)); if (!live()) throw new Error('race over'); };
+    const breathe = async () => { await new Promise((r) => setTimeout(r, 8)); if (!live()) throw new Error('race over'); };
     if (from) { if (me && from.me.length) art.run.set(me.def.id, from.me); for (const [id, f] of from.rivals) art.run.set(id, f); }
     const all = me ? [me, ...race.horses.filter((h) => h !== me)] : race.horses;
-    all.sort((a, b) => Number(art.run.has(a.def.id)) - Number(art.run.has(b.def.id))); // the missing ones first
-    for (const h of all) {
+    const rider = (h: HorseState) => (h === me ? jockey : riders?.get(h.def.id)?.jockey ?? cpuJockey(h.def));
+    for (const h of all) art.back.set(h.def.id, await puppetEndOn('back', h.def, rider(h), 8, 150, 202, breathe));
+    // Side-on and close-up share the same recoloured pieces, so they're drawn together.
+    const missing = (h: HorseState) => Number(!art.run.has(h.def.id));
+    for (const h of [...all].sort((a, b) => missing(b) - missing(a))) {
       const id = h.def.id;
-      const j = h === me ? jockey : riders?.get(id)?.jockey ?? cpuJockey(h.def);
-      const d = await puppetGently(h.def, j, { frames: closeOnly || art.run.has(id) ? 0 : FRAMES, width: h === me ? 600 : 300, base: 0.985, close: CLOSE_W, closePhase: 0.2 }, breathe);
+      const d = await puppetGently(h.def, rider(h), { frames: missing(h) ? FRAMES : 0, width: h === me ? 600 : 300, base: 0.985, close: CLOSE_W, closePhase: 0.2 }, breathe);
       if (d.run.length) art.run.set(id, d.run);
       art.close.set(id, d.close);
     }
+    for (const h of all) if (!art.front.has(h.def.id)) art.front.set(h.def.id, await puppetEndOn('front', h.def, rider(h), 8, 150, 202, breathe));
   })().catch(() => undefined);
   return art;
 }
