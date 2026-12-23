@@ -13,7 +13,8 @@ import { RaceScene, type StageLayout } from './game/RaceScene';
 import { portraitSVG } from './game/portrait';
 import { RaceAmbience, SceneAmbience, bugle, gateBell, hoofClop, isMuted, setMuted, unlockAudio, victoryFanfare, achievementChime, coinSound, pickupPop } from './game/sfx';
 import { stopMusic } from './game/audioAssets';
-import { preloadGate, runGate } from './game/gateScene';
+import { preloadGate, runGate, type GateHandle } from './game/gateScene';
+import { GateSync } from './net/gateSync';
 import { runStride } from './game/strideStart';
 import type { BreakGrade } from './sim/gateBreak';
 import { playFinishSplash, playTransition, transitionDone, type TransitionKind } from './game/transitions';
@@ -362,25 +363,65 @@ function startRace(): void {
   if (new URLSearchParams(location.search).has('bcast')) { $('race').classList.add('tv'); startBroadcast(new Map([['player', jockey]]), $('rt-race').textContent ?? ''); }
 }
 
-// The hand-played start (solo races): the gate close-up, then the stride taps.
-let stopGate: (() => void) | null = null;
+// The hand-played start: the gate close-up, then the stride taps.
+let gate: GateHandle | null = null;
+let gateSync: GateSync | null = null;
 let stopStride: (() => void) | null = null;
 let lastBreak: BreakGrade | null = null;
-function endStart(): void { stopGate?.(); stopStride?.(); stopGate = null; stopStride = null; }
+function endStart(): void { gate?.stop(); gateSync?.stop(); stopStride?.(); gate = null; gateSync = null; stopStride = null; }
 
 /** After the cut to the track: tap along with the first strides (only when you're riding). */
 function findStride(): void {
   const r = race;
-  if (!r || rideAuto || r.finished) return;
+  if (!r?.player || r.player.auto || r.finished) return;
   const a = $('infield').getBoundingClientRect();
   const st = $('stage').getBoundingClientRect();
   const land = $('stage').classList.contains('landscape');
   const bottom = land ? a.bottom : $('controls').getBoundingClientRect().bottom;
-  stopStride = runStride($('stage'), { left: a.left - st.left, top: a.top - st.top, width: a.width, height: bottom - a.top + 8 }, (score) => { stopStride = null; if (race === r) r.playStride(myHorseId, score); });
+  stopStride = runStride($('stage'), { left: a.left - st.left, top: a.top - st.top, width: a.width, height: bottom - a.top + 8 }, (score) => { stopStride = null; if (race === r) playStride(score); });
+}
+
+function playStride(score: number): void {
+  race?.playStride(myHorseId, score);
+  if (net && !net.host && score) net.room.send({ type: 'stride', horseId: myHorseId, score });
+}
+
+/** Family race: every device shows the gate, the bell is shared, and each phone times its own tap. */
+function launchFamilyGate(r: Race, n: NonNullable<typeof net>, seed: number, roster: StartMsg['roster'], devices: string[]): void {
+  let cut = false;
+  let off = false;
+  const stride = () => { if (cut && off && race === r && !n.tv) findStride(); };
+  const sync = new GateSync({
+    seed, host: n.host, me: deviceId, riders: roster.map((m) => m.id), devices,
+    send: (m) => n.room.send(m),
+    onGo: (bellAt, quiet) => scenePlay.go(bellAt, quiet),
+    onBreak: (id, grade) => scenePlay.rival(horseIdFor(id), grade),
+    onOff: (breaks) => {
+      if (race !== r) return;
+      for (const [id, grade] of Object.entries(breaks)) r.playBreak(horseIdFor(id), grade);
+      off = true;
+      scenePlay.off();
+      scene.setHeld(false);
+      if (!n.tv) raceAmb.start();
+      stride();
+    },
+  });
+  const scenePlay = runGate({
+    host: $('race'), race: r, jockey, auto: false, night: false, ready: transitionDone(),
+    onBreak: (grade) => { if (!n.tv && grade) { lastBreak = grade; sync.broke(grade); } },
+    onCut: () => { cut = true; stride(); },
+    family: {
+      tv: n.tv,
+      riders: new Map(roster.map((m) => [horseIdFor(m.id), { name: m.name && m.name !== 'You' ? m.name : m.horse.name, jockey: m.jockey as Jockey | undefined }])),
+      onReady: () => sync.ready(),
+    },
+  });
+  gate = scenePlay;
+  gateSync = sync;
 }
 
 /** Show the race screen and start the scene for whatever race is set up. */
-function launchRace(narratorSeed: number): void {
+function launchRace(narratorSeed: number, roster: StartMsg['roster'] = [], devices: string[] = []): void {
   endStart();
   lastBreak = null;
   greeted = false;
@@ -398,7 +439,8 @@ function launchRace(narratorSeed: number): void {
   // Don't start the clock while a curtain is still covering the gate.
   scene.setHeld(true);
   const tv = $('race').classList.contains('tv');
-  if (net || tv || new URLSearchParams(location.search).has('bcast')) {
+  if (net) launchFamilyGate(race!, net, narratorSeed, roster, devices);
+  else if (tv || new URLSearchParams(location.search).has('bcast')) {
     void transitionDone().then(() => {
       if (!race) return;
       scene.setHeld(false);
@@ -408,7 +450,7 @@ function launchRace(narratorSeed: number): void {
   } else {
     // Solo: the starting gate up close, then a cut to the overhead view.
     const r = race!;
-    stopGate = runGate({
+    gate = runGate({
       host: $('race'), race: r, jockey, auto: rideAuto, night: raceEvent?.id === 'night', ready: transitionDone(),
       onBreak: (grade) => {
         lastBreak = grade;
@@ -659,8 +701,8 @@ function showResults(r: Race): void {
   const winT = st[0].finishTime;
   $('res-title').textContent = p.place === 1 ? `${player.name} wins!` : `${player.name} finished ${ordinal(p.place)}`;
   const tips: string[] = [];
-  if (!net && lastBreak === 'early') tips.push('Jumped the gate before the bell. Wait for the ring, then tap.');
-  if (!net && lastBreak === 'late') tips.push('Slow out of the gate. Gate drills make the timing more forgiving.');
+  if (lastBreak === 'early') tips.push('Jumped the gate before the bell. Wait for the ring, then tap.');
+  if (lastBreak === 'late') tips.push('Slow out of the gate. Gate drills make the timing more forgiving.');
   if (p.whipCount > 14) tips.push('Lots of whipping today. Your horse lost some heart.');
   if (p.energy < 1 && p.place > 3) tips.push('Ran out of gas. Try a calmer track strategy or more Hold mid-race.');
   if (p.energy > 25) tips.push(`Finished with ${Math.round(p.energy)}% energy left: you could have pushed harder.`);
@@ -2199,7 +2241,12 @@ function openFamily(mode: 'family' | 'big' = 'family', joinAsScreen?: string): v
 function handleNet(room: Room, m: Msg): void {
   if (!net || net.room !== room || !race) return;
   if (m.type === 'input' && net.host) race.input(m.horseId as string, m.inp as Parameters<Race['input']>[1]);
-  else if (m.type === 'snap' && !net.host) applySnapshot(race, m.snap as Snapshot);
+  else if (m.type === 'gate') gateSync?.handle(m);
+  else if (m.type === 'stride' && net.host) race.playStride(m.horseId as string, Number(m.score) || 0);
+  else if (m.type === 'snap' && !net.host) {
+    if (gateSync?.waiting) gateSync.force(); // the host is already racing
+    applySnapshot(race, m.snap as Snapshot);
+  }
   else if (m.type === 'final' && !net.host) { applySnapshot(race, m.snap as Snapshot); race.finished = true; finishFamilyRace(); }
 }
 
@@ -2220,7 +2267,7 @@ function startFamilyRace(room: Room, start: StartMsg, members: Member[]): void {
   $('race').classList.remove('night');
   $('race').classList.toggle('tv', tv);
   $('rt-race').textContent = `Family race · ${DIST_INFO[distKey].label}`;
-  launchRace(start.seed);
+  launchRace(start.seed, start.roster, members.map((m) => m.id));
   stopBroadcast();
   if (tv) {
     const jockeys = new Map<string, Jockey>();
