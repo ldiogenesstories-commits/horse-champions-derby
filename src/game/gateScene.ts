@@ -41,7 +41,30 @@ export interface GateOpts {
   onBreak: (grade: BreakGrade | null) => void;
   /** The picture has cut to the track. */
   onCut: (grade: BreakGrade | null) => void;
+  /** Family race: the bell comes from the host, and other riders are in the stalls. */
+  family?: {
+    /** A big screen with no horse of its own: shows the whole gate, nothing to tap. */
+    tv: boolean;
+    /** The people riding, by horse id. */
+    riders: Map<string, { name: string; jockey?: Jockey }>;
+    /** This device can start: the curtain is up and the horses are drawn. */
+    onReady: () => void;
+  };
 }
+
+export interface GateHandle {
+  stop: () => void;
+  /** Family: the bell rings at `bellAt` (performance.now), after `quiet` ms of stillness. */
+  go: (bellAt: number, quiet: number) => void;
+  /** Family: another rider has broken. */
+  rival: (horseId: string, grade: BreakGrade) => void;
+  /** Family: the race clock has started; anyone still in the gate goes now. */
+  off: () => void;
+}
+
+const CHIP: Record<BreakGrade, [string, string]> = {
+  perfect: ['Perfect!', '#FFD23F'], good: ['Good!', '#BFE3A8'], ok: ['Away', PAPER], late: ['Slow', '#E9DCC3'], early: ['Too early', '#FF9C86'],
+};
 
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const ease = (t: number) => { const x = clamp(t); return x * x * (3 - 2 * x); };
@@ -120,17 +143,22 @@ function doorArt(color: string): HTMLCanvasElement {
 
 export function preloadGate(): void { void loadScenery().catch(() => undefined); }
 
-/** Play the start. Returns a stop function (used if the player leaves the race). */
-export function runGate(o: GateOpts): () => void {
+/** Play the start. `stop` is used if the player leaves the race. */
+export function runGate(o: GateOpts): GateHandle {
+  const fam = o.family;
+  const tv = !!fam?.tv;
   const horses = [...o.race.horses].sort((a, b) => a.post - b.post);
-  const me = o.race.player!;
-  const mine = horses.indexOf(me);
-  const win = breakWindow(me.def, me.plan.start, me.maskHelp);
+  const me: HorseState | undefined = tv ? undefined : o.race.player;
+  const mine = me ? horses.indexOf(me) : -1;
+  const mid = me ? mine : (horses.length - 1) / 2; // the stall at the centre of the world
+  const win = me && breakWindow(me.def, me.plan.start, me.maskHelp);
+  /** Other riders' breaks as they come in. */
+  const broke = new Map<string, { at: number; grade: BreakGrade | null }>();
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  const xOf = (i: number) => (i - mine) * STALL;
+  const xOf = (i: number) => (i - mid) * STALL;
 
   const root = document.createElement('div');
-  root.className = `gs${o.night ? ' night' : ''}`;
+  root.className = `gs${o.night ? ' night' : ''}${tv ? ' tv' : ''}`;
   root.innerHTML = `<canvas></canvas><div class="gs-lines" hidden></div><div class="gs-top"><span class="gs-tag" id="gs-tag" hidden></span><button class="gs-skip" type="button">Skip</button></div>
     <div class="gs-cue" aria-live="assertive"></div>
     <div class="gs-splash" hidden><b></b><span></span></div>
@@ -143,6 +171,8 @@ export function runGate(o: GateOpts): () => void {
   const cue = q('.gs-cue');
   const tag = q('.gs-tag');
   go.disabled = o.auto;
+  if (fam) q('.gs-skip').hidden = true; // everyone leaves together
+  if (tv) go.hidden = true;
 
   let W = 0, H = 0, dpr = 1;
   const fit = () => {
@@ -161,13 +191,13 @@ export function runGate(o: GateOpts): () => void {
   void loadScenery().then((s) => { sc = s; }).catch(() => undefined);
   const art = (async () => {
     // Your horse first, then outward, so the close-up is always ready in time.
-    for (const h of [...horses].sort((a, b) => Math.abs(a.post - me.post) - Math.abs(b.post - me.post))) {
-      const j = h === me ? o.jockey : cpuJockey(h.def);
+    for (const h of [...horses].sort((a, b) => Math.abs(horses.indexOf(a) - mid) - Math.abs(horses.indexOf(b) - mid))) {
+      const j = h === me ? o.jockey : fam?.riders.get(h.def.id)?.jockey ?? cpuJockey(h.def);
       const look = h.def.look;
       const big = h === me;
       const [w, ht] = big ? [420, 567] : [280, 378];
       stand.set(h, (await puppetFrontFrames(h.def, j, 1, w, ht, { mode: 'stand', look }))[0]);
-      if (Math.abs(horses.indexOf(h) - mine) <= 2) run.set(h, await puppetFrontFrames(h.def, j, GALLOP, w, ht, { look }));
+      if (tv || Math.abs(horses.indexOf(h) - mine) <= 2) run.set(h, await puppetFrontFrames(h.def, j, GALLOP, w, ht, { look }));
       await new Promise((r) => setTimeout(r, 0));
     }
   })().catch(() => undefined);
@@ -210,13 +240,13 @@ export function runGate(o: GateOpts): () => void {
 
   const say = (html: string, cls = '') => { cue.className = `gs-cue ${cls}`; cue.innerHTML = html; };
 
-  function begin(): void {
+  function begin(bellAtMs?: number, quiet = 1100 + Math.random() * 1700): void {
     if (state !== 'wait') return;
     state = 'pan';
-    t0 = performance.now();
+    bellDue = bellAtMs ?? performance.now() + PAN + quiet;
+    t0 = bellDue - quiet - PAN;
     const settle = t0 + PAN;
-    bellDue = settle + 1100 + Math.random() * 1700;
-    const n = Math.round(me.def.fire * (me.maskHelp === 'gate' ? 1 : 2.4) + Math.random());
+    const n = me ? Math.round(me.def.fire * (me.maskHelp === 'gate' ? 1 : 2.4) + Math.random()) : 0;
     for (let k = 0; k < n; k++) fidgets.push({ at: settle + 250 + Math.random() * (bellDue - settle - 500), i: mine, amt: 1 });
     for (let k = 0; k < 3; k++) fidgets.push({ at: t0 + 300 + Math.random() * (bellDue - t0 - 500), i: Math.floor(Math.random() * horses.length), amt: 0.8 });
     say('To the gate!');
@@ -228,10 +258,24 @@ export function runGate(o: GateOpts): () => void {
     gateBell();
     root.classList.add('ring');
     shake = 1;
+    if (tv) { say('GO!', 'go'); setTimeout(() => say(''), 900); return; }
     if (o.auto || falseAt) { setTimeout(() => away(falseAt ? 'early' : null), falseAt ? 380 : 300); return; }
     say('GO!', 'go');
     go.textContent = 'GO!';
     go.classList.add('now');
+  }
+
+  let released = false; // family: the host has started the race clock
+  function off(): void {
+    if (released) return;
+    released = true;
+    const now = performance.now();
+    for (const h of horses) if (h !== me && fam?.riders.has(h.def.id) && !broke.has(h.def.id)) broke.set(h.def.id, { at: now, grade: null });
+    if (state === 'away' || state === 'done') return;
+    // Still in the gate (the TV, or a phone that fell behind): go with the field.
+    if (!bellAt) { bellAt = now; gateBell(); }
+    state = 'bell';
+    away(null);
   }
 
   function away(gr: BreakGrade | null): void {
@@ -243,7 +287,7 @@ export function runGate(o: GateOpts): () => void {
     go.style.visibility = 'hidden';
     say('');
     q('.gs-skip').hidden = true;
-    o.onBreak(gr);
+    if (!released) o.onBreak(gr);
     if (gr) {
       const s = q('.gs-splash');
       s.hidden = false;
@@ -268,7 +312,7 @@ export function runGate(o: GateOpts): () => void {
 
   function tap(e?: Event): void {
     e?.preventDefault();
-    if (o.auto) return;
+    if (o.auto || !win) return;
     const now = performance.now();
     if (state === 'bell' && !falseAt) {
       // The event's own timestamp is when the finger landed, even if this frame ran late.
@@ -324,9 +368,9 @@ export function runGate(o: GateOpts): () => void {
     let scale = 1, dx = f * 5, dy = breathe * 2, src = img, rot = f * 0.025;
     if (a > 0) {
       const p = clamp(a / 1.15);
-      scale = 1 + 1.5 * p * p + 0.25 * p;
+      scale = tv ? 1 + 0.75 * p * p + 0.25 * p : 1 + 1.5 * p * p + 0.25 * p;
       dy = 150 * p * p - Math.abs(Math.sin(a * 11)) * 12;
-      dx = (i - mine) * 150 * p * p;
+      dx = (i - mid) * (tv ? 60 : 150) * p * p;
       rot = 0;
       const fr = run.get(h);
       if (fr) src = fr[Math.floor(a * 17 + i * 3) % GALLOP];
@@ -345,6 +389,7 @@ export function runGate(o: GateOpts): () => void {
   function goneAt(i: number): number {
     if (state !== 'bell' && state !== 'away' && state !== 'done') return 0;
     if (i === mine) return awayAt ? awayAt + (grade === 'early' ? 260 : grade === 'late' ? 140 : 0) : 0;
+    if (fam?.riders.has(horses[i].def.id)) return broke.get(horses[i].def.id)?.at ?? 0; // when they really tapped
     const at = bellAt + 160 + horses[i].startDelay * 700;
     return performance.now() > at ? at : 0;
   }
@@ -374,24 +419,25 @@ export function runGate(o: GateOpts): () => void {
     if (W < 2 || H < 2) { fit(); return; } // still hidden behind the closed curtain
     if (state === 'pan' && now - t0 > PAN) {
       state = 'set';
-      if (!o.auto) say('Steady…<small>Tap when the bell rings</small>');
+      if (win && !o.auto) say('Steady…<small>Tap when the bell rings</small>');
       else say('Steady…');
     }
     if (state === 'set' && now >= bellDue) ring(now);
-    if (state === 'bell' && !o.auto && !falseAt && now - bellAt > 1300) away(gradeBreak(null, win));
+    if (state === 'bell' && win && !o.auto && !falseAt && now - bellAt > 1300) away(gradeBreak(null, win));
     for (const f of fidgets) if (!f.played && now >= f.at) { f.played = true; if (state === 'pan' || state === 'set') { knock(f.i === mine ? 0.55 : 0.2); if (f.i === mine) shake = Math.max(shake, 0.35); } }
     shake = Math.max(0, shake - dt * 2.4);
 
     // Camera: start wide at the far end of the gate, sweep to your stall and push in.
     const p = state === 'wait' ? 0 : ease((now - t0) / PAN);
-    const far = mine < horses.length / 2 ? horses.length - 1 : 0;
-    const closeZ = Math.min(W / (STALL * 1.75), H / 640);
-    const wideZ = Math.min(closeZ, Math.max(W / (STALL * 4.2), H / 1250));
+    const far = mid < horses.length / 2 ? horses.length - 1 : 0;
+    // Phones push in on one stall; the big screen pulls back to show the whole gate.
+    const closeZ = tv ? Math.min(W / (STALL * (horses.length + 0.4)), H / 640) : Math.min(W / (STALL * 1.75), H / 640);
+    const wideZ = tv ? Math.min(W / (STALL * 3.2), H / 640) : Math.min(closeZ, Math.max(W / (STALL * 4.2), H / 1250));
     let z = wideZ + (closeZ - wideZ) * ease((p - 0.35) / 0.65);
     if (state === 'set') z *= 1 + 0.05 * clamp((now - t0 - PAN) / 2800); // the slow tightening before the bell
     if (state === 'bell' || state === 'away') z *= 1.04;
     const camX = xOf(far) * (1 - ease(p / 0.85));
-    const groundY = H * 0.5 + 215 * z; // stall centred a little above the middle
+    const groundY = tv ? H * 0.52 + 240 * z : H * 0.5 + 215 * z; // stall centred a little above the middle
     const sx = reduced ? 0 : Math.sin(now / 17) * shake * 7;
     const sy = reduced ? 0 : Math.cos(now / 13) * shake * 5;
 
@@ -455,12 +501,29 @@ export function runGate(o: GateOpts): () => void {
         g.fillStyle = 'rgba(255,255,255,.6)'; g.beginPath(); g.arc(xOf(i) + s * 58 - 3, GATE_TOP - 4, 3, 0, Math.PI * 2); g.fill();
       }
     }
+    // Family riders: a name over the stall, swapped for how they broke.
+    if (fam) for (const i of seen) {
+      const id = horses[i].def.id;
+      const who = fam.riders.get(id);
+      if (!who || i === mine) continue;
+      const b = broke.get(id);
+      const [text, color] = b?.grade ? CHIP[b.grade] : [who.name, PAPER];
+      const pop = b?.grade ? 1 + 0.5 * Math.max(0, 1 - (now - b.at) / 220) : 1;
+      g.save();
+      g.translate(xOf(i), GATE_TOP - 66); g.scale(pop, pop);
+      g.font = '900 26px ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      const w = Math.min(STALL - 14, g.measureText(text).width + 30);
+      g.fillStyle = color; g.strokeStyle = INK; g.lineWidth = 4;
+      g.beginPath(); g.roundRect(-w / 2, -21, w, 42, 21); g.fill(); g.stroke();
+      g.fillStyle = INK; g.fillText(text, 0, 1, w - 20);
+      g.restore();
+    }
     // Horses that have broken are out in front of the gate; yours on top.
     for (const i of gone.sort((a, b) => (a === mine ? 1 : 0) - (b === mine ? 1 : 0))) {
       drawHorse(i, now);
-      if (Math.random() < 0.7) dust.push({ x: xOf(i) + (i - mine) * 40 + (Math.random() - 0.5) * 150, y: 10, vx: (Math.random() - 0.5) * 260, vy: -60 - Math.random() * 130, r: 12 + Math.random() * 20, life: 1 });
+      if (Math.random() < 0.7) dust.push({ x: xOf(i) + (i - mid) * 40 + (Math.random() - 0.5) * 150, y: 10, vx: (Math.random() - 0.5) * 260, vy: -60 - Math.random() * 130, r: 12 + Math.random() * 20, life: 1 });
     }
-    if (gone.includes(mine) && now - clop > 95) { clop = now; hoofClop('canter'); }
+    if (gone.some((i) => i === mine || tv) && now - clop > 95) { clop = now; hoofClop('canter'); }
 
     // Warm breath in the quiet before the bell.
     if ((state === 'set' || state === 'pan') && now > nextPuff) { nextPuff = now + 1500; for (const s of [-1, 1]) puffs.push({ x: s * 12, y: -222, life: 1 }); }
@@ -473,8 +536,8 @@ export function runGate(o: GateOpts): () => void {
     if (o.night) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = 'rgba(20,24,64,.34)'; g.fillRect(0, 0, canvas.width, canvas.height); }
 
     // Who's in the stall the camera is passing.
-    if (state === 'pan' || state === 'set') {
-      const i = Math.round(camX / STALL) + mine;
+    if (state === 'pan' || (state === 'set' && !tv)) {
+      const i = Math.round(camX / STALL + mid);
       const h = horses[clamp(i, 0, horses.length - 1)];
       const text = `${h.def.number} · ${h.def.name}`;
       if (tag.textContent !== text) { tag.textContent = text; tag.hidden = false; tag.classList.toggle('me', h === me); }
@@ -490,7 +553,16 @@ export function runGate(o: GateOpts): () => void {
   }
 
   raf = requestAnimationFrame(frame);
-  // Wait for the curtain and for your own horse's art (but never get stuck on it).
-  void Promise.all([o.ready, Promise.race([art, new Promise((r) => setTimeout(r, 4000))])]).then(begin);
-  return stop;
+  // Wait for the curtain and the horses' art (but never get stuck on it).
+  void Promise.all([o.ready, Promise.race([art, new Promise((r) => setTimeout(r, 4000))])]).then(() => {
+    if (!fam) { begin(); return; }
+    if (state === 'wait') say('Loading the gate…');
+    fam.onReady();
+  });
+  return {
+    stop,
+    go: (bellAtMs, quiet) => begin(bellAtMs, quiet),
+    rival: (id, gr) => { if (!broke.has(id)) broke.set(id, { at: performance.now(), grade: gr }); },
+    off,
+  };
 }
