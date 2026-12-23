@@ -52,13 +52,13 @@ import { SHARED_FOAL_LIMIT } from './career/breeding';
 import { showPedigree } from './career/pedigreeView';
 import { playIntro, shouldPlayIntro } from './intro/intro';
 import {
-  SAVE_KEY, countRace, hasHorse, mustBreed, earn, emptySlots, freshSave, initStable, placeNewHorse, prizeFor, spend,
+  SAVE_KEY, countRace, getProfile, hasHorse, mustBreed, earn, emptySlots, freshSave, initStable, placeNewHorse, prizeFor, spend,
   summaries, switchTo, takeNextScreen, wallet,
 } from './profile/profile';
 import { ownedDecor } from './profile/shop';
 import { decorSVG } from './profile/decor';
 import { runHome } from './menu/home';
-import { enterScreen, initStats } from './stats/stats';
+import { enterScreen, initStats, onLeaving, track, type RaceFacts } from './stats/stats';
 import { askStats } from './stats/ask';
 import { hd, hdCoin, hdShort } from './game/money';
 
@@ -82,7 +82,7 @@ import { addRivals, recordRivals, rivalsFor, rivalOf } from './career/rivals';
 import { owns } from './profile/profile';
 import { CAREER_WEEKS, DECLINE_EVERY, FORM_LABEL, MAX_DECLINE, PAST_PEAK_GAIN, PEAK_WEEK, arcOf, formOf, trainerTell } from './sim/arc';
 import { qrSVG } from './career/career';
-import { runGrowingUp } from './career/growingUp';
+import { runGrowingUp, seenGrowingUp } from './career/growingUp';
 import { GRADE_GAIN, TREATS, type TreatId } from './training/grades';
 import { FOODS, TASTE, tasteLine, tastesFor, weeklyBoard, type FoodId, type Taste } from './career/feeds';
 
@@ -342,8 +342,30 @@ function myInput(inp: Parameters<Race['input']>[1]): void {
   if (net && !net.host && !net.tv) net.room.send({ type: 'input', horseId: myHorseId, inp });
 }
 
+// Play stats for the race that's on (null on a TV, which isn't a player). No names, ever.
+let raceFacts: RaceFacts | null = null;
+let strideTaps: number | null = null;
+function noteRaceStart(id: string, kind: RaceFacts['kind'], riders: number, auto: boolean): void {
+  strideTaps = null;
+  raceFacts = { race_id: id, kind, class: currentClass(career).name, distance: distKey, career_race: raceCount + 1, player_race: getProfile().totalRaces + 1, riders };
+  track('race_start', { ...raceFacts, ride: auto ? 'auto' : 'hand' });
+}
+function noteRaceFinish(p: NonNullable<Race['player']>, prize: number): void {
+  if (!raceFacts) return;
+  track('race_finish', {
+    ...raceFacts, ride: p.auto ? 'auto' : 'hand', place: p.place, won: p.place === 1, prize,
+    ...(lastBreak ? { break: lastBreak } : {}), ...(strideTaps === null ? {} : { stride: strideTaps }),
+  });
+  raceFacts = null;
+}
+onLeaving(() => {
+  const p = race?.player;
+  if (raceFacts && p && !p.finished) track('race_left', { ...raceFacts, pct: Math.round(100 * Math.min(1, p.dist / race!.distance)) });
+});
+
 function startRace(): void {
   stopBroadcast();
+  const enteredUp = upEntered && !bigEntered;
   myHorseId = 'player';
   net = null;
   netDone = false;
@@ -367,6 +389,7 @@ function startRace(): void {
   $('race').classList.toggle('night', raceEvent?.id === 'night');
   $('rt-race').textContent = ranBig ? `🏆 ${ranBig.name} · ${DIST_INFO[distKey].label}` : raceEvent ? `${raceEvent.name} · ${DIST_INFO[distKey].label}` : DIST_INFO[distKey].race;
   launchRace(fieldSeed * 7 + raceCount);
+  noteRaceStart(crypto.randomUUID(), ranBig ? 'big' : raceEvent ? 'event' : enteredUp ? 'up' : 'class', 1, rideAuto);
   // ?bcast previews the big-screen broadcast in a solo race.
   if (new URLSearchParams(location.search).has('bcast')) { $('race').classList.add('tv'); startBroadcast(new Map([['player', jockey]]), $('rt-race').textContent ?? ''); }
 }
@@ -471,6 +494,7 @@ function findStride(art: StrideArt, night: boolean): void {
 
 function playStride(score: number): void {
   race?.playStride(myHorseId, score);
+  strideTaps = score;
   if (net && !net.host && score) net.room.send({ type: 'stride', horseId: myHorseId, score });
 }
 
@@ -736,6 +760,7 @@ function showResults(r: Race): void {
   countRace();
   const t = ranTerms ?? termsFor(career);
   const prize = Math.round(prizeFor(p.place, !!raceEvent) * (net ? 1 : t.prize));
+  noteRaceFinish(p, prize);
   const promoted = net ? null : recordFinish(career, p.place, { points: t.points, winBonus: t.winBonus, winsWorth: t.winsWorth });
   if (!net && ranBig && p.place === 1) {
     (career.bigWins ??= []).push(ranBig.name);
@@ -1117,6 +1142,7 @@ const roomForHorse = (): boolean => activeRetired() || emptySlots() > 0;
 function newHorse(bred?: HorseDef): string | void {
   const foal = bred ?? makeFoal(Date.now() % 100000, allNames());
   if (placeNewHorse(freshSave(foal), activeRetired(), save) === 'full') return STABLE_FULL;
+  if (bred) track('foal_step', { step: 'named', first: !seenGrowingUp(), skipped: false });
 }
 /** Names already used in the Hall and the stable, so new foals get fresh ones. */
 const allNames = (): string[] => [...hall.map((h) => h.horse.name), ...summaries(liveSummary()).map((h) => h.name)];
@@ -2370,6 +2396,8 @@ function startFamilyRace(room: Room, start: StartMsg, members: Member[]): void {
   $('race').classList.toggle('tv', tv);
   $('rt-race').textContent = `Family race · ${DIST_INFO[distKey].label}`;
   launchRace(start.seed, start.roster, members.map((m) => m.id));
+  raceFacts = null;
+  if (!tv) noteRaceStart(`${room.code}-${start.seed}`, 'family', start.roster.length, false);
   stopBroadcast();
   if (tv) {
     const jockeys = new Map<string, Jockey>();

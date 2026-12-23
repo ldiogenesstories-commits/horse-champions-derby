@@ -15,6 +15,7 @@ import { NEED_INFO } from '../sim/personality';
 import { curtainSwish, gateBell, victoryFanfare } from '../game/sfx';
 import { playSample } from '../game/audioAssets';
 import { CAREER_RACES } from './career';
+import { track } from '../stats/stats';
 import hills from '../game/scenery/hills.webp';
 import sun from '../game/scenery/sun.webp';
 import cloud1 from '../game/scenery/cloud1.webp';
@@ -133,6 +134,7 @@ export async function runGrowingUp(o: GrowOpts): Promise<void> {
   [['go', first ? 'Raise ' + esc(h.name) : 'Next ›']]);
   skipBtn.hidden = false;
   o.onChange({ stage: 'foal' });
+  track('foal_step', { step: 'born', first, skipped: skipping });
 
   // ---- 2. Foal care (personality) ----
   root.dataset.scene = 'field';
@@ -162,13 +164,16 @@ export async function runGrowingUp(o: GrowOpts): Promise<void> {
     ${note(nudged ? `That day left a mark. ${esc(h.name)}'s personality shifted a little. What you do with a young horse shapes it for good.` : 'Some days just confirm who a horse already is. Trust grows with every kind moment, and trust is what reveals the hidden personality.')}`,
   [['go', 'Next ›']]);
   o.onChange({ stage: 'yearling' });
+  track('foal_step', { step: 'care', first, skipped: skipping });
 
   // ---- 3. Gate school (the start mechanic) ----
   root.dataset.scene = 'gate';
   curtainSwish(false);
   setHorse(yearStand, 'idle');
-  const gateOk = await gateSchool(root, panel, h.name, first, wait, () => skipping, fit);
+  let gateSkipped = false;
+  const gateOk = await gateSchool(root, panel, h.name, first, wait, () => skipping, fit, () => { gateSkipped = true; });
   o.onChange({ gateBonus: gateOk });
+  track('foal_step', { step: 'gate', first, skipped: gateSkipped });
 
   // ---- 4. Ready: grown up, groomed, out with a rider ----
   root.dataset.scene = 'ready';
@@ -202,6 +207,7 @@ export async function runGrowingUp(o: GrowOpts): Promise<void> {
     ${note('From here: train in the stable, groom and feed, then enter races. Make every week count.')}`,
   [['go', 'To the stable']]);
   o.onChange({ stage: 'racer' });
+  track('foal_step', { step: 'ready', first, skipped: skipping });
   markSeen();
   close();
   o.onDone();
@@ -210,7 +216,7 @@ export async function runGrowingUp(o: GrowOpts): Promise<void> {
 /** Tap when the bell rings. Returns the stat bonus earned (0-4) for the gate skill. */
 async function gateSchool(
   root: HTMLElement, panel: HTMLElement, name: string, first: boolean,
-  wait: (ms: number) => Promise<void>, skipped: () => boolean, fit: () => void,
+  wait: (ms: number) => Promise<void>, skipped: () => boolean, fit: () => void, onSkip: () => void,
 ): Promise<number> {
   void wait;
   const note = (t: string) => (first ? `<p class="grow-note">${t}</p>` : '');
@@ -230,7 +236,7 @@ async function gateSchool(
     <p class="grow-big">Break clean from the gate</p>
     ${note(`Every race starts at the gate. Good gate skill means a fast, clean break. Watch the bell, then tap GO the instant it rings. Don't jump early!`)}`,
   [['go', 'Line up'], ['skip', 'Skip (easy start)']]);
-  if (start === 'skip' || skipped()) { gate.remove(); return 1; }
+  if (start === 'skip' || skipped()) { onSkip(); gate.remove(); return 1; }
 
   let best = 0;
   let label = '';

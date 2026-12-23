@@ -8,6 +8,8 @@
 // Never put anything a player typed (horse, jockey or chick names) in an event.
 import { LOCAL_MODE } from '../net/cloud';
 import { SUPABASE_KEY, SUPABASE_URL } from '../net/config';
+import type { BreakGrade } from '../sim/gateBreak';
+import type { DistanceKey } from '../sim/track';
 import { KIDS_ROUTE_ON, LIVE_HOST, PLATFORM, POSTHOG_HOST, POSTHOG_KEY } from './config';
 
 /** Every event and what it carries. Add new ones here. */
@@ -17,6 +19,29 @@ interface Events {
   session_end: { active_s: number };
   /** Time spent on a screen. `left` is false when the game was closed or hidden while on it. */
   screen_view: { screen: string; active_s: number; left: boolean };
+  /** A step of raising a foal is finished. `first`: this phone's first foal (the guided one). */
+  foal_step: { step: 'named' | 'born' | 'care' | 'gate' | 'ready'; first: boolean; skipped: boolean };
+  race_start: RaceFacts & { ride: Ride };
+  /** `break`: how the gate tap was graded. `stride`: the stride taps, 0-1. Either is left out if it wasn't played. */
+  race_finish: RaceFacts & { ride: Ride; place: number; won: boolean; prize: number; break?: BreakGrade; stride?: number };
+  /** Closed or switched away from the game mid-race. They may come back: a race_finish with the same race_id means they did. */
+  race_left: RaceFacts & { pct: number };
+}
+type Ride = 'hand' | 'auto';
+/** What's known about a race from the start; repeated on each of its events. */
+export interface RaceFacts {
+  /** The same on every phone in a family race, so it can be counted once. */
+  race_id: string;
+  kind: 'class' | 'up' | 'big' | 'event' | 'family';
+  /** The horse's class (Maiden, Novice...). */
+  class: string;
+  distance: DistanceKey;
+  /** 1 = this horse's first race. */
+  career_race: number;
+  /** 1 = the first race ever on this phone, counting every horse. */
+  player_race: number;
+  /** People riding (1 in a solo race). */
+  riders: number;
 }
 type EventName = keyof Events;
 /** The smaller set for under-13s. */
@@ -204,10 +229,14 @@ async function send(closing = false): Promise<void> {
 }
 
 // ---------- Hidden / back again ----------
+let leaving: (() => void) | null = null;
+/** Called just before the game closes or goes to the background: the last chance to track(). */
+export function onLeaving(f: () => void): void { leaving = f; }
 function pause(): void {
   if (paused) return;
   count();
   paused = true;
+  leaving?.();
   if (screen && screenMs >= 100) track('screen_view', { screen, active_s: secs(screenMs), left: false });
   if (sessionMs >= 100) track('session_end', { active_s: secs(sessionMs) });
   sessionMs = 0;
