@@ -1272,27 +1272,20 @@ body[data-screen="menu"] #snd { display: none; }
 @media (prefers-reduced-motion: reduce) { .gs *, .gs.out { animation: none !important; } }
 body:has(.gs) .snd-btn { display: none; }
 
-/* Finding the stride, over the infield just after the break */
-.stride { position: absolute; z-index: 8; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; border-radius: 24px; background: var(--turf); color: var(--paper); font-family: var(--display); font-weight: 900; text-align: center; touch-action: none; user-select: none; -webkit-user-select: none; cursor: pointer; overflow: hidden; }
-.st-title { font-size: 22px; }
-.stride > * { flex: none; }
-.st-target { position: relative; width: 92px; height: 92px; margin: 50px 0; display: grid; place-items: center; }
-.st-target svg { width: 66px; height: 66px; }
-.st-ring { position: absolute; inset: 0; border: 7px solid var(--paper); border-radius: 50%; opacity: 0; }
-.st-target.hit svg { animation: st-hit .22s ease-out; }
-.st-target.near svg { animation: st-near .22s ease-out; }
-.st-say { font-size: 16px; min-height: 20px; }
-.st-pips { display: flex; gap: 10px; }
-.st-pips i { width: 16px; height: 16px; border-radius: 50%; border: 3px solid var(--paper); }
-.st-pips i.hit { background: var(--flash); }
-.st-pips i.near { background: linear-gradient(90deg, var(--flash) 50%, transparent 50%); }
-.st-pips i.miss { opacity: .4; }
-.stride.done { opacity: 0; transition: opacity .3s .45s; pointer-events: none; }
-#stage.landscape .stride { gap: 4px; }
-#stage.landscape .st-target { width: 60px; height: 60px; margin: 32px 0; }
-#stage.landscape .st-target svg { width: 44px; height: 44px; }
-#stage.landscape .st-target { margin: 14px 0; }
-#stage.landscape .st-title { display: none; }
-@media (max-height: 500px) { .gs-go { height: 54px; font-size: 18px; bottom: 12px; } .gs-go.now { font-size: 28px; } .gs-splash { bottom: 4%; padding: 6px 0 8px; } #stage.landscape .st-pips { display: none; } }
-@keyframes st-hit { from { transform: scale(1.6); } }
-@keyframes st-near { 40% { transform: scale(.85); } }
+/* Finding the stride: the close-up alongside your horse, just after the break */
+.stride { position: absolute; inset: 0; z-index: 8; overflow: hidden; background: #6FB3D2; touch-action: none; user-select: none; -webkit-user-select: none; cursor: pointer; font-family: var(--display); }
+.stride canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.stride-tap { position: absolute; z-index: 2; border: 4px solid var(--ink); border-radius: 18px; background: var(--flash); color: var(--ink); font: 900 34px var(--display); box-shadow: 0 6px 0 #A87B12; touch-action: none; cursor: pointer; }
+.stride-tap:active { transform: translateY(4px); box-shadow: 0 2px 0 #A87B12; }
+.stride-skip { position: absolute; z-index: 3; right: 12px; top: 10px; }
+.stride-pips { position: absolute; z-index: 2; left: 0; right: 0; display: flex; justify-content: center; gap: 14px; pointer-events: none; }
+.stride-pips i { width: 26px; height: 26px; border-radius: 50%; border: 4px solid var(--ink); background: rgba(43,33,24,.5); }
+.stride-pips i.hit { background: var(--flash); animation: gs-pop .16s ease-out; }
+.stride-pips i.near { background: linear-gradient(90deg, var(--flash) 50%, rgba(43,33,24,.5) 50%); }
+.stride-pips i.miss { opacity: .5; }
+.stride-say { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.stride.wide .stride-tap { right: 18px; bottom: 18px; width: 150px; height: 74px; }
+.stride.wide .stride-pips { left: 78px; right: auto; bottom: 26px; }
+.stride.out { pointer-events: none; animation: gs-out .32s cubic-bezier(.5,0,.8,.6) forwards; }
+@media (prefers-reduced-motion: reduce) { .stride *, .stride.out { animation: none !important; } }
+@media (max-height: 500px) { .gs-go { height: 54px; font-size: 18px; bottom: 12px; } .gs-go.now { font-size: 28px; } .gs-splash { bottom: 4%; padding: 6px 0 8px; } .stride.wide .stride-tap { width: 120px; height: 58px; font-size: 26px; } }
