@@ -8,6 +8,7 @@ import { breedFoal, coatChances, homeFoalsLeft, HOME_FOAL_LIMIT, lineagePerks, o
 import { carriedCoat } from '../sim/genetics';
 import { arcHint } from '../sim/arc';
 import { hd } from '../game/money';
+import { walletTag } from '../game/walletTag';
 import { sparksOf } from '../sim/growth';
 
 const STAT_LABEL: [keyof HorseDef['stats'], string][] = [
@@ -86,6 +87,7 @@ export function runBreeding(root: HTMLElement, o: {
     partners = visitingPartners(o.seed, want);
     const fromHall = o.hall.filter((c) => c.code !== parent!.code && sexOf(c.horse) === want);
     root.innerHTML = top(`A partner for ${p.name}`, `${p.name} is a ${sexOf(p)}. Pick a ${want} to be the foal's other parent.`)
+      + walletTag('full', 'pill corner')
       + '<div class="gr-sub">Visiting ' + (want === 'mare' ? 'mares' : 'stallions') + '</div>'
       + `<div class="br-list">${partners.map((v, i) => row(v.horse, `data-visit="${i}"`, v.premier ? `${v.note} ${v.record}. <b class="br-cost">${hd(v.cost ?? 0)}</b> <small>${(o.wallet?.() ?? 0) >= (v.cost ?? 0) ? 'Paid when you name the foal.' : `You have ${hd(o.wallet?.() ?? 0)}. Win more races to afford it.`}</small>` : `${v.note} ${v.record}. Free.`, { premier: v.premier, off: v.premier && (o.wallet?.() ?? 0) < (v.cost ?? 0) })).join('')}</div>`
       + (fromHall.length ? '<div class="gr-sub">From your Hall of Fame</div>' + `<div class="br-list">${fromHall.map((c) => row(c.horse, `data-hall="${c.code}"`, `${c.rank} · ${c.record.w}–${c.record.p}–${c.record.s} · ${foalsNote(c)}${c.guest ? ' · from another ranch' : ''}`, { off: !c.guest && homeFoalsLeft(c.horse) === 0 })).join('')}</div>` : '');

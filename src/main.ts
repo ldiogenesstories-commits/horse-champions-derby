@@ -60,7 +60,8 @@ import { decorSVG } from './profile/decor';
 import { runHome } from './menu/home';
 import { enterScreen, initStats, onLeaving, track, type RaceFacts } from './stats/stats';
 import { askStats } from './stats/ask';
-import { hd, hdCoin, hdShort } from './game/money';
+import { hd, hdCoin } from './game/money';
+import { refreshWallets, walletTag } from './game/walletTag';
 
 /** Prize money ticks up like a slot machine (about a second). */
 function countUp(el: HTMLElement, to: number): void {
@@ -191,10 +192,11 @@ function show(id: Screen): void {
   if (kind) {
     pendingScreen = id;
     void playTransition(kind, () => { const t = pendingScreen ?? id; pendingScreen = null; showNow(t); })
-      .then(() => { if (id === 'pre' && $('pre').classList.contains('active')) bugle(); }); // call to the races
+      .then(() => { if (id === 'pre' && $('pre').classList.contains('active')) bugle(); refreshWallets(); }); // call to the races
     return;
   }
   showNow(id);
+  refreshWallets();
 }
 let fanfareDue = false;
 let prizeDue = false;
@@ -784,7 +786,7 @@ function showResults(r: Race): void {
   if (prize) earn(prize);
   if (!net && prize) career.earnings = (career.earnings ?? 0) + prize;
   $('res-prize').hidden = !prize;
-  $('res-prize').innerHTML = prize ? `${hdCoin(26)}<span>Prize money <b id="res-prize-n">${hd(0)}</b> · Wallet ${hdShort(wallet())}</span>` : '';
+  $('res-prize').innerHTML = prize ? `${hdCoin(26)}<span>Prize money <b id="res-prize-n">${hd(0)}</b></span><span aria-hidden="true">→</span>${walletTag('short', '', wallet() - prize, '#res-prize-n')}` : '';
   if (prize) countUp($('res-prize-n'), prize);
   if (!career.distances.includes(distKey)) career.distances.push(distKey);
   career.bestPlace = Math.min(career.bestPlace, p.place);
@@ -1889,6 +1891,7 @@ function openFeed(): void {
     $('feed-list').insertAdjacentHTML('beforeend', `<li class="feed-skip"><button data-skipmeal="1"><b>Skip: just some plain hay</b><span>Counts as eaten, no effects either way, no action</span></button></li>`);
   }
   $('feed-panel').hidden = false;
+  refreshWallets();
   if (!onRanch()) $('feed-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
@@ -2519,7 +2522,7 @@ function renderRaceOffice(): void {
   }
   const t = terms();
   const nb = nextBigRace(day + 1);
-  $('fee-line').innerHTML = `${t.label} race · Entry fee ${t.fee ? `${hd(t.fee)}` : 'free'} · You have ${hd(wallet())}${nb && !big ? ` · Next big race: ${nb.name} in week ${nb.week}` : ''}`;
+  $('fee-line').innerHTML = `${t.label} race · Entry fee ${t.fee ? `${hd(t.fee)}` : 'free'}${nb && !big ? ` · Next big race: ${nb.name} in week ${nb.week}` : ''}`;
 }
 $('big-enter').addEventListener('click', () => { bigEntered = !bigEntered; if (bigEntered) upEntered = false; renderRaceOffice(); renderPaddock(); });
 $('up-enter').addEventListener('click', () => { upEntered = !upEntered; renderRaceOffice(); renderPaddock(); });
@@ -2719,6 +2722,8 @@ function renderAbilities(): void {
   }).join('');
 }
 for (const [btn, id] of RN_POPS) $(btn).addEventListener('click', () => togglePop(id));
+// The name card grows on event weeks: what hangs below it moves down to match.
+new ResizeObserver(() => { const h = $('rn-id').offsetHeight; if (h) $('rn-stage').style.setProperty('--rn-id-h', `${h}px`); }).observe($('rn-id'));
 // A tap anywhere else puts them away.
 document.addEventListener('pointerdown', (e) => {
   if (e.target instanceof Element && !e.target.closest('#rn-id, #rn-menu, .rn-pop')) togglePop(null);
@@ -2972,6 +2977,7 @@ function sheet(panelId: string): void {
   if (!sheetHome.has(panelId)) sheetHome.set(panelId, { parent: p.parentNode!, next: p.nextSibling });
   $('rn-sheet').append(p);
   $('rn-sheet').hidden = false;
+  refreshWallets();
 }
 function closeSheet(): void {
   for (const [id, h] of sheetHome) { const p = $(id); p.hidden = true; h.parent.insertBefore(p, h.next); }
