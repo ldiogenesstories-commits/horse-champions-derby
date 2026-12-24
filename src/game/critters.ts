@@ -31,7 +31,7 @@ export function setChickName(n: string): void { chickName = n || 'Little Chick';
 
 const INK = '#2B2118';
 
-const BARN_POSE: Record<FriendId, ArtName> = { cat: 'cat', spider: 'spider', hen: 'hen', owl: 'owl', goat: 'goat', ducks: 'ducks', chick: 'chick' };
+const BARN_POSE: Record<FriendId, ArtName> = { cat: 'cat', spider: 'spider', hen: 'hen', owl: 'owl_perch', goat: 'goat', ducks: 'ducks', chick: 'chick' };
 
 /** A friend's portrait as an <img> (the barn, the album). `pose` overrides the default. */
 export const critterHTML = (id: FriendId, pose?: ArtName): string => artImg(pose ?? BARN_POSE[id]);

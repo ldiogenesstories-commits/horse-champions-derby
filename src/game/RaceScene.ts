@@ -215,7 +215,7 @@ export class RaceScene extends Phaser.Scene {
 
   update(_t: number, deltaMs: number): void {
     if (!this.race) return;
-    if (this.held || performance.now() < this.holdUntil) { this.acc = 0; this.drawHorses(); return; }
+    if (this.held || performance.now() < this.holdUntil) { this.drawHorses(); return; }
     this.acc += Math.min(deltaMs, 100) / 1000 * this.gameSpeed * this.rate;
     let n = 0;
     while (this.acc >= STEP && n < 12) {
