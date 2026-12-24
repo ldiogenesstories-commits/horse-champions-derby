@@ -695,7 +695,7 @@ button.st-nameplate.editable { cursor: pointer; }
 #ranch.active { display: block; height: 100%; }
 .rn-stage { position: relative; height: 100dvh; min-height: 420px; overflow: hidden; background: #7FB069; touch-action: none; user-select: none; -webkit-user-select: none; }
 .rn-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.rn-hud { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 10px; right: 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; pointer-events: none; }
+.rn-hud { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 10px; right: 10px; display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; pointer-events: none; }
 .rn-id { display: flex; flex-direction: column; background: var(--paper); border: 2.5px solid var(--ink); border-radius: 12px; padding: 5px 12px; box-shadow: 3px 3px 0 var(--ink); transform: rotate(-1.5deg); }
 .rn-id { font-family: var(--body); color: var(--ink); text-align: left; cursor: pointer; pointer-events: auto; }
 .rn-id b { display: flex; align-items: center; gap: 8px; font-family: var(--display); font-size: 17px; }
@@ -705,7 +705,7 @@ button.st-nameplate.editable { cursor: pointer; }
 .rn-pop { position: absolute; z-index: 3; background: var(--paper); border: 2.5px solid var(--ink); border-radius: 14px; box-shadow: 4px 4px 0 var(--ink); animation: rn-drop .16s ease-out; }
 .rn-pop[hidden], .rn-stage.moment .rn-pop { display: none; }
 @keyframes rn-drop { from { opacity: 0; transform: translateY(-8px); } }
-.rn-abil { top: calc(max(10px, env(safe-area-inset-top)) + 62px); left: 10px; width: min(272px, calc(100% - 20px)); padding: 10px 12px; display: grid; gap: 7px; }
+.rn-abil { top: calc(max(10px, env(safe-area-inset-top)) + var(--rn-id-h, 76px) + 4px); left: 10px; width: min(272px, calc(100% - 20px)); padding: 10px 12px; display: grid; gap: 7px; }
 .ab-row { display: grid; grid-template-columns: 88px 1fr 26px 24px; gap: 8px; align-items: center; font-size: 13px; font-weight: 700; }
 .ab-row b { font: 900 17px var(--body); text-align: right; font-variant-numeric: tabular-nums; }
 .ab-row em { font-style: normal; font-size: 12px; font-weight: 800; }
@@ -1130,7 +1130,7 @@ body[data-screen="menu"] #snd { display: none; }
 .feed-bag button { background: #EEF3FB !important; border-style: dashed !important; }
 
 /* Big-race countdown pennant on the ranch */
-.rn-count { position: absolute; left: 10px; top: calc(max(10px, env(safe-area-inset-top)) + 64px); background: #7A2E8E; color: #FFE9A8; font: 800 12px var(--body); padding: 5px 18px 5px 10px; border: 2.5px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 50%, 100% 100%, 0 100%); transform: rotate(-1.5deg); pointer-events: none; }
+.rn-count { position: absolute; left: 10px; top: calc(max(10px, env(safe-area-inset-top)) + var(--rn-id-h, 76px) + 8px); background: #7A2E8E; color: #FFE9A8; font: 800 12px var(--body); padding: 5px 18px 5px 10px; border: 2.5px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 50%, 100% 100%, 0 100%); transform: rotate(-1.5deg); pointer-events: none; }
 .rn-count[hidden] { display: none; }
 /* The messenger bird's scroll */
 .rn-scroll { background: #F7EBCB; border-style: solid; text-align: center; }
@@ -1335,3 +1335,17 @@ body:has(.gs) .snd-btn { display: none; }
 .ask-card .ask-err { min-height: 20px; margin: 0; color: var(--red); font-weight: 700; font-size: 14px; }
 .ask-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
 .ask-two button { height: 52px; padding: 0 8px; font-size: 16px; }
+
+/* ---------- Horse Dollars on show (walletTag.ts) ---------- */
+.hd-tag { display: inline-flex; align-items: center; gap: 5px; color: var(--ink); white-space: nowrap; }
+.hd-tag b { display: inline; font: 900 16px var(--body); font-variant-numeric: tabular-nums; }
+.hd-tag svg { flex: none; }
+.rn-id .hd-tag { display: flex; margin-top: 3px; }
+.rn-id .hd-tag b { font-size: 14px; }
+.rn-id .hd-tag svg { width: 17px; height: 17px; }
+.hd-tag.pill { padding: 3px 11px 3px 4px; border: 2.5px solid var(--ink); border-radius: 999px; background: var(--paper); box-shadow: 2px 2px 0 var(--ink); }
+.panel-head .hd-tag { margin-left: auto; margin-right: 10px; }
+#pre, #breed { position: relative; }
+.hd-tag.corner { position: absolute; top: 22px; right: 58px; }
+.res-prize > span { white-space: nowrap; }
+.hd-fly { position: fixed; z-index: 60; pointer-events: none; }

@@ -13,7 +13,7 @@
   <section id="ranch" class="screen" aria-label="Ranch">
     <div class="rn-stage" id="rn-stage">
       <div class="rn-hud">
-        <button class="rn-id" id="rn-id" aria-expanded="false" aria-controls="rn-abil"><b><span id="rn-name">Gale Runner</span><i class="rn-caret" aria-hidden="true"></i></b><span id="rn-day">Week 1</span></button>
+        <button class="rn-id" id="rn-id" aria-expanded="false" aria-controls="rn-abil"><b><span id="rn-name">Gale Runner</span><i class="rn-caret" aria-hidden="true"></i></b><span id="rn-day">Week 1</span><span class="hd-tag" data-wallet="short"></span></button>
         <div class="rn-meters">
           <div class="act-pips" id="rn-actions"></div>
           <div class="rn-fat" title="Fatigue"><i id="rn-fatigue"></i></div>
@@ -69,7 +69,7 @@
         <div class="eyebrow">Horse Champions Derby</div>
         <h1 id="st-title">Gale Runner's stable</h1>
       </div>
-      <div class="st-dayc"><div class="st-day" id="st-day">Week 1</div><div class="st-form" id="st-form" data-form="rising"></div></div>
+      <div class="st-dayc"><div class="st-day" id="st-day">Week 1</div><div class="st-form" id="st-form" data-form="rising"></div><span class="hd-tag" data-wallet="short"></span></div>
     </header>
 
     <div class="st-scene" id="st-scene">
@@ -129,7 +129,7 @@
       <div class="rename-row"><input id="rename-input" maxlength="18" autocomplete="off" spellcheck="false" aria-label="Horse name"><button class="big go" id="rename-save">Save</button></div>
     </div>
     <div class="panel" id="feed-panel" hidden>
-      <div class="panel-head"><b>Feed bin</b><button class="ghost small" id="feed-close">Close</button></div>
+      <div class="panel-head"><b>Feed bin</b><span class="hd-tag pill" data-wallet="full"></span><button class="ghost small" id="feed-close">Close</button></div>
       <p class="panel-note" id="feed-note"></p>
       <ul class="drills" id="feed-list"></ul>
     </div>
@@ -266,6 +266,7 @@
   <section id="pre" class="screen" aria-label="Race office">
     <header class="pre-head">
       <button class="ghost small back" id="pre-back">← Back to stable</button>
+      <span class="hd-tag pill corner" data-wallet="full"></span>
       <div class="eyebrow">Race office</div>
       <h1>Pick a race</h1>
       <p class="sub" id="pre-sub">Choose a distance and your race plan, then load the gate.</p>
