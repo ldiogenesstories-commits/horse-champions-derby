@@ -3,6 +3,7 @@
 // Care (once a week each): brush the dust off, pick out the hooves, give it a bath.
 // Style (any time, free), by body part: Head (masks, forelock, crown), Neck (mane, bows),
 // Body (saddle pad), Legs & tail (tail, wraps, hoof polish), plus three saved Outfits.
+import { walletTag } from '../game/walletTag';
 import type { HorseDef } from '../sim/types';
 import type { Temperament } from '../sim/personality';
 import type { Look, ManeStyle, TailStyle, ForelockStyle, BowSpot } from '../game/horseBody';
@@ -72,10 +73,8 @@ export function runGrooming(root: HTMLElement, o: Opts): () => void {
   const name = o.horse.name.replace(/[<>&"]/g, '');
 
   root.innerHTML = `
-    <div class="drill-top">
-      <div><b>Grooming Station</b><span>${name}</span></div>
-      <button class="ghost small" id="gr-back">${o.backLabel}</button>
-    </div>
+    <div class="gr-nav"><button class="ghost small" id="gr-back">${o.backLabel}</button>${walletTag('full', 'pill')}</div>
+    <div class="drill-top"><div><b>Grooming Station</b><span>${name}</span></div></div>
     <div class="gr-yard" id="gr-yard">
       <button class="gr-prop gr-mirror" data-prop="outfits" aria-label="Mirror: saved outfits"><i><svg viewBox="0 0 40 50"><rect x="6" y="2" width="28" height="40" rx="14" fill="#E6B83A" stroke="#2B2118" stroke-width="2.5"/><rect x="10" y="6" width="20" height="32" rx="10" fill="#CFE6F2" stroke="#2B2118" stroke-width="1.5"/><path d="M15 14l8 12" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/><rect x="17" y="42" width="6" height="6" fill="#8A5A34" stroke="#2B2118" stroke-width="1.5"/></svg></i><b>Mirror</b></button>
       <button class="gr-prop gr-brushes" data-prop="brush" aria-label="Brush shelf: brush the coat"><i><svg viewBox="0 0 50 40"><rect x="3" y="26" width="44" height="8" rx="2" fill="#8A5A34" stroke="#2B2118" stroke-width="2"/><rect x="8" y="12" width="12" height="14" rx="3" fill="#C98E55" stroke="#2B2118" stroke-width="2"/><path d="M9 12v-6M12 12v-7M15 12v-7M18 12v-6" stroke="#2B2118" stroke-width="1.8"/><rect x="26" y="8" width="8" height="18" rx="3" fill="#E2577A" stroke="#2B2118" stroke-width="2"/><rect x="37" y="14" width="7" height="12" rx="3" fill="#6FA8DC" stroke="#2B2118" stroke-width="2"/></svg></i><b>Brushes</b></button>
