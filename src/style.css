@@ -1357,3 +1357,17 @@ body:has(.gs) .snd-btn { display: none; }
 .hd-tag.corner { position: absolute; top: 22px; right: 58px; }
 .res-prize > span { white-space: nowrap; }
 .hd-fly { position: fixed; z-index: 60; pointer-events: none; }
+
+/* ---------- Ability descriptions in the breeding barn ---------- */
+.stat.br-abil { width: 100%; min-height: 36px; border: 0; border-radius: 9px; background: none; color: var(--ink); font-family: var(--body); text-align: left; cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+.stat.br-abil.open { background: #FFF0C2; }
+#br-stats .ab-hint { margin: 4px 0 12px; }
+.br-key { margin: 10px 0 12px; padding: 9px 12px; border: 2px dashed #D8C7A6; border-radius: 12px; font-size: 13px; }
+.br-key summary { font-weight: 800; cursor: pointer; }
+.br-key dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; margin: 10px 0 2px; line-height: 1.35; }
+.br-key dt { font-weight: 900; color: var(--ink-soft); }
+.br-key dd { margin: 0; }
+/* The race record gets its own line under the name, so it can't run off the card. */
+.horse-details .card-head { flex-wrap: wrap; }
+.horse-details .card-head > div:nth-child(2) { flex: 1; min-width: 0; }
+.horse-details .record { flex-basis: 100%; margin-left: 0; text-align: center; white-space: normal; }

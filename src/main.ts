@@ -62,6 +62,7 @@ import { enterScreen, initStats, onLeaving, track, type RaceFacts } from './stat
 import { askStats } from './stats/ask';
 import { hd, hdCoin } from './game/money';
 import { ABILITY_TIP } from './career/abilities';
+import { wireAbilityTips } from './career/abilityTips';
 import { refreshWallets, walletTag } from './game/walletTag';
 
 /** Prize money ticks up like a slot machine (about a second). */
@@ -1763,7 +1764,7 @@ const STAT_LABEL: Record<StatKey, string> = { speed: 'Speed', stamina: 'Stamina'
 
 // ---------- Stat changes on the Ability panel ----------
 const STAT_ORDER: StatKey[] = ['speed', 'stamina', 'accel', 'guts', 'gate', 'agility'];
-const STAT_ABBR: Record<StatKey, string> = { speed: 'SPD', stamina: 'STM', accel: 'ACC', guts: 'GUT', gate: 'GTE', agility: 'AGI' };
+const STAT_ABBR: Record<StatKey, string> = { speed: 'SPD', stamina: 'STA', accel: 'ACC', guts: 'GUT', gate: 'GTE', agility: 'AGI' };
 interface StatNote { day: number; k: StatKey; d: number; why: string }
 interface StatWeek { day: number; race: boolean; s: Record<StatKey, number> }
 let statWeeks: StatWeek[] = []; // end-of-week snapshots (the last 8)
@@ -2725,35 +2726,7 @@ function renderAbilities(): void {
     return `<button type="button" class="ab-row${open ? ' open' : ''}" data-abil="${k}" aria-expanded="${open}"><span>${STAT_LABEL[k]}</span><span class="bar"><i style="width:${now}%"></i></span><b>${now}</b><em class="${d > 0 ? 'up' : d < 0 ? 'dn' : ''}">${d ? `${d > 0 ? '+' : '−'}${Math.abs(d)}` : ''}</em>${open ? `<span class="ab-tip">${ABILITY_TIP[k]}</span>` : ''}</button>`;
   }).join('') + '<p class="ab-hint">Tap or hold an ability to see what it does</p>';
 }
-// Tap an ability to open its description (tap again to close), or hold to peek: it goes when you let go.
-{
-  const HOLD_MS = 300;
-  let timer = 0;
-  let peeking = false;
-  let quietUntil = 0; // letting go of a peek shouldn't count as a tap
-  const set = (k: StatKey | null): void => { abilOpen = k; renderAbilities(); };
-  const rowOf = (e: Event): StatKey | undefined => (e.target as HTMLElement).closest<HTMLElement>('[data-abil]')?.dataset.abil as StatKey | undefined;
-  $('rn-abil').addEventListener('pointerdown', (e) => {
-    const k = rowOf(e);
-    clearTimeout(timer);
-    if (k && k !== abilOpen) timer = window.setTimeout(() => { peeking = true; set(k); }, HOLD_MS);
-  });
-  const letGo = (): void => {
-    clearTimeout(timer);
-    if (!peeking) return;
-    peeking = false; quietUntil = performance.now() + 80;
-    set(null);
-  };
-  window.addEventListener('pointerup', letGo);
-  window.addEventListener('pointercancel', letGo);
-  $('rn-abil').addEventListener('click', (e) => {
-    const k = rowOf(e);
-    if (!k || performance.now() < quietUntil) return;
-    set(abilOpen === k ? null : k);
-    $('rn-abil').querySelector<HTMLElement>(`[data-abil="${k}"]`)?.focus({ preventScroll: true });
-  });
-  $('rn-abil').addEventListener('contextmenu', (e) => e.preventDefault());
-}
+wireAbilityTips($('rn-abil'), () => abilOpen, (k) => { abilOpen = k; renderAbilities(); });
 for (const [btn, id] of RN_POPS) $(btn).addEventListener('click', () => togglePop(id));
 // The name card grows on event weeks: what hangs below it moves down to match.
 new ResizeObserver(() => { const h = $('rn-id').offsetHeight; if (h) $('rn-stage').style.setProperty('--rn-id-h', `${h}px`); }).observe($('rn-id'));
