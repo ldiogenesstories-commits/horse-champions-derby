@@ -61,6 +61,7 @@ import { runHome } from './menu/home';
 import { enterScreen, initStats, onLeaving, track, type RaceFacts } from './stats/stats';
 import { askStats } from './stats/ask';
 import { hd, hdCoin } from './game/money';
+import { ABILITY_TIP } from './career/abilities';
 import { refreshWallets, walletTag } from './game/walletTag';
 
 /** Prize money ticks up like a slot machine (about a second). */
@@ -1812,7 +1813,7 @@ function statBreakdown(k: StatKey, trend: number[]): string {
     : `<li class="none">No change since the last race yet. Train ${STAT_LABEL[k]} to move it.</li>`;
   const weeks = trend.length - 1;
   const span = weeks ? `<p class="sb-trend">Last ${weeks} week${weeks > 1 ? 's' : ''}: ${Math.round(trend[0])} → ${Math.round(trend[trend.length - 1])}</p>` : '';
-  return `<div class="stat-break"><p class="sb-head">${STAT_LABEL[k]} since the last race</p><ul>${lines}</ul>${span}</div>`;
+  return `<div class="stat-break"><p class="sb-tip"><b>${STAT_LABEL[k]}.</b> ${ABILITY_TIP[k]}</p><p class="sb-head">Since the last race</p><ul>${lines}</ul>${span}</div>`;
 }
 $('pc-stats').addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-stat]');
@@ -2709,17 +2710,49 @@ const RN_POPS = [['rn-id', 'rn-abil'], ['rn-menu', 'rn-menu-pop']] as const;
 function togglePop(pop: string | null): void {
   for (const [btn, id] of RN_POPS) {
     const open = id === pop && $(id).hidden;
-    if (open && id === 'rn-abil') renderAbilities();
+    if (open && id === 'rn-abil') { abilOpen = null; renderAbilities(); }
     $(id).hidden = !open;
     $(btn).setAttribute('aria-expanded', String(open));
   }
 }
+/** The ability whose one-line description is showing. */
+let abilOpen: StatKey | null = null;
 function renderAbilities(): void {
   $('rn-abil').innerHTML = STAT_ORDER.map((k) => {
     const now = Math.round(player.stats[k]);
     const d = statBase ? now - Math.round(statBase[k]) : 0;
-    return `<div class="ab-row"><span>${STAT_LABEL[k]}</span><div class="bar"><i style="width:${now}%"></i></div><b>${now}</b><em class="${d > 0 ? 'up' : d < 0 ? 'dn' : ''}">${d ? `${d > 0 ? '+' : '−'}${Math.abs(d)}` : ''}</em></div>`;
-  }).join('');
+    const open = abilOpen === k;
+    return `<button type="button" class="ab-row${open ? ' open' : ''}" data-abil="${k}" aria-expanded="${open}"><span>${STAT_LABEL[k]}</span><span class="bar"><i style="width:${now}%"></i></span><b>${now}</b><em class="${d > 0 ? 'up' : d < 0 ? 'dn' : ''}">${d ? `${d > 0 ? '+' : '−'}${Math.abs(d)}` : ''}</em>${open ? `<span class="ab-tip">${ABILITY_TIP[k]}</span>` : ''}</button>`;
+  }).join('') + '<p class="ab-hint">Tap or hold an ability to see what it does</p>';
+}
+// Tap an ability to open its description (tap again to close), or hold to peek: it goes when you let go.
+{
+  const HOLD_MS = 300;
+  let timer = 0;
+  let peeking = false;
+  let quietUntil = 0; // letting go of a peek shouldn't count as a tap
+  const set = (k: StatKey | null): void => { abilOpen = k; renderAbilities(); };
+  const rowOf = (e: Event): StatKey | undefined => (e.target as HTMLElement).closest<HTMLElement>('[data-abil]')?.dataset.abil as StatKey | undefined;
+  $('rn-abil').addEventListener('pointerdown', (e) => {
+    const k = rowOf(e);
+    clearTimeout(timer);
+    if (k && k !== abilOpen) timer = window.setTimeout(() => { peeking = true; set(k); }, HOLD_MS);
+  });
+  const letGo = (): void => {
+    clearTimeout(timer);
+    if (!peeking) return;
+    peeking = false; quietUntil = performance.now() + 80;
+    set(null);
+  };
+  window.addEventListener('pointerup', letGo);
+  window.addEventListener('pointercancel', letGo);
+  $('rn-abil').addEventListener('click', (e) => {
+    const k = rowOf(e);
+    if (!k || performance.now() < quietUntil) return;
+    set(abilOpen === k ? null : k);
+    $('rn-abil').querySelector<HTMLElement>(`[data-abil="${k}"]`)?.focus({ preventScroll: true });
+  });
+  $('rn-abil').addEventListener('contextmenu', (e) => e.preventDefault());
 }
 for (const [btn, id] of RN_POPS) $(btn).addEventListener('click', () => togglePop(id));
 // The name card grows on event weeks: what hangs below it moves down to match.
