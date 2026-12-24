@@ -148,6 +148,22 @@ const BACK: Part[] = [
   { id: 'legR', src: 'b_leg_r', parent: 'rump', pivot: [449, 777], at: [449, 777], z: 12, tint: 'coat' },
   { id: 'tail', src: 'b_tail', parent: 'rump', pivot: [60, 20], at: [250, 60], z: 14, tint: 'mane' },
 ];
+/** The same view at a gallop with the rider up: seat and boots over the rump, both heads beyond. */
+const BACK_RIDE: Part[] = [
+  ...BACK,
+  { id: 'jBootL', src: 'fj_boot_l', parent: 'rump', pivot: [134, 40], at: [28, 250], z: 13, s: 0.62 },
+  { id: 'jBootR', src: 'fj_boot_r', parent: 'rump', pivot: [134, 40], at: [574, 250], z: 13, s: 0.62 },
+  { id: 'jHips', parent: 'rump', at: [301, 185], s: 0.68 },
+  { id: 'jSaddle', parent: 'jHips', z: 11, paint: (g) => {
+    g.beginPath(); g.ellipse(0, 10, 330, 90, 0, 0, Math.PI * 2);
+    g.fillStyle = '#6B4128'; g.fill(); g.strokeStyle = '#2B2118'; g.lineWidth = 14; g.stroke();
+  } },
+  { id: 'jTorso', src: 'jb_torso', parent: 'jHips', pivot: [382, 440], at: [0, 0], z: 11.2, tint: 'silks' },
+  { id: 'jHead', src: 'jb_head', parent: 'jTorso', pivot: [174, 440], at: [382, 60], z: 11.1, s: 1.05, tint: 'skin' },
+  { id: 'jHairB', src: 'jb_hair', parent: 'jHead', pivot: [16, 10], at: [0, 0], z: 11.15, tint: 'hair' },
+  ...hairParts('jHead', 'jf', FRONT_HAIR, 11.3, (h) => FRONT_STAND_IN[h] ?? h),
+  { id: 'jCap', src: 'fj_cap', parent: 'jHead', pivot: [195, 270], at: [174, 150], z: 11.4, s: 0.9, tint: 'cap' },
+];
 const drawOrder = (parts: Part[]) => parts.filter((p) => p.src || p.paint).sort((a, b) => (a.z ?? 0) - (b.z ?? 0));
 
 export type PuppetMode = 'gallop' | 'walk' | 'stand' | 'graze' | 'lie' | MoodMode;
@@ -253,6 +269,7 @@ interface Rig { parts: Part[]; pose: (ph: number, mode?: PuppetMode) => Pose; fl
 const RIGS = {
   side: { parts: SIDE, pose: sidePose, flip: true, fit: (W: number, H: number, base: number) => { const k = (0.98 * W) / 1850; return { k, root: [W / 2 - 75 * k, base * H - 893 * k] as Vec }; } },
   back: { parts: BACK, pose: backPose, flip: false, fit: (W: number, H: number, base: number) => { const k = (0.9 * H) / 1340; return { k, root: [W / 2, base * H - 886 * k] as Vec }; } },
+  backRide: { parts: BACK_RIDE, pose: (ph: number) => backPose(ph, 'gallop'), flip: false, fit: (W: number, H: number, base: number) => { const k = (0.9 * H) / 1800; return { k, root: [W / 2, base * H - 886 * k] as Vec }; } },
   front: { parts: FRONT, pose: frontPose, flip: false, fit: (W: number, H: number, base: number) => { const k = (0.9 * H) / 1800; return { k, root: [W / 2, base * H - 1023 * k] as Vec }; } },
 } satisfies Record<string, Rig>;
 
@@ -490,6 +507,17 @@ export async function puppetGently(def: HorseDef, j: Jockey | null, o: { frames:
   for (let i = 0; i < o.frames; i++) { await breathe(); run.push(pose(o.width, o.base, i / o.frames)); }
   await breathe();
   return { run, close: pose(o.close, 0.93, o.closePhase) };
+}
+
+/** Head-on or from behind, rider up, drawn a piece at a time like `puppetGently`. */
+export async function puppetEndOn(view: 'front' | 'back', def: HorseDef, j: Jockey, frames: number, width: number, height: number, breathe: () => Promise<unknown>): Promise<HTMLCanvasElement[]> {
+  const rig = view === 'front' ? RIGS.front : RIGS.backRide;
+  const order = orderFor(rig.parts, true);
+  const look = { ...DEFAULT_LOOK, ...(def.look ?? {}) };
+  const parts = await partsFor(def, j, order, look, breathe);
+  const out: HTMLCanvasElement[] = [];
+  for (let i = 0; i < frames; i++) { await breathe(); out.push(bake(rig, parts, order, 1, width, height, 'gallop', 0.96, look, j, undefined, i / frames)[0]); }
+  return out;
 }
 
 /** Head-on poses, width × height, hooves on 96% of the height by default. */

@@ -476,7 +476,7 @@ function tvCheckPhoto(r: Race): void {
 }
 
 /** The gate waits for this art too, but never for long. */
-const artReady = (art: StrideArt): Promise<void> => Promise.race([art.ready, new Promise<void>((r) => setTimeout(r, 4000))]);
+const artReady = (art: { ready: Promise<void> }): Promise<void> => Promise.race([art.ready, new Promise<void>((r) => setTimeout(r, 4000))]);
 
 /** Straight after the gate: alongside your horse, tap with its first strides (only when you're riding). */
 function findStride(art: StrideArt, night: boolean): void {
@@ -502,6 +502,9 @@ function playStride(score: number): void {
 function launchFamilyGate(r: Race, n: NonNullable<typeof net>, seed: number, roster: StartMsg['roster'], devices: string[]): void {
   const riders = new Map(roster.map((m) => [horseIdFor(m.id), { name: m.name && m.name !== 'You' ? m.name : m.horse.name, jockey: m.jockey as Jockey | undefined }]));
   const art = n.tv ? null : prepareStride(r, jockey, riders);
+  // The TV opens on the overhead view, so its horses are drawn before the gate is ready.
+  stretchArt = prepareStretch(r, jockey, art, riders, () => race === r);
+  const first = art ?? stretchArt;
   const sync = new GateSync({
     seed, host: n.host, me: deviceId, riders: roster.map((m) => m.id), devices,
     send: (m) => n.room.send(m),
@@ -516,7 +519,7 @@ function launchFamilyGate(r: Race, n: NonNullable<typeof net>, seed: number, ros
     },
   });
   const scenePlay = runGate({
-    host: $('race'), race: r, jockey, auto: false, night: false, ready: Promise.all([transitionDone(), art && artReady(art)]).then(() => undefined),
+    host: $('race'), race: r, jockey, auto: false, night: false, ready: Promise.all([transitionDone(), artReady(first)]).then(() => undefined),
     onBreak: (grade) => { if (!n.tv && grade) { lastBreak = grade; sync.broke(grade); } },
     onCut: () => { if (art && race === r) findStride(art, false); },
     family: {
@@ -527,7 +530,6 @@ function launchFamilyGate(r: Race, n: NonNullable<typeof net>, seed: number, ros
   });
   gate = scenePlay;
   gateSync = sync;
-  stretchArt = prepareStretch(r, jockey, art, riders, () => race === r, n.tv);
 }
 
 /** Show the race screen and start the scene for whatever race is set up. */
@@ -586,7 +588,7 @@ function launchRace(narratorSeed: number, roster: StartMsg['roster'] = [], devic
     setRide(false, false);
     rideAuto = keep;
   } else setRide(rideAuto, false);
-  if (!net?.tv) scene.setPlayerPortrait(portraitSVG(player, 96));
+  scene.setArt(stretchArt);
   scene.setup(race!, hooks, tuning.gameSpeed);
   if (!game) {
     const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
@@ -2437,7 +2439,9 @@ function startBroadcast(jockeys: Map<string, Jockey>, title: string): void {
   broadcast ??= new Broadcast($('stage'), () => {});
   broadcast.hush = tvHush;
   const r = race;
-  void broadcast.load(r, jockeys).then(() => { if (race === r && broadcast) { broadcast.start(); broadcast.setTitle(title); } });
+  void broadcast.load(r, jockeys).then(() => { if (race === r && broadcast) {
+    for (const k of ['run', 'front'] as const) for (const [id, f] of broadcast.poses[k]) if (stretchArt && !stretchArt[k].has(id)) stretchArt[k].set(id, f);
+    broadcast.start(); broadcast.setTitle(title); } });
 }
 function stopBroadcast(): void { broadcast?.stop(); }
 
