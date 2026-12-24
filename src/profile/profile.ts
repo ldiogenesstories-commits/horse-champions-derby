@@ -34,7 +34,10 @@ export interface Profile {
   totalRaces: number;
   /** Economy version: 2 = prices and prizes x100 (Nov 2026). */
   econ?: number;
+  /** Fastest finish at each distance, across every horse this player has had. */
+  bests?: Record<string, PersonalBest>;
 }
+export interface PersonalBest { time: number; horse: string; on: string }
 export interface StableEntry { id: string; save: string | null }
 export interface Stable { activeId: string; horses: StableEntry[] }
 
@@ -86,6 +89,18 @@ export function buyItem(id: string, price: number): boolean {
   return true;
 }
 export function countRace(): void { profile.totalRaces++; changed(); }
+/**
+ * Keep a finish time if it's the player's fastest at this distance (any horse).
+ * Compared in hundredths, as shown on screen, so a tie never counts as a new best.
+ */
+export function recordBest(dist: string, seconds: number, horse: string): { isBest: boolean; prev?: PersonalBest } {
+  const time = Math.round(seconds * 100) / 100;
+  const prev = profile.bests?.[dist];
+  if (!(time > 0) || (prev && time >= prev.time)) return { isBest: false, prev };
+  profile.bests = { ...profile.bests, [dist]: { time, horse, on: new Date().toISOString() } };
+  changed();
+  return { isBest: true, prev };
+}
 
 /** The free horse is ready to claim. */
 export const freeHorseReady = () => !profile.freeHorseClaimed && profile.totalRaces >= FREE_HORSE_RACES && profile.slots < MAX_SLOTS;

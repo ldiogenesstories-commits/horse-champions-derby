@@ -52,7 +52,7 @@ import { SHARED_FOAL_LIMIT } from './career/breeding';
 import { showPedigree } from './career/pedigreeView';
 import { playIntro, shouldPlayIntro } from './intro/intro';
 import {
-  SAVE_KEY, countRace, getProfile, hasHorse, mustBreed, earn, emptySlots, freshSave, initStable, placeNewHorse, prizeFor, spend,
+  SAVE_KEY, countRace, recordBest, getProfile, hasHorse, mustBreed, earn, emptySlots, freshSave, initStable, placeNewHorse, prizeFor, spend,
   summaries, switchTo, takeNextScreen, wallet,
 } from './profile/profile';
 import { ownedDecor } from './profile/shop';
@@ -754,12 +754,22 @@ function tickNarration(r: Race): void {
 }
 
 // ---------- Results ----------
+/** Race clock: 59.30s, 1:23.45 */
+function raceTime(seconds: number): string {
+  const cs = Math.round(seconds * 100);
+  const mins = Math.floor(cs / 6000);
+  const secs = ((cs % 6000) / 100).toFixed(2).padStart(5, '0');
+  return mins ? `${mins}:${secs}` : `${secs}s`;
+}
 function showResults(r: Race): void {
   stopBroadcast();
   const st = r.standings();
   const p = r.player!;
   raceCount++;
   countRace();
+  // The prototype tuning sliders (whip, stamina, traffic) change race times, so those runs don't set records.
+  const standard = (['whipPower', 'staminaDrain', 'blockingStrength'] as const).every((k) => Math.abs(tuning[k] - DEFAULT_TUNING[k]) < 0.001);
+  const best = p.finished && standard ? recordBest(distKey, p.finishTime, player.name) : null;
   const t = ranTerms ?? termsFor(career);
   const prize = Math.round(prizeFor(p.place, !!raceEvent) * (net ? 1 : t.prize));
   noteRaceFinish(p, prize);
@@ -829,9 +839,7 @@ function showResults(r: Race): void {
   if (p.whipCount > 14) tips.push('Lots of whipping today. Your horse lost some heart.');
   if (p.energy < 1 && p.place > 3) tips.push('Ran out of gas. Try a calmer track strategy or more Hold mid-race.');
   if (p.energy > 25) tips.push(`Finished with ${Math.round(p.energy)}% energy left: you could have pushed harder.`);
-  const mins = Math.floor(p.finishTime / 60);
-  const secs = (p.finishTime % 60).toFixed(2).padStart(5, '0');
-  $('res-sub').textContent = `${ranBig ? `${ranBig.name} · ` : raceEvent ? `${raceEvent.name} · ` : ''}${DIST_INFO[distKey].race} (${DISTANCES[distKey].toLocaleString()} m) · time ${mins ? `${mins}:${secs}` : `${secs}s`} · plan: ${START_LABEL[p.plan.start]} → ${TRACK_LABEL[p.plan.track]} → ${CLOSE_LABEL[p.plan.close]}. ${tips.join(' ')}`;
+  $('res-sub').textContent = `${ranBig ? `${ranBig.name} · ` : raceEvent ? `${raceEvent.name} · ` : ''}${DIST_INFO[distKey].race} (${DISTANCES[distKey].toLocaleString()} m) · time ${raceTime(p.finishTime)} · plan: ${START_LABEL[p.plan.start]} → ${TRACK_LABEL[p.plan.track]} → ${CLOSE_LABEL[p.plan.close]}. ${tips.join(' ')}`;
   $('res-list').innerHTML = st
     .map((h) => {
       const gap = h.place === 1 ? `${h.finishTime.toFixed(2)}s` : `+${(h.finishTime - winT).toFixed(2)}s`;
@@ -844,6 +852,12 @@ function showResults(r: Race): void {
   $('praise-msg').textContent = '';
   renderGrowthLog();
   greeted = false;
+  if (best?.isBest) {
+    const at = DIST_INFO[distKey].label;
+    growthLog.push({ text: best.prev
+      ? `⏱ New personal best at the ${at}: ${raceTime(p.finishTime)}! ${(best.prev.time - Math.round(p.finishTime * 100) / 100).toFixed(2)}s faster than ${best.prev.horse === player.name ? 'before' : escapeHtml(best.prev.horse)}.`
+      : `⏱ First time on the board at the ${at}: ${raceTime(p.finishTime)}. It's in the Trophy Room.`, cls: 'big' });
+  }
   if (bigLine) growthLog.push({ text: bigLine, cls: 'big' });
   for (const l of rivalLines) growthLog.push({ text: l, cls: l.startsWith('⚔️') ? 'big' : '' });
   if (promoted) growthLog.push({ text: `🏅 Promoted! ${player.name} moves up to ${promoted} races: tougher rivals, bigger prizes.`, cls: 'big' });
@@ -1260,6 +1274,14 @@ function cupSVG(won: boolean, big = false): string {
     ? `<svg viewBox="0 0 40 48" width="${s}" height="${s * 1.2}" aria-hidden="true"><path d="M10 6h20l-2 14q-3 8-8 8t-8-8z" fill="#E6B83A" stroke="#7A5A14" stroke-width="2"/><path d="M10 9q-7 0-6 6t7 5M30 9q7 0 6 6t-7 5" fill="none" stroke="#7A5A14" stroke-width="2"/><path d="M14 10l2 8" stroke="#FFF3C4" stroke-width="2" stroke-linecap="round"/><rect x="17.5" y="28" width="5" height="7" fill="#E6B83A" stroke="#7A5A14" stroke-width="1.5"/><rect x="11" y="35" width="18" height="7" rx="1.5" fill="#6E3F1C" stroke="#2B2118" stroke-width="1.5"/></svg>`
     : `<svg viewBox="0 0 40 48" width="${s}" height="${s * 1.2}" aria-hidden="true"><path d="M10 6h20l-2 14q-3 8-8 8t-8-8z" fill="none" stroke="#6E4A2C" stroke-width="2" stroke-dasharray="4 3"/><rect x="11" y="35" width="18" height="7" rx="1.5" fill="none" stroke="#6E4A2C" stroke-width="1.5" stroke-dasharray="3 2"/><text x="20" y="21" text-anchor="middle" font-size="12" font-weight="900" fill="#6E4A2C">?</text></svg>`;
 }
+/** Felt stopwatch for the personal-best shelf (an outline until there's a time). */
+function watchSVG(set: boolean): string {
+  const line = set ? '#2B2118' : '#6E4A2C';
+  const dash = set ? '' : ' stroke-dasharray="4 3"';
+  return `<svg viewBox="0 0 48 52" width="46" height="50" aria-hidden="true"><g fill="${set ? '#E6B83A' : 'none'}" stroke="${line}" stroke-width="2.5"${dash}><rect x="19" y="3" width="10" height="6" rx="2"/><circle cx="24" cy="30" r="18"/></g>${set
+    ? '<circle cx="24" cy="30" r="13" fill="#FFFBF2" stroke="#2B2118" stroke-width="1.5"/><path d="M24 30V21M24 30l6 4" stroke="#C8452D" stroke-width="2.5" stroke-linecap="round"/><circle cx="24" cy="30" r="2" fill="#2B2118"/>'
+    : '<text x="24" y="35" text-anchor="middle" font-size="14" font-weight="900" fill="#6E4A2C">?</text>'}</svg>`;
+}
 /** Every horse raised in this stable: the retired ones, plus the one racing now. */
 function trophyTotals(): { cups: Record<string, number>; wins: number; events: string[] } {
   const own = hall.filter((c) => !c.guest);
@@ -1294,6 +1316,12 @@ function openTrophyRoom(from: Screen = onRanch() ? 'ranch' : 'stable'): void {
   const got = BIG_RACES.filter((b) => cups[b.name]).length;
   $('tr-cups-h').textContent = `Big race trophies · ${got} of ${BIG_RACES.length}`;
   $('tr-cups').innerHTML = BIG_RACES.map((b) => `<div class="tr-item${cups[b.name] ? ' won' : ''}">${cupSVG(!!cups[b.name])}${(cups[b.name] ?? 0) > 1 ? `<i class="tr-x">×${cups[b.name]}</i>` : ''}<b>${b.name}</b><span>${cups[b.name] ? 'Won!' : `Week ${b.week}`}</span></div>`).join('');
+  // Personal bests: your fastest time at each distance, whichever horse ran it.
+  const bests = getProfile().bests ?? {};
+  $('tr-best').innerHTML = (Object.keys(DISTANCES) as DistanceKey[]).map((k) => {
+    const b = bests[k];
+    return `<div class="tr-item${b ? ' won' : ''}">${watchSVG(!!b)}<b>${DIST_INFO[k].label}</b><em class="tr-time">${b ? raceTime(b.time) : '–:––'}</em><span>${b ? escapeHtml(b.horse) : `${DISTANCES[k].toLocaleString()} m`}</span></div>`;
+  }).join('');
   // Rosette rail: one per win; event wins in their colours with a star.
   const shown = Math.min(wins, 30);
   const ros: string[] = events.slice(0, shown).map((e) => rosetteSVG(EVENT_COLOR[e] ?? '#7A3E8E', true));
@@ -3168,6 +3196,9 @@ if (import.meta.env.DEV && new URLSearchParams(location.search).has('trophytest'
     mk('Comet', 'grey', 6, 'Contender', ['Harvest Classic winner'], true),
   ];
   localStorage.setItem(KEEPSAKE_KEY, JSON.stringify(KEEPSAKES));
+  recordBest('sprint', 71.32, 'Maple Dash');
+  recordBest('mile', 97.08, 'Sovereign Zenith');
+  recordBest('classic', 149.6, 'Pepper');
   if (new URLSearchParams(location.search).get('trophytest') === 'ranch') { home = 'ranch'; show('ranch'); setTimeout(() => ranch?.place(2010, 250, 'back'), 2500); }
   else openTrophyRoom('stable');
 }
