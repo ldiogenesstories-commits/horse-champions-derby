@@ -1168,12 +1168,13 @@ const allNames = (): string[] => [...hall.map((h) => h.horse.name), ...summaries
 const liveSummary = () => ({ name: player.name, coat: player.coat, races: raceCount, wins: record.w, retired: activeRetired(), horse: player });
 
 function openBreeding(preselect?: string): void {
-  // Your first two horses are bred from visiting horses (one at a time).
-  const starter = !preselect && (mustBreed() || !hall.length);
+  // A finished career needs its ceremony first: that makes the card the horse is bred from.
+  if (careerOver() && !retiredCard) { retire(); return; }
+  // Brand new players, or nobody in the Hall yet: Back goes to the menu.
+  const starter = !preselect && (!hasHorse() || !hall.length);
   show('breed');
   runBreeding($('breed-root'), {
     hall,
-    starter,
     preselect,
     seed: Date.now() % 100000,
     wallet,
@@ -3149,7 +3150,6 @@ homeMenu = runHome($('menu-root'), {
   jockey: () => jockey,
   live: liveSummary,
   summaries: () => summaries(liveSummary()),
-  hallCount: () => hall.length,
   hasHorse,
   mustBreed,
   onContinue: continueGame,
@@ -3166,6 +3166,8 @@ homeMenu = runHome($('menu-root'), {
   onSwitch: (id) => switchTo(id, save),
   onNewHorse: (kind) => {
     if (!roomForHorse()) return STABLE_FULL;
+    // Never let a new horse take the stall of one whose retirement card isn't made yet.
+    if (careerOver() && !retiredCard) { fromMenu = true; retire(); return; }
     if (kind === 'breed') { fromMenu = true; openBreeding(); return; }
     if (mustBreed()) return 'Breed your first two horses. Random horses open up after that.';
     return newHorse();

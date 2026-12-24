@@ -1,5 +1,5 @@
 import { cleanName } from '../game/names';
-// Breeding barn: pick a retired parent, choose a partner, see the foal outlook, name the foal.
+// Breeding barn: pick a parent (retired or visiting), choose a partner, see the foal outlook, name the foal.
 import type { HorseDef } from '../sim/types';
 import { portraitSVG } from '../game/portrait';
 import type { RetiredCard } from './career';
@@ -27,8 +27,6 @@ const sexIcon = (h: HorseDef) => (sexOf(h) === 'mare' ? '♀ Mare' : '♂ Stalli
 
 export function runBreeding(root: HTMLElement, o: {
   hall: RetiredCard[];
-  /** First horses: no Hall yet, so the mother is a visiting mare too. */
-  starter?: boolean;
   preselect?: string; // card code
   seed: number;
   /** Called with the new foal. Return an error message to stay on this screen (e.g. a shared-limit refusal). */
@@ -37,7 +35,9 @@ export function runBreeding(root: HTMLElement, o: {
   onDone: (foal: HorseDef, used: { parent: RetiredCard; partnerCard?: RetiredCard; premier: boolean }) => void | string | Promise<void | string>;
   onBack: () => void;
 }): void {
-  let parent: RetiredCard | undefined = o.hall.find((c) => c.code === o.preselect);
+  /** Already had all its home foals. */
+  const spent = (c: RetiredCard) => !c.guest && homeFoalsLeft(c.horse) === 0;
+  let parent: RetiredCard | undefined = o.hall.find((c) => c.code === o.preselect && !spent(c));
   let partner: HorseDef | undefined;
   let premier = false;
   let partnerRank: string | undefined;
@@ -57,26 +57,28 @@ export function runBreeding(root: HTMLElement, o: {
       <span class="br-info"><b>${h.name}</b><small>${sexIcon(h)} · ${COAT_LABEL[h.coat ?? 'bay']}${h.generation && h.generation > 1 ? ` · Gen ${h.generation}` : ''}</small><span>${extra}</span>${tierChips(h)}</span>
     </button>`;
 
+  /** Retired horses fold into a dropdown, so a big Hall never buries the visiting horses. Ready ones first, best career on top. */
+  const retiredDrop = (cards: RetiredCard[], attr: string, label: string): string => {
+    if (!cards.length) return '';
+    const sorted = [...cards].sort((a, b) => Number(spent(a)) - Number(spent(b)) || (b.points ?? 0) - (a.points ?? 0));
+    const ready = cards.filter((c) => !spent(c)).length;
+    return `<details class="br-drop"><summary><span><b>${label} (${cards.length})</b><small>${ready ? `${ready} ready to breed` : 'All have had their foals'}</small></span></summary>
+      <div class="br-list">${sorted.map((c) => row(c.horse, `${attr}="${c.code}"`, `${c.rank} · ${c.record.w}–${c.record.p}–${c.record.s} · ${foalsNote(c)}${c.guest ? ' · from another ranch' : ''}`, { off: spent(c) })).join('')}</div></details>`;
+  };
+
+  /** First parent: one of your retired horses, or a visiting mare (always offered, so you can always breed). */
   function stepParent(): void {
-    if (o.starter) { stepStarterMare(); return; }
-    root.innerHTML = top('Choose a parent', 'Retired horses can pass their talents on to a foal.')
-      + `<div class="br-list">${o.hall.map((c) => row(c.horse, `data-code="${c.code}"`, `${c.rank} · ${c.record.w}–${c.record.p}–${c.record.s} · ${foalsNote(c)}`, { off: !c.guest && homeFoalsLeft(c.horse) === 0 })).join('')}</div>`;
+    const own = retiredDrop(o.hall, 'data-code', 'Your retired horses');
+    const visitors = visitingPartners(o.seed + 101, 'mare').filter((v) => !v.premier)
+      .map((v, i) => ({ code: `VISITOR${i}`, horse: v.horse, rank: v.rank, record: { w: 0, p: 0, s: 0 }, note: v.note } as unknown as RetiredCard & { note: string }));
+    root.innerHTML = (own
+      ? top('Choose a parent', 'Retired horses can pass their talents on to a foal. Or start fresh with a visiting mare.')
+      : top('Breed your horse', 'Pick a visiting mother, then a father. Once a horse of yours retires, you can breed from it here too.'))
+      + (own ? `${own}<div class="gr-sub">Visiting mares</div>` : '')
+      + `<div class="br-list">${visitors.map((c) => row(c.horse, `data-code="${c.code}"`, `${c.note} Free.`)).join('')}</div>`;
     $('br-back').addEventListener('click', o.onBack);
     root.querySelectorAll<HTMLButtonElement>('[data-code]:not([disabled])').forEach((b) => b.addEventListener('click', () => {
-      parent = o.hall.find((c) => c.code === b.dataset.code);
-      stepPartner();
-    }));
-  }
-
-  /** Starter breeding: pick one of three visiting mares as the mother. */
-  function stepStarterMare(): void {
-    const mares = visitingPartners(o.seed + 101, 'mare').filter((v) => !v.premier);
-    const cards = mares.map((v, i) => ({ code: `STARTER${i}`, horse: v.horse, rank: v.rank, record: { w: 0, p: 0, s: 0 }, starterNote: v.note } as unknown as RetiredCard & { starterNote: string }));
-    root.innerHTML = top('Breed your horse', 'Your first horses come from visiting horses. Pick a mother, then a father.')
-      + `<div class="br-list">${cards.map((c) => row(c.horse, `data-code="${c.code}"`, `${c.starterNote} Free.`)).join('')}</div>`;
-    $('br-back').addEventListener('click', o.onBack);
-    root.querySelectorAll<HTMLButtonElement>('[data-code]').forEach((b) => b.addEventListener('click', () => {
-      parent = cards.find((c) => c.code === b.dataset.code);
+      parent = [...o.hall, ...visitors].find((c) => c.code === b.dataset.code);
       stepPartner();
     }));
   }
@@ -88,9 +90,9 @@ export function runBreeding(root: HTMLElement, o: {
     const fromHall = o.hall.filter((c) => c.code !== parent!.code && sexOf(c.horse) === want);
     root.innerHTML = top(`A partner for ${p.name}`, `${p.name} is a ${sexOf(p)}. Pick a ${want} to be the foal's other parent.`)
       + walletTag('full', 'pill corner')
+      + retiredDrop(fromHall, 'data-hall', `Your retired ${want === 'mare' ? 'mares' : 'stallions'}`)
       + '<div class="gr-sub">Visiting ' + (want === 'mare' ? 'mares' : 'stallions') + '</div>'
-      + `<div class="br-list">${partners.map((v, i) => row(v.horse, `data-visit="${i}"`, v.premier ? `${v.note} ${v.record}. <b class="br-cost">${hd(v.cost ?? 0)}</b> <small>${(o.wallet?.() ?? 0) >= (v.cost ?? 0) ? 'Paid when you name the foal.' : `You have ${hd(o.wallet?.() ?? 0)}. Win more races to afford it.`}</small>` : `${v.note} ${v.record}. Free.`, { premier: v.premier, off: v.premier && (o.wallet?.() ?? 0) < (v.cost ?? 0) })).join('')}</div>`
-      + (fromHall.length ? '<div class="gr-sub">From your Hall of Fame</div>' + `<div class="br-list">${fromHall.map((c) => row(c.horse, `data-hall="${c.code}"`, `${c.rank} · ${c.record.w}–${c.record.p}–${c.record.s} · ${foalsNote(c)}${c.guest ? ' · from another ranch' : ''}`, { off: !c.guest && homeFoalsLeft(c.horse) === 0 })).join('')}</div>` : '');
+      + `<div class="br-list">${partners.map((v, i) => row(v.horse, `data-visit="${i}"`, v.premier ? `${v.note} ${v.record}. <b class="br-cost">${hd(v.cost ?? 0)}</b> <small>${(o.wallet?.() ?? 0) >= (v.cost ?? 0) ? 'Paid when you name the foal.' : `You have ${hd(o.wallet?.() ?? 0)}. Win more races to afford it.`}</small>` : `${v.note} ${v.record}. Free.`, { premier: v.premier, off: v.premier && (o.wallet?.() ?? 0) < (v.cost ?? 0) })).join('')}</div>`;
     $('br-back').addEventListener('click', () => (o.preselect ? o.onBack() : stepParent()));
     root.querySelectorAll<HTMLButtonElement>('[data-visit]:not([disabled])').forEach((b) => b.addEventListener('click', () => {
       const v = partners[Number(b.dataset.visit)];
