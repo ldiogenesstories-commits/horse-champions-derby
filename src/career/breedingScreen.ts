@@ -10,6 +10,8 @@ import { arcHint } from '../sim/arc';
 import { hd } from '../game/money';
 import { walletTag } from '../game/walletTag';
 import { sparksOf } from '../sim/growth';
+import { ABILITY_TIP } from './abilities';
+import { wireAbilityTips } from './abilityTips';
 
 const STAT_LABEL: [keyof HorseDef['stats'], string][] = [
   ['speed', 'Speed'], ['stamina', 'Stamina'], ['accel', 'Acceleration'], ['guts', 'Guts'], ['gate', 'Gate Skill'], ['agility', 'Agility'],
@@ -21,6 +23,8 @@ const tierChips = (h: HorseDef) => `<span class="tiers">${STAT_LABEL.map(([k, l]
   const t = tierOf(h.stats[k]);
   return `<span class="tier ${t.cls}" title="${l}: ${t.name}"><em>${SHORT[k]}</em>${t.name}</span>`;
 }).join('')}</span>`;
+/** What the short names on the horse rows stand for. (Tapping a row picks that horse, so the key sits above the list.) */
+const abilityKey = `<details class="br-key"><summary>What do the abilities mean?</summary><dl>${STAT_LABEL.map(([k, l]) => `<dt>${SHORT[k]}</dt><dd><b>${l}.</b> ${ABILITY_TIP[k]}</dd>`).join('')}</dl></details>`;
 /** "Foals: 1/3 home" for horses raised here; scanned-in horses share a limit of 4 across all ranches. */
 const foalsNote = (c: RetiredCard) => (c.guest ? `Shared foals: up to ${SHARED_FOAL_LIMIT} across all ranches` : `Foals: ${c.horse.foals ?? 0}/${HOME_FOAL_LIMIT}`);
 const sexIcon = (h: HorseDef) => (sexOf(h) === 'mare' ? '♀ Mare' : '♂ Stallion');
@@ -74,7 +78,7 @@ export function runBreeding(root: HTMLElement, o: {
     root.innerHTML = (own
       ? top('Choose a parent', 'Retired horses can pass their talents on to a foal. Or start fresh with a visiting mare.')
       : top('Breed your horse', 'Pick a visiting mother, then a father. Once a horse of yours retires, you can breed from it here too.'))
-      + (own ? `${own}<div class="gr-sub">Visiting mares</div>` : '')
+      + abilityKey + (own ? `${own}<div class="gr-sub">Visiting mares</div>` : '')
       + `<div class="br-list">${visitors.map((c) => row(c.horse, `data-code="${c.code}"`, `${c.note} Free.`)).join('')}</div>`;
     $('br-back').addEventListener('click', o.onBack);
     root.querySelectorAll<HTMLButtonElement>('[data-code]:not([disabled])').forEach((b) => b.addEventListener('click', () => {
@@ -89,7 +93,7 @@ export function runBreeding(root: HTMLElement, o: {
     partners = visitingPartners(o.seed, want);
     const fromHall = o.hall.filter((c) => c.code !== parent!.code && sexOf(c.horse) === want);
     root.innerHTML = top(`A partner for ${p.name}`, `${p.name} is a ${sexOf(p)}. Pick a ${want} to be the foal's other parent.`)
-      + walletTag('full', 'pill corner')
+      + walletTag('full', 'pill corner') + abilityKey
       + retiredDrop(fromHall, 'data-hall', `Your retired ${want === 'mare' ? 'mares' : 'stallions'}`)
       + '<div class="gr-sub">Visiting ' + (want === 'mare' ? 'mares' : 'stallions') + '</div>'
       + `<div class="br-list">${partners.map((v, i) => row(v.horse, `data-visit="${i}"`, v.premier ? `${v.note} ${v.record}. <b class="br-cost">${hd(v.cost ?? 0)}</b> <small>${(o.wallet?.() ?? 0) >= (v.cost ?? 0) ? 'Paid when you name the foal.' : `You have ${hd(o.wallet?.() ?? 0)}. Win more races to afford it.`}</small>` : `${v.note} ${v.record}. Free.`, { premier: v.premier, off: v.premier && (o.wallet?.() ?? 0) < (v.cost ?? 0) })).join('')}</div>`;
@@ -123,19 +127,31 @@ export function runBreeding(root: HTMLElement, o: {
     name = name || suggestName(a, b, o.seed);
     root.innerHTML = top('Foal outlook', `${a.name} × ${b.name}`)
       + `<div class="br-pair"><span>${portraitSVG(a, 84)}</span><b>+</b><span>${portraitSVG(b, 84)}</span><b>=</b><span class="br-egg">?</span></div>`
-      + `<div class="card"><div class="card-title">Likely starting stats</div>${STAT_LABEL.map(([k, l]) => {
+      + `<div class="card" id="br-stats"><div class="card-title">Likely starting stats</div>${STAT_LABEL.map(([k, l]) => {
         const [lo, hi] = range[k];
         // Most foals land near the middle of the range; the top end is the ceiling.
         const typ = tierOf(Math.round((lo + hi) / 2));
         const top = tierOf(hi);
-        return `<div class="stat"><span>${l}</span><span class="num"><small>Typical</small><span class="tier ${typ.cls}">${typ.name}</span>${top.name !== typ.name ? `<small>up to</small><span class="tier ${top.cls}">${top.name}</span>` : ''}</span></div>`;
+        return `<button type="button" class="stat br-abil" data-abil="${k}" aria-expanded="false"><span>${l}</span><span class="num"><small>Typical</small><span class="tier ${typ.cls}">${typ.name}</span>${top.name !== typ.name ? `<small>up to</small><span class="tier ${top.cls}">${top.name}</span>` : ''}</span></button>`;
       }).join('')}
+        <p class="ab-hint">Tap or hold an ability to see what it does</p>
         ${coatBlock(a, b)}
         <p class="muted br-note"><b>Maturity (parents' average): ${arcHint(a, b)}.</b> Foals usually take after one parent, but not always. You'll only know for sure when the horse retires.</p>
         <p class="muted br-note">${premier ? 'A Premier Partner guarantees <b>at least one shining star</b> (a standout stat), with about a 1 in 4 chance of two.' : 'About 1 in 10 foals is a <b>shining star</b>, born with a standout stat (often a parent\'s best), and now and then two.'} Personality and favourite things come from one parent or the other. Every foal also inherits hidden <b>peaks</b> (how high each stat can ever be trained), and parents with high peaks pass on higher ones.</p></div>`
       + `<label class="jr-name">Name your foal <input id="br-name" maxlength="18" autocomplete="off" spellcheck="false" value="${name.replace(/"/g, '')}"></label>`
       + '<button class="big go br-go" id="br-go">Welcome the foal!</button>';
     $('br-back').addEventListener('click', stepPartner);
+    let tip: keyof HorseDef['stats'] | null = null;
+    wireAbilityTips($('br-stats'), () => tip, (k) => {
+      tip = k;
+      root.querySelectorAll<HTMLElement>('.br-abil').forEach((r) => {
+        const open = r.dataset.abil === k;
+        r.classList.toggle('open', open);
+        r.setAttribute('aria-expanded', String(open));
+        r.querySelector('.ab-tip')?.remove();
+        if (open) r.insertAdjacentHTML('beforeend', `<span class="ab-tip">${ABILITY_TIP[k!]}</span>`);
+      });
+    });
     const input = $('br-name') as HTMLInputElement;
     input.addEventListener('input', () => {
       const clean = cleanName(input.value, 18);
