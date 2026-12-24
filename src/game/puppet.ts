@@ -5,6 +5,7 @@
 import type { HorseDef } from '../sim/types';
 import type { Jockey } from './jockey';
 import { COATS } from './portrait';
+import { makeRng } from '../sim/rng';
 import { DEFAULT_LOOK, type Look } from './horseBody';
 import type { HairStyle, SilksPattern } from './jockey';
 import { MASKS, paintMaskBack, paintMaskFront, paintMaskSide } from './masks';
@@ -303,7 +304,8 @@ const lum = (r: number, g: number, b: number) => 0.299 * r + 0.587 * g + 0.114 *
  * changed, so white socks, the blaze, eyes, hooves' shine and brass pins stay as drawn.
  */
 type Kind = 'coat' | 'mane' | 'silks' | 'cap' | 'accent' | 'skin' | 'hair';
-function recolour(img: HTMLImageElement, target: string, kind: Kind, dark = 1, alt?: { target: string; mask: Uint8ClampedArray }): HTMLCanvasElement {
+const DEEP_L = 74;
+function recolour(img: HTMLImageElement, target: string, kind: Kind, dark = 1, alt?: { target: string; mask: Uint8ClampedArray; deep?: string }): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = img.naturalWidth; c.height = img.naturalHeight;
   const g = c.getContext('2d', { willReadFrequently: true })!;
@@ -314,6 +316,8 @@ function recolour(img: HTMLImageElement, target: string, kind: Kind, dark = 1, a
   // Base brightness of the art's felt: chestnut coat, brown mane, orange silks.
   const baseL = kind === 'coat' ? 118 : kind === 'mane' ? 72 : kind === 'accent' ? 88 : kind === 'skin' ? 112 : kind === 'hair' ? 46 : 140;
   const [ar, ag, ab] = alt ? hexRgb(alt.target) : [0, 0, 0];
+  // Speckled coats: the darkest felt (hooves, the mane drawn into the front view) takes the mane colour.
+  const deep = alt?.deep ? hexRgb(alt.deep) : null;
   const keep = target === '';
   for (let i = 0; i < p.length; i += 4) {
     if (p[i + 3] === 0) continue;
@@ -329,7 +333,11 @@ function recolour(img: HTMLImageElement, target: string, kind: Kind, dark = 1, a
       : kind === 'hair' ? L < 140 && sat < 0.5
       : kind === 'skin' ? warm && sat > 0.2 && L > 45
       : warm && !brass && sat > 0.28;
-    if (!keep && dyed) {
+    if (deep && dyed && L < DEEP_L) {
+      const k = Math.min(1.5, (L / 68) ** 2.2); // falls off fast, so outlines stay dark brown
+      if (L < 42) { p[i] = r * dark; p[i + 1] = gg * dark; p[i + 2] = b * dark; continue; }
+      r = deep[0] * k; gg = deep[1] * k; b = deep[2] * k;
+    } else if (!keep && dyed) {
       const k = Math.min(2.2, L / baseL);
       const useAlt = alt && alt.mask[i + 3] > 128;
       r = (useAlt ? ar : tr) * k; gg = (useAlt ? ag : tg) * k; b = (useAlt ? ab : tb) * k;
@@ -338,6 +346,30 @@ function recolour(img: HTMLImageElement, target: string, kind: Kind, dark = 1, a
   }
   g.putImageData(id, 0, 0);
   return c;
+}
+
+/** Where the speckles go on one coat piece: the same spots every time for the same piece. */
+function spotMask(piece: string, w: number, h: number): Uint8ClampedArray {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  let seed = 7;
+  for (const ch of piece) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+  const rng = makeRng(seed);
+  // Thick freckles on the rump and shoulder, lighter ones along the body, a sprinkle on the face and legs.
+  const [gap, min, max, bare] = /hind_upper|shoulder|rump|b_leg/.test(piece) ? [24, 3, 9.5, 0.1]
+    : /body|chest|neck/.test(piece) ? [26, 2.8, 8, 0.2] : [23, 2, 4.6, 0.3];
+  g.fillStyle = '#000';
+  for (let y = gap / 2, row = 0; y < h; y += gap, row++) {
+    for (let x = row % 2 ? gap : gap / 2; x < w + gap / 2; x += gap) {
+      if (rng() < bare) continue;
+      const r = min + rng() * rng() * (max - min) * 1.6; // mostly small, a few big
+      g.beginPath();
+      g.ellipse(x + (rng() - 0.5) * gap * 0.8, y + (rng() - 0.5) * gap * 0.8, r, r * (0.6 + rng() * 0.35), rng() * Math.PI, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+  return g.getImageData(0, 0, w, h).data;
 }
 
 /** Where the second silks colour goes, as an alpha mask the size of the piece. */
@@ -383,8 +415,8 @@ type Src = HTMLImageElement | HTMLCanvasElement;
 /** The images for one horse + rider, recoloured. Chestnut coats keep the original felt. */
 async function partsFor(def: HorseDef, j: Jockey | null, order: Part[], look: Look = DEFAULT_LOOK, breathe?: () => Promise<unknown>): Promise<Map<string, Src>> {
   const imgs = await loadBase();
-  const coat = COATS[def.coat ?? 'bay'];
-  const natural = (def.coat ?? 'bay') === 'chestnut';
+  const coat = def.speckled ?? COATS[def.coat ?? 'bay'];
+  const natural = !def.speckled && (def.coat ?? 'bay') === 'chestnut';
   const out = new Map<string, Src>();
   for (const p of order) {
     const key = p.id;
@@ -394,7 +426,8 @@ async function partsFor(def: HorseDef, j: Jockey | null, order: Part[], look: Lo
     const dark = p.far ? 0.72 : 1;
     if (breathe && p.tint) await breathe();
     let src: Src = img;
-    if (p.tint === 'coat') src = natural && !p.far ? img : recolour(img, natural ? '' : coat.body, 'coat', dark);
+    if (p.tint === 'coat') src = def.speckled ? recolour(img, coat.body, 'coat', dark, { target: def.speckled.dot, mask: spotMask(p.src, img.naturalWidth, img.naturalHeight), deep: coat.mane })
+      : natural && !p.far ? img : recolour(img, natural ? '' : coat.body, 'coat', dark);
     else if (p.tint === 'mane') src = natural ? img : recolour(img, coat.mane, 'mane');
     else if (p.tint === 'silks') src = recolour(img, j?.primary ?? '#D96C2C', 'silks', 1, j && j.pattern !== 'solid' ? { target: j.secondary, mask: patternMask(j.pattern, img.naturalWidth, img.naturalHeight) } : undefined);
     else if (p.tint === 'skin') src = j ? recolour(img, j.skin, 'skin') : img;

@@ -13,6 +13,8 @@ export interface Rival {
   dist: NonNullable<HorseDef['distancePref']>;
   coat: NonNullable<HorseDef['coat']>;
   color: string;
+  /** A one-off speckled coat of its own. */
+  speckled?: HorseDef['speckled'];
   /** Stat skews: what they're best and worst at. */
   skew: Partial<Record<keyof HorseDef['stats'], number>>;
 }
@@ -21,7 +23,7 @@ export const RIVALS: Rival[] = [
   { id: 'baron', name: 'Baron Blackthorn', tagline: 'Leads from the gate and never looks back.', style: 'front', dist: 'mile', coat: 'black', color: '#2B2118', skew: { speed: 5, gate: 6, stamina: -4 } },
   { id: 'starling', name: 'Lady Starling', tagline: 'Hangs at the back, then flies past everyone.', style: 'closer', dist: 'classic', coat: 'grey', color: '#7A3E8E', skew: { accel: 6, guts: 4, gate: -5 } },
   { id: 'duke', name: 'Ironclad Duke', tagline: 'Never tires. The longer the race, the better.', style: 'stalker', dist: 'endurance', coat: 'bay', color: '#2F5D9E', skew: { stamina: 7, guts: 4, accel: -5 } },
-  { id: 'wren', name: 'Whirlwind Wren', tagline: 'A blur over short trips. Nimble as a bird.', style: 'front', dist: 'sprint', coat: 'chestnut', color: '#D96C2C', skew: { speed: 4, agility: 6, stamina: -6 } },
+  { id: 'wren', name: 'Whirlwind Wren', tagline: 'A blur over short trips. Nimble as a bird.', style: 'front', dist: 'sprint', coat: 'palomino', color: '#3E8E8A', speckled: { body: '#FFEFD0', shade: '#D9C4A0', mane: '#A4552C', dot: '#A4552C' }, skew: { speed: 4, agility: 6, stamina: -6 } },
 ];
 
 /** Rivals' stats sit this far below the top of the race's rival range (before their skews). */
@@ -37,7 +39,7 @@ export function rivalHorse(r: Rival, range: [number, number], seed: number, numb
   return {
     id: `rival-${r.id}`, number, name: r.name, color: r.color,
     stats: { speed: stat('speed'), stamina: stat('stamina'), accel: stat('accel'), guts: stat('guts'), gate: stat('gate'), agility: stat('agility') },
-    style: r.style, fire: 0.7, boldness: 72, need: 'showoff', coat: r.coat, marking: 'blaze', distancePref: r.dist,
+    style: r.style, fire: 0.7, boldness: 72, need: 'showoff', coat: r.coat, marking: 'blaze', speckled: r.speckled, distancePref: r.dist,
   };
 }
 

@@ -15,7 +15,7 @@ export const COATS = {
 } as const;
 
 export function portraitSVG(def: HorseDef, size = 96): string {
-  const c = COATS[def.coat ?? 'bay'];
+  const c = def.speckled ?? COATS[def.coat ?? 'bay'];
   const m = def.marking ?? 'none';
   const marking =
     m === 'blaze' ? '<polygon points="73,33 79,31 103,63 98,68" fill="#FFFBF2"/>'
@@ -28,6 +28,7 @@ export function portraitSVG(def: HorseDef, size = 96): string {
   <g transform="translate(-4 8) scale(0.88)" style="filter: drop-shadow(2px 3px 0 rgba(43,33,24,.3))">
     <polygon points="22,140 38,72 50,44 60,30 57,13 68,25 78,29 104,61 109,70 104,79 88,81 78,77 70,80 66,98 78,140" fill="${c.body}"/>
     <polygon points="66,98 70,80 78,77 88,81 78,140" fill="${c.shade}"/>
+    ${spotsBust(def)}
     ${maneBust(def, c)}
     <polygon points="57,13 68,25 62,27" fill="${c.shade}"/>
     ${marking}
@@ -39,6 +40,14 @@ export function portraitSVG(def: HorseDef, size = 96): string {
     ${extrasBust(def, c)}
   </g>
 </svg>`;
+}
+
+/** Speckles on the bust, for a horse that has them. */
+function spotsBust(def: HorseDef): string {
+  if (!def.speckled) return '';
+  const dot = def.speckled.dot;
+  return [[58, 60, 2.4], [53, 74, 3], [62, 84, 2], [46, 92, 2.8], [57, 100, 3.2], [48, 108, 2], [69, 55, 1.7], [82, 62, 1.6], [73, 68, 2.1], [90, 72, 1.3], [66, 42, 1.4], [60, 70, 1.5], [64, 95, 1.8], [52, 86, 1.6], [66, 62, 1.3]]
+    .map(([x, y, r]) => `<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r * 0.75}" transform="rotate(${x * 7} ${x} ${y})" fill="${dot}"/>`).join('');
 }
 
 // Crest of the neck in the bust, withers to poll; mane styles follow it.
