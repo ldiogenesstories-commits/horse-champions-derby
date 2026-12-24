@@ -17,6 +17,8 @@ import {
 import { BREAK_DELAY, STRIDE_CONFIDENCE, STRIDE_SAVING, breakScale, type BreakGrade } from './gateBreak';
 
 export const STEP = 1 / 30;
+/** Share of its speed a horse keeps covering once it's past the line. */
+export const RUNOUT = 0.6;
 
 // Race landmarks are measured in meters so they hold across distances.
 const START_LEN = 150; // the break
@@ -197,17 +199,23 @@ export class Race {
     h.confidence = clamp(h.confidence, 0, h.confCap);
   }
 
+  /** Past the line: ease down. */
+  private gallopOut(h: HorseState, dt: number): void {
+    h.dist += h.speed * dt * RUNOUT;
+    h.speed *= 0.985;
+  }
+
   /** Advance the race by `dt` seconds of race time (call with STEP). */
   step(dt = STEP): void {
-    if (this.finished) return;
+    // The result is in, but the field keeps galloping out so nobody freezes mid-stride.
+    if (this.finished) { for (const h of this.horses) this.gallopOut(h, dt); return; }
     this.t += dt;
     const order = [...this.horses].sort((a, b) => b.dist - a.dist);
     order.forEach((h, i) => (h.rank = i + 1));
 
     for (const h of this.horses) {
       if (h.finished) {
-        h.dist += h.speed * dt * 0.6; // gallop out past the line
-        h.speed *= 0.985;
+        this.gallopOut(h, dt);
         continue;
       }
       this.updateHorse(h, dt, order);

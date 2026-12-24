@@ -18,13 +18,13 @@ type State = 'idle' | 'wander' | 'flee' | 'follow' | 'play' | 'gone';
 const PLAY: Record<CritterKind, Play> = { butterfly: 'nose', bird: 'back', rabbit: 'race', cat: 'back', hen: 'back', goat: 'race', ducks: 'line', owl: 'circle', chick: 'back' };
 const WILD: Wild[] = ['butterfly', 'rabbit', 'bird'];
 const FRIEND_HOME: Record<Exclude<FriendId, 'spider'>, { x: number; y: number }> = {
-  cat: { x: 560, y: 200 }, hen: { x: 820, y: 320 }, goat: { x: 1060, y: 230 }, ducks: { x: 1600, y: 730 }, owl: { x: 1450, y: 70 }, chick: { x: 770, y: 345 },
+  cat: { x: 560, y: 200 }, hen: { x: 820, y: 320 }, goat: { x: 1060, y: 230 }, ducks: { x: 1600, y: 730 }, owl: { x: 1290, y: 246 }, chick: { x: 770, y: 345 },
 };
 // Size each friend's SVG is drawn at on the ranch (world-screen units, width).
 const FRIEND_W: Record<Exclude<FriendId, 'spider'>, number> = { cat: 40, hen: 38, goat: 54, ducks: 52, owl: 36, chick: 22 };
 // Which art poses each friend uses on the ranch (preloaded when they move in).
 const POSES: Record<Exclude<FriendId, 'spider'>, ArtName[]> = {
-  cat: ['cat', 'cat_loaf'], hen: ['hen', 'hen_peck', 'hen_nest'], goat: ['goat'], ducks: ['ducks', 'ducks_stack'], owl: ['owl', 'owl_fly'], chick: ['chick', 'chick_round', 'chick_sleep'],
+  cat: ['cat', 'cat_loaf'], hen: ['hen', 'hen_peck', 'hen_nest'], goat: ['goat'], ducks: ['ducks', 'ducks_stack'], owl: ['owl_perch', 'owl_fly'], chick: ['chick', 'chick_round', 'chick_sleep'],
 };
 const KEY_OF: Record<Exclude<FriendId, 'spider'>, keyof typeof ART_K> = { cat: 'cat', hen: 'hen', goat: 'goat', ducks: 'ducks', owl: 'owl', chick: 'chick' };
 // One id per felt butterfly (bf0..bf5 in the art).
@@ -61,7 +61,12 @@ interface Critter {
   stride: number; // distance since the last splashy step
   drip: number; // seconds of dripping after climbing out
   cross: Cross | null; // leaping / fluttering over the pond
+  perch: number; // the owl: which perch it's on (or flying to)
+  glide: { x: number; y: number; z: number; t: number; dur: number } | null; // the owl: on the wing, and where from
 }
+
+/** Somewhere the owl can sit: `y` is the depth row, `z` the height above it. `busy`: your horse is in the way. */
+export interface Perch { x: number; y: number; z: number; busy?: boolean }
 
 /** A trip over the pond: the rabbit takes one big leap, birds jump and then flutter. */
 interface Cross { x0: number; y0: number; x1: number; y1: number; z0: number; t: number; dur: number; h: number; flutter: boolean }
@@ -109,6 +114,7 @@ export class RanchLife {
     private horseName: () => string,
     private water: Water,
     private onSplash: SplashFn,
+    private perches: () => Perch[],
   ) {
   }
 
@@ -171,7 +177,7 @@ export class RanchLife {
       vx: 0, vy: 0, vz: 0, home: { ...at }, state: 'idle', t: rnd(0.5, 3), dir: Math.random() < 0.5 ? 1 : -1,
       phase: Math.random() * 10, color: kind === 'butterfly' ? BUTTERFLY_COLORS[Math.floor(Math.random() * BUTTERFLY_COLORS.length)] : BIRD_COLORS[Math.floor(Math.random() * 4)],
       cool: 0, slot: this.list.filter((c) => c.kind === kind).length, stay: Infinity, pose: null, poseT: 0,
-      gx: at.x, gy: at.y, wade: false, stride: 0, drip: 0, cross: null,
+      gx: at.x, gy: at.y, wade: false, stride: 0, drip: 0, cross: null, perch: 0, glide: null,
     });
   }
 
@@ -370,7 +376,7 @@ export class RanchLife {
       return;
     }
     if (c.kind === 'bird' && c.z > 0) { c.z = Math.max(0, c.z - 160 * dt); return; } // landing
-    if (c.kind === 'owl') { c.x = c.home.x; c.y = c.home.y; c.z = 0; return; }
+    if (c.kind === 'owl') { this.roost(c, dt); return; }
     if (c.kind === 'hen' && this.egg) { // brooding: back to the nest and stay put
       c.state = 'idle'; c.z = 0;
       this.seek(c, c.home.x, c.home.y, 110, dt);
@@ -393,6 +399,33 @@ export class RanchLife {
       c.vx = clampX(base.x + rnd(-r, r)); c.vy = clampY(base.y + rnd(-r * 0.6, r * 0.6));
       c.state = 'wander'; c.t = rnd(1.5, 3.5);
     }
+  }
+
+  /** The owl sits on the tree branch, the trough or the barn, and glides to another now and then. */
+  private roost(c: Critter, dt: number): void {
+    const spots = this.perches();
+    if (!c.glide) {
+      const at = spots[c.perch];
+      c.x = at.x; c.y = at.y; c.z = at.z;
+      if (c.t > 0 && !at.busy) return;
+      this.takeOff(c);
+    }
+    const f = c.glide!; const to = spots[c.perch];
+    f.t += dt;
+    const k = Math.min(1, f.t / f.dur); const e = k * k * (3 - 2 * k);
+    c.x = f.x + (to.x - f.x) * e; c.y = f.y + (to.y - f.y) * e;
+    c.z = f.z + (to.z - f.z) * e + Math.sin(Math.PI * k) * 34;
+    if (k >= 1) { c.glide = null; c.t = rnd(14, 26); }
+  }
+
+  /** Off to a different perch from wherever it is now. */
+  private takeOff(c: Critter): void {
+    const spots = this.perches();
+    const free = spots.map((_, i) => i).filter((i) => i !== c.perch && !spots[i].busy);
+    c.perch = free[Math.floor(Math.random() * free.length)];
+    const to = spots[c.perch];
+    c.glide = { x: c.x, y: c.y, z: c.z, t: 0, dur: 0.9 + Math.hypot(to.x - c.x, to.z - c.z) / 300 };
+    c.dir = to.x >= c.x ? 1 : -1;
   }
 
   /** Time to go: birds and butterflies fly off, a rabbit hops away out of view. */
@@ -432,6 +465,7 @@ export class RanchLife {
       owl: `${f} swoops down and circles ${n}. Hoo!`,
       chick: `${f} flutters up onto ${n}'s back. Peep!`,
     };
+    c.glide = null;
     this.toast(msg[c.kind]);
   }
 
@@ -483,6 +517,7 @@ export class RanchLife {
     }
     if (c.t <= 0 && !(h.lift > 0 && (mode === 'nose' || mode === 'back'))) { // riders hold on until the horse lands
       if (isWild(c.kind)) { this.flee(c, h); c.stay = 0; }
+      else if (c.kind === 'owl') { c.state = 'idle'; c.cool = 8; this.takeOff(c); }
       else { c.state = 'wander'; c.t = 3; c.cool = 8; c.vx = c.home.x; c.vy = c.home.y; c.z = 0; }
     }
   }
@@ -522,7 +557,8 @@ export class RanchLife {
     for (const c of this.list) {
       if (c.state === 'gone' || (c.kind === 'owl' && this.tod < 0.7 && c.state !== 'play')) continue;
       const riding = c.state === 'play' && (PLAY[c.kind] === 'nose' || PLAY[c.kind] === 'back' || PLAY[c.kind] === 'circle');
-      out.push({ y: riding ? horseY + 0.5 : c.y, draw: () => this.drawOne(g, c, sy) });
+      out.push({ y: c.glide ? 900 : riding ? horseY + 0.5 : c.y, // on the wing: over everything
+        draw: () => this.drawOne(g, c, sy) });
     }
     const hen = this.list.find((c) => c.kind === 'hen');
     if (this.egg && hen) {
@@ -564,7 +600,7 @@ export class RanchLife {
         const w = img.naturalWidth * k;
         const h = img.naturalHeight * k;
         // Friends face right in their art; a little waddle when moving.
-        const tilt = c.state === 'follow' || c.state === 'wander' || PLAY[c.kind] === 'race' && c.state === 'play' ? Math.sin(c.phase * 10) * 0.08 : 0;
+        const tilt = c.state === 'follow' || c.state === 'wander' || PLAY[c.kind] === 'race' && c.state === 'play' ? Math.sin(c.phase * 10) * 0.08 : c.glide ? Math.sin(c.phase * 9) * 0.07 : 0;
         g.rotate(tilt);
         g.drawImage(img, -w / 2, -h, w, h);
         if (c.cross?.flutter) this.flap(g, c, img, w, h);
@@ -604,7 +640,7 @@ export class RanchLife {
       case 'hen':
         if (this.egg && !walking) return 'hen_nest';
         return c.state === 'idle' && Math.sin(c.phase * 2.2) > 0.55 ? 'hen_peck' : 'hen';
-      case 'owl': return c.state === 'play' ? 'owl_fly' : 'owl';
+      case 'owl': return c.state === 'play' || c.glide ? 'owl_fly' : 'owl_perch';
       case 'chick':
         if (c.state === 'idle') return this.tod > 0.8 ? 'chick_sleep' : Math.sin(c.phase * 1.7) > 0.4 ? 'chick_round' : 'chick';
         return 'chick';

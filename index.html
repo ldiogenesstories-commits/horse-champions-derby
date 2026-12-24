@@ -13,17 +13,21 @@
   <section id="ranch" class="screen" aria-label="Ranch">
     <div class="rn-stage" id="rn-stage">
       <div class="rn-hud">
-        <div class="rn-id"><b id="rn-name">Gale Runner</b><span id="rn-day">Week 1</span></div>
+        <button class="rn-id" id="rn-id" aria-expanded="false" aria-controls="rn-abil"><b><span id="rn-name">Gale Runner</span><i class="rn-caret" aria-hidden="true"></i></b><span id="rn-day">Week 1</span></button>
         <div class="rn-meters">
           <div class="act-pips" id="rn-actions"></div>
           <div class="rn-fat" title="Fatigue"><i id="rn-fatigue"></i></div>
         </div>
       </div>
       <div class="rn-btns">
-        <button class="rn-btn" id="rn-home">⌂ Home</button>
-        <button class="rn-btn" id="rn-barn">☰ Barn</button>
+        <button class="rn-btn" id="rn-menu" aria-expanded="false" aria-controls="rn-menu-pop">☰ Menu</button>
         <button class="rn-btn go" id="rn-race">🏁 Race</button>
         <button class="rn-btn rn-sound" id="rn-sound" aria-label="Turn sound off">🔊</button>
+      </div>
+      <div class="rn-pop rn-abil" id="rn-abil" role="group" aria-label="Abilities" hidden></div>
+      <div class="rn-pop rn-menu-pop" id="rn-menu-pop" role="group" aria-label="Menu" hidden>
+        <button id="rn-home"><b>⌂ Home</b><span>Main menu</span></button>
+        <button id="rn-barn"><b>☰ Barn</b><span>Grooming, jockey, treats &amp; more</span></button>
       </div>
       <div class="rn-toast" id="rn-toast" hidden></div>
       <button class="rn-use" id="rn-use" hidden><b></b><span></span></button>

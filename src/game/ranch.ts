@@ -5,7 +5,7 @@
 import type { HorseDef } from '../sim/types';
 import type { Look } from './horseBody';
 import { puppetBackFrames, puppetFrames, puppetFrontFrames, type MoodMode } from './puppet';
-import { RanchLife } from './ranchLife';
+import { RanchLife, type Perch } from './ranchLife';
 import { critterSound, knock, splash } from './sfx';
 import { drawArt, drawSway, ranchImg, ready, type RanchArt } from './ranchArt';
 import type { FriendId } from './critters';
@@ -72,6 +72,8 @@ const WADE_SPEED = 80; // top speed while splashing through the pond
 const SWING = { x: 1364, y: 245, len: 51 };
 const JUMP_SPEED = 230; // need at least this much pace to take off
 const JUMP_MAX = 380; // longest leap
+/** The bare stretch of the big tree's left branch: across from the trunk, and how far up the art (0..1). */
+const OWL_BRANCH = { x: -64, up: 0.49 };
 const BARN = { x0: 140, x1: 520, y0: 60, y1: 160 };
 /** The Trophy Room: a little timber hall near the back fence. */
 const HALL = { x0: 1920, x1: 2100, y0: 60, y1: 150 };
@@ -198,7 +200,8 @@ export class Ranch {
         if (!sound || Math.abs(x - this.x) > 420 || now - this.lastCritterSplash < (sound === 'big' ? 60 : 140)) return;
         this.lastCritterSplash = now;
         splash(sound === 'big', sound === 'big' ? 0.5 : 0.6);
-      });
+      },
+      () => this.owlPerches());
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'rn-canvas';
     host.prepend(this.canvas);
@@ -1236,10 +1239,23 @@ export class Ranch {
     g.fillStyle = 'rgba(255,251,242,.18)'; g.beginPath(); g.arc(x - 10 * s, y - 106 * s, 12 * s, 0, Math.PI * 2); g.fill();
   }
 
+  private treeSway(t: number): number { return Math.sin(t * 0.8) * 4 + Math.sin(t * 1.9 + 1) * 1.5 + Math.sin(t * 40) * this.treeShake * 5; }
+
+  /** Where Professor Hoot can sit: the tree's left branch, the trough's far end, or the barn's loft window. */
+  private owlPerches(): Perch[] {
+    const sway = this.treeSway(performance.now() / 1000);
+    const near = (x: number, y: number, r: number) => Math.hypot(this.x - x, (this.y - y) * 1.3) < r;
+    return [
+      { x: 1290 + OWL_BRANCH.x + sway * Math.pow(OWL_BRANCH.up, 1.6), y: 246, z: 375 * OWL_BRANCH.up - 12 },
+      { x: 752, y: 246, z: 36, busy: near(700, 260, 170) || !!this.scene },
+      { x: (BARN.x0 + BARN.x1) / 2, y: BARN.y1 + 1, z: 176 },
+    ];
+  }
+
   private bigTree(g: CanvasRenderingContext2D, x: number, y: number, t: number): void {
     const sy = this.sy(y) + 12;
     g.fillStyle = 'rgba(43,33,24,.18)'; g.beginPath(); g.ellipse(x, sy - 6, 100, 16, 0, 0, Math.PI * 2); g.fill();
-    const sway = Math.sin(t * 0.8) * 4 + Math.sin(t * 1.9 + 1) * 1.5 + Math.sin(t * 40) * this.treeShake * 5;
+    const sway = this.treeSway(t);
     const { h } = drawSway(g, 'tree', x, sy, 330, sway);
     // The rope swing hangs from the right branch (cut from the tree art so it can swing).
     const k = 330 / 669;
@@ -1320,7 +1336,7 @@ export class Ranch {
       prop('bucket', 780, 262, 34, false),
       prop('hay_pile', 1840, 232, 76),
       prop('bale_broken', 1240, 700, 118),
-      prop('stump', 1130, 330, 70),
+      prop('stump', 790, 770, 70),
       prop('rock', 1470, 335, 52),
       prop('flowers', 1340, 330, 26, false),
       prop('flowers', 1215, 262, 24, false),

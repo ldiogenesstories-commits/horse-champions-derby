@@ -2,7 +2,7 @@
 // and WHIP buttons (or RAIL and WIDE) still under your thumbs. Everything on screen is the live
 // race. When the wire is tight the shot leans in and slows, and a truly close finish gets a
 // comic photo: two panels, then the print with the noses on the line.
-import type { Race } from '../sim/race';
+import { RUNOUT, type Race } from '../sim/race';
 import type { HorseState } from '../sim/types';
 import { MAX_LANE } from '../sim/track';
 import type { PhotoFinish } from '../sim/photo';
@@ -109,9 +109,10 @@ export function runHomeStretch(o: StretchOpts): StretchHandle {
     const lead = o.lead();
     for (const h of race.horses) {
       const was = shown.get(h);
-      if (lead !== null) shown.set(h, h.dist + h.speed * lead);
+      const v = h.speed * (h.finished ? RUNOUT : 1); // must match how the race moves it, or it shudders
+      if (lead !== null) shown.set(h, h.dist + v * lead);
       else if (was === undefined || Math.abs(h.dist - was) > 12) shown.set(h, h.dist);
-      else { const s = was + h.speed * dt; shown.set(h, s + (h.dist - s) * Math.min(1, dt * 6)); }
+      else { const s = was + v * dt; shown.set(h, s + (h.dist - s) * Math.min(1, dt * 6)); }
     }
   }
 

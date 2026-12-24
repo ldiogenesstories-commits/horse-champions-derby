@@ -2,7 +2,7 @@
 const URLS = import.meta.glob('./friends/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 
 export type ArtName =
-  | 'cat' | 'cat_loaf' | 'owl' | 'owl_fly' | 'hen' | 'hen_peck' | 'hen_nest' | 'goat'
+  | 'cat' | 'cat_loaf' | 'owl' | 'owl_fly' | 'owl_perch' | 'hen' | 'hen_peck' | 'hen_nest' | 'goat'
   | 'chick' | 'chick_round' | 'chick_sleep' | 'egg' | 'egg_crack' | 'egg_hatch' | 'shell_top' | 'shell_bottom'
   | 'ducks' | 'ducks_stack' | 'spider'
   | 'rabbit_sit' | 'rabbit_nibble' | 'rabbit_crouch' | 'rabbit_sleep'

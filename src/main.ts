@@ -2669,6 +2669,29 @@ function ranchToast(text: string, warn = false): void {
   toastTimer = window.setTimeout(() => { t.hidden = true; }, Math.max(2600, text.length * 55));
 }
 
+// Two small drop-downs over the ranch: the horse's ability numbers (tap its name) and the menu.
+const RN_POPS = [['rn-id', 'rn-abil'], ['rn-menu', 'rn-menu-pop']] as const;
+function togglePop(pop: string | null): void {
+  for (const [btn, id] of RN_POPS) {
+    const open = id === pop && $(id).hidden;
+    if (open && id === 'rn-abil') renderAbilities();
+    $(id).hidden = !open;
+    $(btn).setAttribute('aria-expanded', String(open));
+  }
+}
+function renderAbilities(): void {
+  $('rn-abil').innerHTML = STAT_ORDER.map((k) => {
+    const now = Math.round(player.stats[k]);
+    const d = statBase ? now - Math.round(statBase[k]) : 0;
+    return `<div class="ab-row"><span>${STAT_LABEL[k]}</span><div class="bar"><i style="width:${now}%"></i></div><b>${now}</b><em class="${d > 0 ? 'up' : d < 0 ? 'dn' : ''}">${d ? `${d > 0 ? '+' : '−'}${Math.abs(d)}` : ''}</em></div>`;
+  }).join('');
+}
+for (const [btn, id] of RN_POPS) $(btn).addEventListener('click', () => togglePop(id));
+// A tap anywhere else puts them away.
+document.addEventListener('pointerdown', (e) => {
+  if (e.target instanceof Element && !e.target.closest('#rn-id, #rn-menu, .rn-pop')) togglePop(null);
+}, { capture: true });
+
 function renderRanchHud(): void {
   // The sky follows the day: sunrise with all actions left, golden evening with none.
   ranch?.setTimeOfDay((ACTIONS_PER_DAY - actionsLeft) / ACTIONS_PER_DAY);
@@ -2679,6 +2702,7 @@ function renderRanchHud(): void {
   const ev = eventToday();
   $('rn-day').textContent = `Week ${Math.min(day, CAREER_WEEKS)} of ${CAREER_WEEKS}${ev ? ` · ${ev.name}!` : ''}${hungry() ? ' · Hungry' : ''}`;
   if (ranch) ranch.hungry = hungry();
+  if (!$('rn-abil').hidden) renderAbilities();
   $('rn-actions').innerHTML = Array.from({ length: ACTIONS_PER_DAY }, (_, i) => `<i class="${i < actionsLeft ? 'on' : ''}"></i>`).join('');
   ($('rn-fatigue') as HTMLElement).style.width = `${Math.round(fatigue)}%`;
   ranchCups();
@@ -2880,6 +2904,7 @@ function enterRanch(): void {
     (window as unknown as { __ranch: Ranch }).__ranch = ranch; // handy for testing in the console
   }
   portalActions = -1;
+  togglePop(null);
   if (returnAtGate) { returnAtGate = false; ranch.place(2230, 480, 'left'); }
   renderRanchHud();
   ranch.setTimeOfDay((ACTIONS_PER_DAY - actionsLeft) / ACTIONS_PER_DAY, true);
@@ -2983,7 +3008,7 @@ renderMute();
   };
   // Touches that start on a button, panel or sheet belong to that control, not the stick.
   const onControl = (t: EventTarget | null) =>
-    t instanceof Element && !!t.closest('button, a, input, select, .rn-hud, .rn-btns, .rn-sheet, .rn-toast, .rn-use, .rn-mode');
+    t instanceof Element && !!t.closest('button, a, input, select, .rn-hud, .rn-btns, .rn-pop, .rn-sheet, .rn-toast, .rn-use, .rn-mode');
   stage.addEventListener('pointerdown', (e) => {
     if (id !== null || !ranch || ranch.tapMode || !onRanch() || !$('rn-sheet').hidden) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
