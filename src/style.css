@@ -556,6 +556,13 @@ button.small { height: 36px; font-size: 13px; padding: 0 12px; border-radius: 10
 /* ---------- Breeding barn ---------- */
 #breed { max-width: 560px; margin: 0 auto; padding: 18px 16px 40px; padding-top: max(18px, env(safe-area-inset-top)); }
 .br-list { display: grid; gap: 8px; margin: 8px 0 14px; }
+.br-drop { margin: 10px 0 14px; }
+.br-drop > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border: 3px solid var(--ink); border-radius: 14px; background: #FFF4C9; cursor: pointer; list-style: none; text-align: left; }
+.br-drop > summary::-webkit-details-marker { display: none; }
+.br-drop > summary b, .br-drop > summary small { display: block; }
+.br-drop > summary small { font-weight: 700; color: var(--ink-soft); }
+.br-drop > summary::after { content: '▾'; font-size: 22px; font-weight: 900; line-height: 1; transition: transform .2s; }
+.br-drop[open] > summary::after { transform: rotate(180deg); }
 .br-row { display: grid; grid-template-columns: 60px 1fr; gap: 10px; align-items: center; text-align: left; padding: 8px 10px; border-radius: 14px; border: 3px solid var(--ink); background: var(--paper); cursor: pointer; box-shadow: 0 4px 0 rgba(43,33,24,0.2); }
 .br-row:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(43,33,24,0.2); }
 .br-face svg { display: block; border-radius: 50%; }

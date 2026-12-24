@@ -35,7 +35,6 @@ export interface HomeOpts {
   /** The active horse, for My Stable and the Continue button. */
   live: () => Omit<HorseSummary, 'id' | 'active'>;
   summaries: () => HorseSummary[];
-  hallCount: () => number;
   hasHorse: () => boolean;
   /** Still breeding the first two horses (no random horses yet). */
   mustBreed: () => boolean;
@@ -46,7 +45,7 @@ export interface HomeOpts {
   onIntro: () => void;
   onBackup: () => void;
   onSwitch: (id: string) => void;
-  /** Fill an empty stall: a random horse, or breed from the Hall. Returns an error to show, if any. */
+  /** Fill an empty stall: breed a foal (always offered), or a random horse. Returns an error to show, if any. */
   onNewHorse: (kind: 'random' | 'breed') => string | void;
 }
 
@@ -163,8 +162,7 @@ export function runHome(root: HTMLElement, o: HomeOpts): { refresh: () => void }
       <div class="hm-hcard empty">
         <span class="hm-face hm-stall">🚪</span>
         <span class="hm-hinfo"><b>Empty stall</b><small>${o.mustBreed() ? 'Breed a foal to fill it' : 'Bring in a new horse'}</small></span>
-        <span class="hm-two">${o.mustBreed() ? '<button class="big go small-btn" data-new="breed">Breed a foal</button>'
-          : `<button class="big go small-btn" data-new="random">Random horse</button>${o.hallCount() ? '<button class="big ghost small-btn" data-new="breed">Breed</button>' : ''}`}</span>
+        <span class="hm-two"><button class="big go small-btn" data-new="breed">Breed a foal</button>${o.mustBreed() ? '' : '<button class="big ghost small-btn" data-new="random">Random horse</button>'}</span>
       </div>`).join('');
     let locked = '';
     if (p.slots < MAX_SLOTS) {
@@ -249,7 +247,7 @@ export function runHome(root: HTMLElement, o: HomeOpts): { refresh: () => void }
     { ico: '⚔️', title: 'Rivals', text: 'Baron Blackthorn, Lady Starling, Ironclad Duke and Whirlwind Wren climb the ladder with you. They show up in some races and all of the big ones. Your head-to-head record is kept.' },
     { ico: '🎟️', title: 'Entry fees and entering up', text: 'Higher classes and big races charge an entry fee. Feeling brave? Enter up a class for bigger prizes; a win counts double toward moving up.' },
     { ico: '🏆', title: 'Hall of Fame', text: 'After 25 races your horse retires with a card. Share its code or QR so family can add it to their Hall too.' },
-    { ico: '🧬', title: 'Breeding', text: 'Pair a retiree with a visiting horse or another Hall horse. Foals inherit coats, markings, stats and star traits. Champion ancestors lift hidden peaks.' },
+    { ico: '🧬', title: 'Breeding', text: 'Breed a foal for any empty stall. Use your own retired horses, visiting horses, or one of each. Foals inherit coats, markings, stats and star traits. Champion ancestors lift hidden peaks.' },
     { ico: '🐎', title: 'Your stable', text: `You start with 2 empty stalls and breed your first 2 horses, one at a time, from visiting horses. Earn a free stall after ${FREE_HORSE_RACES} races, or buy one for ${hd(NEW_HORSE_COST)}. Up to ${MAX_SLOTS} horses.` },
     { ico: '👪', title: 'Family Race and Big Screen', text: 'Family Race: everyone races from their own phone. Big Screen: show the race on a TV or computer and steer from your phone.' },
     { ico: '🛍️', title: 'The Shop', text: 'Spend Horse Dollars on ribbon colors, saddle pads, silks patterns and barn decor.' },
