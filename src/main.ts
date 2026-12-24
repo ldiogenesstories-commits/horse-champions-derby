@@ -1656,7 +1656,7 @@ function openGrooming(from: Screen = onRanch() ? 'ranch' : 'stable'): void {
     done: { brush: g.brush, hooves: g.hooves, wash: g.wash || washDay === day },
     masks: ownedMasks(),
     outfits,
-    backLabel: from === 'ranch' ? '← Out to the ranch' : 'Back to stable',
+    backLabel: from === 'ranch' ? '← Out to the ranch' : '← Back to stable',
     onLook: (l) => {
       look = l;
       player.look = l;
