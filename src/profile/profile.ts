@@ -16,8 +16,8 @@ const NEXT_KEY = 'hcd-next-screen';
 export const PRIZES = [25_000, 10_000, 6_000, 2_000, 2_000];
 /** Event races pay this much more. */
 export const EVENT_BONUS = 1.5;
-/** A new horse costs the same as four wins. */
-export const NEW_HORSE_COST = PRIZES[0] * 4;
+/** What each extra stall costs, in the order you buy them. The free stall doesn't count. */
+export const STALL_COSTS = [100_000, 200_000, 300_000, 500_000, 500_000];
 export const START_SLOTS = 2;
 export const MAX_SLOTS = 8;
 /** One free horse once you've raced this many times (all horses together). */
@@ -111,8 +111,13 @@ export function claimFreeHorse(): boolean {
   changed();
   return true;
 }
+/** Price of the next stall: it climbs with each one bought. */
+export function nextStallCost(): number {
+  const bought = Math.max(0, profile.slots - START_SLOTS - (profile.freeHorseClaimed ? 1 : 0));
+  return STALL_COSTS[Math.min(bought, STALL_COSTS.length - 1)];
+}
 export function buyHorseSlot(): boolean {
-  if (profile.slots >= MAX_SLOTS || !spend(NEW_HORSE_COST)) return false;
+  if (profile.slots >= MAX_SLOTS || !spend(nextStallCost())) return false;
   profile.slots++;
   changed();
   return true;

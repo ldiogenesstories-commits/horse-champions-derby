@@ -1,6 +1,6 @@
 // Headless breeding check: genetics, star traits, premier partner, limits.
 import { makeRng } from '../src/sim/rng';
-import { visitingPartners, breedFoal, coatChances, homeFoalsLeft, HOME_FOAL_LIMIT } from '../src/career/breeding';
+import { visitingPartners, premierTotal, breedFoal, coatChances, homeFoalsLeft, HOME_FOAL_LIMIT } from '../src/career/breeding';
 import { coatOdds, genesOf, visibleCoat } from '../src/sim/genetics';
 import type { HorseDef } from '../src/sim/types';
 
@@ -71,6 +71,16 @@ for (let i = 0; i < 500; i++) {
   if (part.horse.sparks!.some((k) => f.sparks!.includes(k))) inherit++;
 }
 check(inherit === 500, `premier foal always inherits the partner's star (${inherit}/500)`);
+
+// Premier first parent, and two premier parents
+let inheritA = 0, either = 0;
+for (let i = 0; i < 500; i++) {
+  const m = visitingPartners(i + 101, 'mare')[3].horse, st = visitingPartners(i, 'stallion');
+  if (breedFoal(m, st[0].horse, 'F', i, { a: true, b: false }).sparks!.some((k) => m.sparks!.includes(k))) inheritA++;
+  if (breedFoal(m, st[3].horse, 'F', i, { a: true, b: true }).sparks!.some((k) => m.sparks!.includes(k) || st[3].horse.sparks!.includes(k))) either++;
+}
+check(inheritA === 500 && either === 500, `a premier mother passes on her star, and so does a premier pair (${inheritA}, ${either} of 500)`);
+check(premierTotal({ a: false, b: false }) === 0 && premierTotal({ a: true, b: false }) === 75_000 && premierTotal({ a: false, b: true }) === 75_000 && premierTotal({ a: true, b: true }) === 275_000, 'premier parents cost 75K, or 275K for two');
 
 // Limits
 const h = base('H', 'bay');
