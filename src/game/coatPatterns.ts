@@ -35,6 +35,16 @@ function star(g: CanvasRenderingContext2D, x: number, y: number, r: number, poin
   g.closePath(); g.fill();
 }
 
+/** A soft round-cornered blot, for spots and patches. */
+function blot(g: CanvasRenderingContext2D, x: number, y: number, r: number, rng: () => number): void {
+  const n = 9, off = Array.from({ length: n }, () => 0.78 + rng() * 0.4);
+  const at = (i: number): [number, number] => { const a = (i / n) * Math.PI * 2, q = r * off[((i % n) + n) % n]; return [x + Math.cos(a) * q, y + Math.sin(a) * q * 0.9]; };
+  const mid = (i: number): [number, number] => { const p = at(i), q = at(i + 1); return [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; };
+  g.beginPath(); g.moveTo(...mid(0));
+  for (let i = 1; i <= n; i++) g.quadraticCurveTo(...at(i), ...mid(i));
+  g.closePath(); g.fill();
+}
+
 /** Where the eyes, nose and mouth are: patterns stay off it so the horse's expression reads. */
 const FACE: Record<PuppetView, [number, number, number, number] | null> = { side: [-740, -390, 215, 215], front: [0, -300, 150, 330], back: null };
 const onFace = (view: PuppetView, x: number, y: number): boolean => { const f = FACE[view]; return !!f && ((x - f[0]) / f[2]) ** 2 + ((y - f[1]) / f[3]) ** 2 < 1; };
@@ -55,18 +65,24 @@ function grid(rng: () => number, step: number, wobble: number): { cols: number; 
 }
 
 export const PATTERNS: Record<PatternId, CoatPattern> = {
-  // A quilt of felt scraps with cream stitching along the seams.
+  // A quiet quilt: big felt scraps in shades of the horse's own coat, with one or two accents.
   patchwork: {
     id: 'patchwork', name: 'Patchwork', base: (c) => c,
     paint: (g, c, view, rng) => {
-      const step = 168;
-      const { cols, rows, pt } = grid(rng, step, 0.42);
-      const scraps = [c.body, mix(c.body, '#FFFFFF', 0.28), '#E3B04B', '#C8553D', '#4F8A8B', '#EADBC0', '#7D9B62', '#8C5A7C'];
+      const step = 235;
+      const { cols, rows, pt } = grid(rng, step, 0.3);
+      // Light coats need deeper scraps and darker thread to show the quilt at all.
+      const light = bright(c.body) > 135;
+      const thread = light ? 'rgba(110,72,40,0.75)' : 'rgba(255,246,224,0.8)';
+      const own = light ? [c.body, mix(c.body, '#FFFFFF', 0.45), mix(c.body, '#7A4A28', 0.38), mix(c.body, '#7A4A28', 0.18)]
+        : [c.body, mix(c.body, '#FFFFFF', 0.2), mix(c.body, c.shade, 0.55), mix(c.body, '#EADBC0', 0.45)];
+      // Accents are softened toward the coat, so they sit in it instead of shouting.
+      const scraps = [...own, ...own, mix('#6E8F8C', c.body, 0.25), mix(light ? '#B5654A' : '#D9B36A', c.body, 0.25)];
       let last = -1;
       const above: number[] = [];
       for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
         let k = Math.floor(rng() * scraps.length);
-        while (k === last || k === above[i]) k = (k + 1) % scraps.length;
+        while (scraps[k] === scraps[last] || scraps[k] === scraps[above[i]]) k = (k + 1) % scraps.length;
         last = k; above[i] = k;
         g.fillStyle = scraps[k]; g.strokeStyle = scraps[k]; g.lineWidth = 3;
         g.beginPath(); g.moveTo(...pt(i, j)); g.lineTo(...pt(i + 1, j)); g.lineTo(...pt(i + 1, j + 1)); g.lineTo(...pt(i, j + 1)); g.closePath(); g.fill(); g.stroke();
@@ -77,14 +93,14 @@ export const PATTERNS: Record<PatternId, CoatPattern> = {
         for (let i = 0; i <= cols; i++) for (let j = 0; j < rows; j++) { const p = pt(i, j), q = pt(i, j + 1); g.moveTo(p[0] + dx, p[1]); g.lineTo(q[0] + dx, q[1]); }
         g.stroke();
       };
-      g.lineWidth = 7; g.strokeStyle = 'rgba(43,33,24,0.55)'; seams(0);
-      g.setLineDash([17, 13]); g.lineCap = 'round'; g.lineWidth = 6; g.strokeStyle = '#FFF6E0'; seams(11);
+      g.lineWidth = 5; g.strokeStyle = 'rgba(43,33,24,0.35)'; seams(0);
+      g.setLineDash([17, 13]); g.lineCap = 'round'; g.lineWidth = 4.5; g.strokeStyle = thread; seams(10);
       g.setLineDash([]);
       // A calmer face: the horse's own colour with a single patch, so its expression still reads.
       clearFace(g, view, c.body);
       if (view === 'side') { g.fillStyle = c.body; g.fillRect(-900, -640, 370, 270); }
       if (view === 'side') {
-        g.fillStyle = '#E3B04B'; g.strokeStyle = '#FFF6E0'; g.lineWidth = 6; g.lineCap = 'round';
+        g.fillStyle = mix(c.body, '#EADBC0', 0.45); g.strokeStyle = thread; g.lineWidth = 4.5; g.lineCap = 'round';
         g.beginPath(); g.moveTo(-640, -560); g.lineTo(-545, -535); g.lineTo(-540, -385); g.lineTo(-625, -372); g.closePath(); g.fill();
         g.setLineDash([15, 12]); g.stroke(); g.setLineDash([]);
       }
@@ -97,19 +113,20 @@ export const PATTERNS: Record<PatternId, CoatPattern> = {
       flood(g, c.body);
       const snow = '#FFFDF6';
       g.fillStyle = snow;
-      // One clean blanket with a soft edge.
       if (view === 'side') {
-        g.beginPath(); g.moveTo(-10, -420);
-        g.bezierCurveTo(-60, -150, 0, -20, 90, 40); g.bezierCurveTo(170, 100, 190, 250, 300, 262); g.bezierCurveTo(420, 270, 520, 200, 560, 60); g.lineTo(560, -420);
+        g.beginPath(); g.moveTo(-60, -420);
+        g.bezierCurveTo(-120, -150, -60, 40, 60, 70); g.bezierCurveTo(130, 190, 170, 330, 300, 330); g.bezierCurveTo(420, 330, 520, 260, 560, 100); g.lineTo(560, -420);
         g.closePath(); g.fill();
-      } else if (view === 'back') {
-        flood(g, snow); g.fillStyle = c.body; g.fillRect(BOX.x, 330, BOX.w, BOX.h);
-      }
-      // A few round spots, well apart.
+        // Drifted, flaky edge.
+        for (let n = 0; n < 64; n++) { const t = rng(); const x = -90 + t * 430, y = t < 0.3 ? -190 + (t / 0.3) * 250 : 60 + (t - 0.3) * 400; blot(g, x + (rng() - 0.5) * 100, y + (rng() - 0.5) * 100, 7 + rng() * 17, rng); }
+      } else if (view === 'back') flood(g, snow);
+      else for (let n = 0; n < 60; n++) blot(g, -260 + rng() * 520, -420 + rng() * 900, 6 + rng() * 14, rng);
       g.fillStyle = c.shade;
-      const spots: [number, number, number][] = view === 'side' ? [[70, -120, 22], [165, -165, 17], [150, -50, 27], [255, -95, 21], [235, 30, 24], [330, -30, 17], [310, 130, 21]]
-        : view === 'back' ? [[-190, -120, 26], [-110, 60, 20], [170, -90, 22], [215, 90, 26], [-200, 200, 20]] : [];
-      for (const [x, y, r] of spots) { g.beginPath(); g.ellipse(x, y, r, r * 0.88, 0.3, 0, 7); g.fill(); }
+      if (view !== 'front') for (let n = 0, tries = 0; n < (view === 'side' ? 44 : 60) && tries < 900; tries++) {
+        const x = view === 'side' ? -40 + rng() * 440 : -400 + rng() * 800, y = view === 'side' ? -215 + rng() * 500 : -500 + rng() * 900;
+        if (view === 'side' && y > -40 + (x + 40) * 0.75) continue;
+        blot(g, x, y, 10 + rng() * rng() * 24, rng); n++;
+      }
     },
   },
   // Midnight felt with stitched stars, thickest over the back, and a pale moonlit mane.
