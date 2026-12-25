@@ -39,6 +39,8 @@ export interface HorseDef {
   /** Visible genetics for portraits (later: inherited from sire and dam). */
   coat?: 'bay' | 'chestnut' | 'grey' | 'black' | 'palomino' | 'dapple' | 'roan';
   marking?: 'none' | 'star' | 'blaze' | 'snip';
+  /** A rare coat pattern, drawn over `coat` (see game/coatPatterns.ts). */
+  pattern?: 'patchwork' | 'snowcap' | 'starry' | 'marble' | 'goldstitch' | 'wildflower';
   /** A one-off speckled coat, drawn over `coat`. Only a named rival has one; it is not bred. */
   speckled?: { body: string; shade: string; mane: string; dot: string };
   /** Coat and marking genes (two each); what shows is whichever is dominant. Older horses have none. */
