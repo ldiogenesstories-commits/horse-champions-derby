@@ -49,6 +49,7 @@ import { DEFAULT_JOCKEY, silksBadge, type Jockey } from './game/jockey';
 import { runJockeyRoom } from './training/jockeyRoom';
 import { Broadcast } from './game/broadcast';
 import { Ranch, type Quirk, type Station } from './game/ranch';
+import type { HerdTap } from './game/ranchHerd';
 import { backupCode, backupNow, cleanBackupCode, cleanCardCode, fetchCard, lastBackup, onBackupStatus, peekBackup, publishCard, restoreBackup, restoreUrl, scheduleBackup, claimFoals, newCardCode, syncCards, cleanFamilyCode, familyLink, fetchFamily, leaveFamily, newFamilyCode, pushFamily, setFamilyLink, type FamilyStats } from './net/cloud';
 import { FOAL_LIMIT, homeFoalsLeft, PROTECTED_FOALS, sharedFoalsLeft } from './career/breeding';
 import { scanQR } from './net/scanQR';
@@ -56,7 +57,7 @@ import { showPedigree } from './career/pedigreeView';
 import { playIntro, shouldPlayIntro } from './intro/intro';
 import {
   SAVE_KEY, countRace, recordBest, getProfile, hasHorse, mustBreed, earn, emptySlots, freshSave, initStable, placeNewHorse, prizeFor, spend,
-  summaries, switchTo, takeNextScreen, wallet,
+  stableMates, summaries, switchTo, takeNextScreen, wallet,
 } from './profile/profile';
 import { ownedDecor } from './profile/shop';
 import { decorSVG } from './profile/decor';
@@ -168,8 +169,12 @@ type Screen = 'menu' | 'ranch' | 'family' | 'breed' | 'stable' | 'drill' | 'groo
 let home: 'ranch' | 'stable' = 'ranch';
 let forceBarn = false;
 /** The home menu (built at startup), and whether the current screen was opened from it. */
-let homeMenu: { refresh: () => void } | null = null;
+let homeMenu: ReturnType<typeof runHome> | null = null;
+/** The next trip to the menu lands on My Stable, with a way back to the ranch. */
+let stableFromRanch = false;
 let fromMenu = false;
+/** The Hall of Fame was opened by tapping a champion on the ranch. */
+let hallFromRanch = false;
 const SCREENS: Screen[] = ['menu', 'ranch', 'family', 'breed', 'stable', 'drill', 'groom', 'jockey', 'pre', 'race', 'results', 'retire', 'hall', 'trophy'];
 /** Which scene changes get a transition, and which kind. */
 function transitionFor(from: Screen | undefined, to: Screen): TransitionKind | null {
@@ -210,7 +215,12 @@ function showNow(id: Screen): void {
   if (id === 'results' && prizeDue) coinSound();
   fanfareDue = false;
   prizeDue = false;
-  if (id === 'menu') homeMenu?.refresh();
+  if (id === 'menu' || id === 'ranch') hallFromRanch = false;
+  if (id === 'menu') {
+    if (stableFromRanch) homeMenu?.openStable({ label: 'Ranch', back: () => show('ranch') });
+    else homeMenu?.refresh();
+    stableFromRanch = false;
+  }
   if (id === 'stable' || id === 'ranch') renderStable();
   for (const s of SCREENS) $(s).classList.toggle('active', s === id);
   enterScreen(id);
@@ -1335,6 +1345,7 @@ function foalLine(c: RetiredCard): string {
 function renderHall(): void {
   void refreshCards().then((changed) => { if (changed && document.body.dataset.screen === 'hall') renderHall(); });
   $('hall-breed').hidden = !hall.length;
+  $('hall-back').textContent = hallFromRanch ? '← Out to the ranch' : '← Back to stable';
   $('hall-grid').innerHTML = hall.length
     ? hall.map((c) => `<div class="hall-item">${cardHTML(c)}${foalLine(c)}<button class="ghost small hall-tree" data-tree="${esc(c.code)}">Family tree</button></div>`).join('')
     : `<p class="muted">No retired horses yet. Finish a ${CAREER_RACES}-race career, or add a card from family and friends.</p>`;
@@ -2738,7 +2749,7 @@ $('st-web').addEventListener('click', () => {
   stableMsg("Willa scurries off to work! Her new word will be ready after your next race.");
   save();
 });
-$('hall-back').addEventListener('click', () => { if (fromMenu) { fromMenu = false; show('menu'); } else show(activeRetired() ? 'retire' : 'stable'); });
+$('hall-back').addEventListener('click', () => { if (hallFromRanch) { hallFromRanch = false; show('ranch'); } else if (fromMenu) { fromMenu = false; show('menu'); } else show(activeRetired() ? 'retire' : 'stable'); });
 $('card-find').addEventListener('click', () => void findCard(($('card-code') as HTMLInputElement).value));
 $('card-code').addEventListener('keydown', (e) => { if ((e as KeyboardEvent).key === 'Enter') void findCard(($('card-code') as HTMLInputElement).value); });
 $('card-add').addEventListener('click', () => {
@@ -2816,6 +2827,7 @@ function ranchToast(text: string, warn = false): void {
   const t = $('rn-toast');
   t.textContent = text;
   t.classList.toggle('warn', warn);
+  t.classList.remove('low');
   t.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => { t.hidden = true; }, Math.max(2600, text.length * 55));
@@ -3043,6 +3055,26 @@ for (const b of document.querySelectorAll<HTMLButtonElement>('.greet[data-rg]'))
 });
 $('rn-greet-skip').addEventListener('click', () => { greeted = true; finishGreet(null, null); });
 
+// Tapping the paddock or a visiting champion asks one question, nothing more.
+let askGo = (): void => {};
+function closeAsk(): void { $('rn-ask').hidden = true; }
+function askHerd(tap: HerdTap): void {
+  if (!$('rn-sheet').hidden) return;
+  const visitor = tap.kind === 'visitor';
+  $('rn-ask-t').textContent = visitor ? tap.name : tap.count ? 'Switch horses?' : 'Room for more horses';
+  $('rn-ask-p').textContent = visitor ? 'Back for a visit. See all your retired horses?' : tap.count ? 'See everyone in your stable and pick who to ride.' : 'Your other horses will graze here.';
+  $('rn-ask-go').textContent = visitor ? 'Hall of Fame' : 'My Stable';
+  askGo = visitor
+    ? () => { hallFromRanch = true; renderHall(); }
+    : () => { stableFromRanch = true; show('menu'); };
+  $('rn-ask').hidden = false;
+}
+$('rn-ask-no').addEventListener('click', closeAsk);
+$('rn-ask-go').addEventListener('click', () => { closeAsk(); askGo(); });
+document.addEventListener('pointerdown', (e) => {
+  if (e.target instanceof Element && !e.target.closest('#rn-ask')) closeAsk();
+}, { capture: true });
+
 function enterRanch(): void {
   if (!ranch) {
     ranch = new Ranch($('rn-stage'), {
@@ -3057,6 +3089,8 @@ function enterRanch(): void {
       onHoof: (g) => hoofClop(g),
       onCheckIn: checkIn,
       onPickup: pickup,
+      onVisitor: (name) => { if ($('rn-toast').hidden) { ranchToast(`${name} is back for a visit!`); $('rn-toast').classList.add('low'); } },
+      onHerd: askHerd,
     });
     setSteering(localStorage.getItem('hcd-ranch-tap') === '1');
     (window as unknown as { __ranch: Ranch }).__ranch = ranch; // handy for testing in the console
@@ -3067,9 +3101,17 @@ function enterRanch(): void {
   renderRanchHud();
   ranch.setTimeOfDay((ACTIONS_PER_DAY - actionsLeft) / ACTIONS_PER_DAY, true);
   ranch.setDigSpot(digDay === day ? null : hashSeed(`${player.id}:dig:${day}`));
-  void ranch.setRetired(hall.filter((c) => !c.guest).map((c) => ({ def: c.horse, look: c.look })));
   ranchCups();
-  void ranch.setHorse(player, look).then(() => { startGreetMoment(); maybeHerald(); });
+  closeAsk();
+  // Your own horse first, then the ones in the background.
+  void ranch.setHorse(player, look).then(() => {
+    startGreetMoment(); maybeHerald();
+    ranch!.setRetired(hall.filter((c) => !c.guest).map((c) => ({ id: c.code, def: c.horse, look: c.look })));
+    void ranch!.setStable(stableMates().map((m) => {
+      const def = m.horse as unknown as HorseDef;
+      return { id: m.id, def, look: m.look as Look | undefined, foal: def.stage === 'newborn' || def.stage === 'foal' };
+    }));
+  });
   ranch.start();
   const msg = $('st-msg').textContent ?? '';
   if (msg && msg !== toasted) ranchToast(msg, $('st-msg').classList.contains('warn'));

@@ -5,6 +5,7 @@
 import type { HorseDef } from '../sim/types';
 import type { Look } from './horseBody';
 import { puppetBackFrames, puppetFrames, puppetFrontFrames, type MoodMode } from './puppet';
+import { RanchHerd, type HerdHorse, type HerdTap } from './ranchHerd';
 import { RanchLife, type Perch } from './ranchLife';
 import { critterSound, knock, splash } from './sfx';
 import { drawArt, drawSway, ranchImg, ready, type RanchArt } from './ranchArt';
@@ -18,6 +19,10 @@ const W = 2400;
 const D = 900;
 const TILT = 0.6; // how much depth is squashed on screen (high three-quarter view)
 const TOP = 230; // backdrop height above the back fence, in screen-world units
+/** The two layers of rolling hills: base height, size, wave length, wave start. */
+const FAR_HILL = [TOP - 70, 70, 0.004, 0] as const;
+const NEAR_HILL = [TOP - 30, 50, 0.007, 2] as const;
+const hillY = (x: number, base: number, amp: number, f: number, ph: number): number => base - Math.sin(x * f + ph) * amp * 0.5 - Math.sin(x * f * 2.3 + ph) * amp * 0.2;
 const FENCE = { x0: 50, x1: 2350, y0: 70, y1: 870 };
 const HORSE_R = 34;
 
@@ -93,6 +98,10 @@ export interface RanchHooks {
   onCheckIn?(): void;
   /** The horse ran through a paper star or heart. */
   onPickup?(kind: 'star' | 'heart'): void;
+  /** A retired champion has come into view on the hills. */
+  onVisitor?(name: string): void;
+  /** The paddock or a visiting champion was tapped. */
+  onHerd?(tap: HerdTap): void;
 }
 
 // Sky through the day: sunrise, late morning, afternoon, golden evening (top, horizon).
@@ -220,6 +229,12 @@ export class Ranch {
       const sy = (e.clientY - rect.top) / this.k + this.camY;
       this.target = { x: sx, y: (sy - TOP) / TILT };
     });
+    // With a mouse: a pointing hand over anything in the background you can tap.
+    this.canvas.addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'mouse' || e.buttons) return;
+      const rect = this.canvas.getBoundingClientRect();
+      this.canvas.style.cursor = this.herd.hit((e.clientX - rect.left) / this.k + this.camX, (e.clientY - rect.top) / this.k + this.camY) ? 'pointer' : '';
+    });
     window.addEventListener('keydown', this.onKey);
     window.addEventListener('keyup', this.onKey);
     // Double-tap the horse to Check In (works with either steering mode).
@@ -251,7 +266,13 @@ export class Ranch {
     const rect = this.canvas.getBoundingClientRect();
     const wx = (clientX - rect.left) / this.k + this.camX;
     const wsy = (clientY - rect.top) / this.k + this.camY;
-    return this.life.tap(wx, wsy, (y) => this.sy(y));
+    if (this.life.tap(wx, wsy, (y) => this.sy(y))) return true;
+    // Your own horse is in front of the paddock: that tap is for it.
+    const hy = this.sy(this.y);
+    if (Math.abs(wx - this.x) < 70 && wsy < hy + 20 && wsy > hy - 130) return false;
+    const herd = this.moment ? null : this.herd.hit(wx, wsy);
+    if (herd) this.hooks.onHerd?.(herd);
+    return !!herd;
   }
 
   /** Which barn friends are out on the ranch. */
@@ -346,43 +367,10 @@ export class Ranch {
   /** Bring a wild visitor (butterflies, songbirds, a rabbit) over right now. */
   surpriseVisit(): void { this.life.visit(); }
 
-  // ---------- Retired horses grazing in the far pasture (scenery only) ----------
-  private grazers: { img: HTMLCanvasElement; alt: HTMLCanvasElement; x: number; ph: number; flip: boolean }[] = [];
-  private grazerKey = '';
-  async setRetired(list: { def: HorseDef; look?: Look }[]): Promise<void> {
-    const pick = list.slice(0, 4);
-    const key = JSON.stringify(pick.map((h) => [h.def.name, h.def.coat, h.def.marking, h.def.color]));
-    if (key === this.grazerKey) return;
-    this.grazerKey = key;
-    const spots = [760, 1030, 1560, 1880];
-    const out = await Promise.all(pick.map(async (h, i) => {
-      const [[graze], [stand]] = await Promise.all([
-        puppetFrames(h.def, null, 1, 150, { mode: 'graze', look: h.look }),
-        puppetFrames(h.def, null, 1, 150, { mode: 'stand', look: h.look }),
-      ]);
-      return { img: graze, alt: stand, x: spots[i], ph: i * 2.3, flip: i % 2 === 1 };
-    }));
-    if (key === this.grazerKey) this.grazers = out;
-  }
-  private drawGrazers(g: CanvasRenderingContext2D, t: number, x0: number, x1: number): void {
-    if (!this.grazers.length) return;
-    // A strip of far pasture with its own little fence, just behind ours.
-    const y = TOP + 34;
-    for (const h of this.grazers) {
-      const wander = Math.sin(t * 0.05 + h.ph) * 40;
-      const x = h.x + wander;
-      if (x < x0 - 60 || x > x1 + 60) continue;
-      const up = Math.sin(t * 0.3 + h.ph) > 0.6; // now and then it lifts its head
-      const img = up ? h.alt : h.img;
-      const w = 64; const hgt = w * img.height / img.width;
-      g.save(); g.globalAlpha = 0.92;
-      g.fillStyle = 'rgba(43,33,24,.12)'; g.beginPath(); g.ellipse(x, y, 22, 4, 0, 0, Math.PI * 2); g.fill();
-      g.translate(x, y);
-      if (h.flip !== (Math.cos(t * 0.05 + h.ph) < 0)) g.scale(-1, 1);
-      g.drawImage(img, -w / 2, -hgt * 0.93, w, hgt);
-      g.restore();
-    }
-  }
+  // ---------- Background horses: your other horses in the paddock, retired champions on the far hills ----------
+  private herd = new RanchHerd(TOP, (x) => hillY(x, ...FAR_HILL), (x) => hillY(x, ...NEAR_HILL), (name) => this.hooks.onVisitor?.(name));
+  setStable(list: HerdHorse[]): Promise<void> { return this.herd.setStable(list); }
+  setRetired(list: HerdHorse[]): void { this.herd.setRetired(list); }
 
   // ---------- The Trophy Room: an open felt pavilion with the big-race cups on show ----------
   private cups: { name: string; won: number }[] = [];
@@ -966,6 +954,7 @@ export class Ranch {
     this.tod += (this.todTarget - this.tod) * Math.min(1, dt * 0.6);
     { const near = Math.hypot(this.x - 330, (this.y - 230) * 1.2) < 300 ? 1 : 0; this.barnOpen += (near - this.barnOpen) * Math.min(1, dt * 2.2); }
     this.life.tod = this.tod;
+    this.herd.update(dt, [this.camX, this.camX + this.canvas.clientWidth / this.k], !!this.scene || this.moment);
     const grazing = !this.jump && !this.scene && !this.wading && this.still > 3.5 && this.gait === 'stand' && this.facing !== 'back';
     const lv = this.life.update(dt, { x: this.x, y: this.y, speed: this.speed, heading: this.heading, facing: this.facing, moving: this.speed > 20 && !this.scene, grazing, lift: this.jump ? Math.sin(Math.PI * Math.min(1, this.jump.t / this.jump.dur)) * this.jump.h : 0, tilt: this.jump && (this.facing === 'left' || this.facing === 'right') ? (this.facing === 'right' ? -1 : 1) * Math.cos(Math.PI * this.jump.t / this.jump.dur) * 0.22 : 0, flip: this.facing === 'left' || (grazing && this.facing === 'front' && this.heading > Math.PI / 2) });
     if (lv.goTo && !this.scene) this.target = { x: lv.goTo.x, y: lv.goTo.y + 30 };
@@ -1044,8 +1033,9 @@ export class Ranch {
       this.cloud(g, cx, cl.y, cl.s);
     }
     // Rolling hills in layers.
-    this.hills(g, x0, x1, TOP - 70, 70, '#B9D3A4', 0.004, 0);
-    this.hills(g, x0, x1, TOP - 30, 50, '#9CC48C', 0.007, 2);
+    this.hills(g, x0, x1, FAR_HILL, '#B9D3A4');
+    this.herd.drawVisitors(g, t, x0, x1);
+    this.hills(g, x0, x1, NEAR_HILL, '#9CC48C');
     // Distant tree line.
     for (let x = 30; x < W; x += 140) if (x > x0 - 80 && x < x1 + 80 && (x / 140) % 3 !== 1) this.paperTree(g, x + ((x * 7) % 50), TOP - 6, 0.45, '#6FA46A');
     // Pasture.
@@ -1070,7 +1060,7 @@ export class Ranch {
     this.drawPond(g, t);
     // Shadows on the ground (tree shade, under the horse).
     drawArt(g, 'shade', 1300, this.sy(300) + 58, 380, 1, 0.34);
-    this.drawGrazers(g, t, x0, x1);
+    this.herd.drawPaddock(g, t, x0, x1);
     // Back fence.
     this.fenceRun(g, FENCE.x0, FENCE.x1, FENCE.y0, x0, x1, null);
     // Side fences (the right one has the training gate).
@@ -1223,10 +1213,11 @@ export class Ranch {
     g.beginPath(); g.arc(x, y, 22 * s, Math.PI * 0.5, Math.PI * 1.5); g.arc(x + 26 * s, y - 14 * s, 26 * s, Math.PI, Math.PI * 2); g.arc(x + 56 * s, y, 20 * s, Math.PI * 1.5, Math.PI * 0.5); g.closePath(); g.fill(); g.stroke();
   }
 
-  private hills(g: CanvasRenderingContext2D, x0: number, x1: number, base: number, amp: number, col: string, f: number, ph: number): void {
+  private hills(g: CanvasRenderingContext2D, x0: number, x1: number, hill: typeof FAR_HILL | typeof NEAR_HILL, col: string): void {
+    const [base, amp, f, ph] = hill;
     g.fillStyle = col; g.strokeStyle = 'rgba(43,33,24,.2)'; g.lineWidth = 2;
     g.beginPath(); g.moveTo(x0, base + amp);
-    for (let x = x0; x <= x1; x += 20) g.lineTo(x, base - Math.sin(x * f + ph) * amp * 0.5 - Math.sin(x * f * 2.3 + ph) * amp * 0.2);
+    for (let x = x0; x <= x1; x += 20) g.lineTo(x, hillY(x, base, amp, f, ph));
     g.lineTo(x1, base + amp + 60); g.lineTo(x0, base + amp + 60); g.closePath(); g.fill(); g.stroke();
   }
 
