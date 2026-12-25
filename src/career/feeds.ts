@@ -42,6 +42,9 @@ export const FOODS: Record<FoodId, Food> = {
   pumpkin: { name: 'Pumpkin', ico: '🎃', effect: 'Fatigue −25, Trust +1', tier: 'event', event: 'Harvest' },
 };
 
+/** Strong foods that speed up training: a horse can have one of these a week, bought or earned. */
+export const TRAINING_FOODS: FoodId[] = ['goldenOats', 'molasses', 'brittle'];
+
 const ALL = Object.keys(FOODS) as FoodId[];
 const byTier = (t: Tier) => ALL.filter((f) => FOODS[f].tier === t);
 

@@ -15,6 +15,8 @@ export interface Member {
   ride?: unknown; // plan + condition for the race
   jockey?: unknown;
   joinedAt: number;
+  /** Family race rule: may horses that ate a bought training food enter? The host's setting counts; everyone carries a copy. */
+  paidOk?: boolean;
 }
 
 export type Msg = { type: string; from: string; [k: string]: unknown };
