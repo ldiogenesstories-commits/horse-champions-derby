@@ -5,7 +5,7 @@ import type { HorseDef } from '../sim/types';
 import { portraitSVG } from '../game/portrait';
 import type { RetiredCard } from './career';
 import { tierOf } from '../sim/growth';
-import { breedFoal, coatChances, homeFoalsLeft, HOME_FOAL_LIMIT, lineagePerks, outlook, PREMIER_COST, premierTotal, SECOND_PREMIER_COST, sexOf, SHARED_FOAL_LIMIT, suggestName, visitingPartners, type Partner } from './breeding';
+import { breedFoal, coatChances, FOAL_LIMIT, homeFoalsLeft, lineagePerks, outlook, PREMIER_COST, premierTotal, SECOND_PREMIER_COST, sexOf, suggestName, visitingPartners, type Partner } from './breeding';
 import { carriedCoat } from '../sim/genetics';
 import { arcHint } from '../sim/arc';
 import { hd } from '../game/money';
@@ -26,8 +26,9 @@ const tierChips = (h: HorseDef) => `<span class="tiers">${STAT_LABEL.map(([k, l]
 }).join('')}</span>`;
 /** What the short names on the horse rows stand for. (Tapping a row picks that horse, so the key sits above the list.) */
 const abilityKey = `<details class="br-key"><summary>What do the abilities mean?</summary><dl>${STAT_LABEL.map(([k, l]) => `<dt>${SHORT[k]}</dt><dd><b>${l}.</b> ${ABILITY_TIP[k]}</dd>`).join('')}</dl></details>`;
-/** "Foals: 1/3 home" for horses raised here; scanned-in horses share a limit of 4 across all ranches. */
-const foalsNote = (c: RetiredCard) => (c.guest ? `Shared foals: up to ${SHARED_FOAL_LIMIT} across all ranches` : `Foals: ${c.horse.foals ?? 0}/${HOME_FOAL_LIMIT}`);
+/** Your own horses: foals left out of 6. Friends' horses: one foal per code. */
+const foalsNote = (c: RetiredCard) => (c.guest ? (c.codeUsed ? 'Code used. Ask for a new one' : c.sharedLeft === 0 ? 'No foals left to share' : '1 foal with this code')
+  : `${homeFoalsLeft(c.horse, c.sharedFoals)} of ${FOAL_LIMIT} foals left`);
 const sexIcon = (h: HorseDef) => (sexOf(h) === 'mare' ? '♀ Mare' : '♂ Stallion');
 
 export function runBreeding(root: HTMLElement, o: {
@@ -39,9 +40,14 @@ export function runBreeding(root: HTMLElement, o: {
   wallet?: () => number;
   onDone: (foal: HorseDef, used: { parent: RetiredCard; partnerCard?: RetiredCard; premierCost: number }) => void | string | Promise<void | string>;
   onBack: () => void;
+  /** Look up a friend's horse by code or QR link. Returns the card, or a message to show. */
+  findFriend: (input: string) => Promise<{ card?: RetiredCard; msg: string }>;
+  /** Keep a found horse in the Hall as a guest. */
+  addGuest: (c: RetiredCard) => RetiredCard;
+  scan: () => Promise<string | null>;
 }): void {
-  /** Already had all its home foals. */
-  const spent = (c: RetiredCard) => !c.guest && homeFoalsLeft(c.horse) === 0;
+  /** Can't be bred right now. */
+  const spent = (c: RetiredCard) => (c.guest ? !!c.codeUsed || c.sharedLeft === 0 : homeFoalsLeft(c.horse, c.sharedFoals) === 0);
   let parent: RetiredCard | undefined = o.hall.find((c) => c.code === o.preselect && !spent(c));
   let partner: HorseDef | undefined;
   let premier = false; // the partner is a Premier Partner
@@ -80,6 +86,35 @@ export function runBreeding(root: HTMLElement, o: {
     return row(v.horse, data, `${v.note} ${v.record}. <b class="br-cost">${hd(cost)}</b> <small>${already ? 'A second premier parent costs more. ' : ''}${why}</small>`, { premier: true, off: !ok });
   };
 
+  /** Type or scan a friend's code without leaving the barn. */
+  const friendBox = `<details class="br-drop br-friend"><summary><span><b>Use a friend's horse</b><small>Type its code or scan its QR</small></span></summary>
+    <div class="br-friend-in"><div class="rename-row"><input id="br-code" placeholder="HCD-XXXX-XXXX" maxlength="80" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Friend's horse code"><button class="big go" id="br-find">Find</button></div>
+    <button class="big ghost" id="br-scan">Scan QR</button>
+    <p class="muted" id="br-fmsg" aria-live="polite">Each code is good for one foal. The owner gets a new code after that.</p><div class="br-list" id="br-found"></div></div></details>`;
+  function wireFriend(want: 'mare' | 'stallion' | null, pick: (c: RetiredCard) => void): void {
+    const input = $('br-code') as HTMLInputElement;
+    const msg = (t: string) => { const m = root.querySelector('#br-fmsg'); if (m) m.textContent = t; };
+    const find = async (text: string): Promise<void> => {
+      $('br-found').innerHTML = '';
+      msg('Looking up the horse…');
+      const r = await o.findFriend(text);
+      if (!input.isConnected) return;
+      msg(r.msg);
+      if (!r.card) return;
+      const c = r.card;
+      const wrong = !!want && sexOf(c.horse) !== want;
+      if (wrong) msg(`${c.horse.name} is a ${sexOf(c.horse)}. You need a ${want} here.`);
+      else if (!spent(c)) msg(`${r.msg} Tap to breed with ${c.horse.name}.`);
+      $('br-found').innerHTML = row(c.horse, 'data-friend', `${esc(c.rank)} · ${c.record.w}–${c.record.p}–${c.record.s} · ${foalsNote(c)}`, { off: wrong || spent(c) });
+      root.querySelector<HTMLButtonElement>('[data-friend]:not([disabled])')?.addEventListener('click', () => pick(o.addGuest(c)));
+    };
+    $('br-find').addEventListener('click', () => void find(input.value));
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') void find(input.value); });
+    $('br-scan').addEventListener('click', async () => {
+      try { const t = await o.scan(); if (t) await find(t); } catch (e) { msg((e as Error).message); }
+    });
+  }
+
   /** First parent: one of your retired horses, or a visiting mare (always offered, so you can always breed). */
   function stepParent(): void {
     const own = retiredDrop(o.hall, 'data-code', 'Your retired horses');
@@ -89,7 +124,7 @@ export function runBreeding(root: HTMLElement, o: {
     root.innerHTML = (own
       ? top('Choose a parent', 'Retired horses can pass their talents on to a foal. Or start fresh with a visiting mare.')
       : top('Breed your horse', 'Pick a visiting mother, then a father. Once a horse of yours retires, you can breed from it here too.'))
-      + walletTag('full', 'pill corner') + abilityKey + (own ? `${own}<div class="gr-sub">Visiting mares</div>` : '')
+      + walletTag('full', 'pill corner') + abilityKey + own + friendBox + '<div class="gr-sub">Visiting mares</div>'
       + `<div class="br-list">${visitors.map((c, i) => (mares[i].premier ? premierRow(mares[i], `data-code="${c.code}"`, PREMIER_COST) : row(c.horse, `data-code="${c.code}"`, `${c.note} Free.`))).join('')}</div>`;
     $('br-back').addEventListener('click', o.onBack);
     root.querySelectorAll<HTMLButtonElement>('[data-code]:not([disabled])').forEach((b) => b.addEventListener('click', () => {
@@ -97,6 +132,7 @@ export function runBreeding(root: HTMLElement, o: {
       premierParent = visitors.some((c, i) => c === parent && mares[i].premier);
       stepPartner();
     }));
+    wireFriend(null, (c) => { parent = c; premierParent = false; stepPartner(); });
   }
 
   function stepPartner(): void {
@@ -106,7 +142,7 @@ export function runBreeding(root: HTMLElement, o: {
     const fromHall = o.hall.filter((c) => c.code !== parent!.code && sexOf(c.horse) === want);
     root.innerHTML = top(`A partner for ${p.name}`, `${p.name} is a ${sexOf(p)}. Pick a ${want} to be the foal's other parent.`)
       + walletTag('full', 'pill corner') + abilityKey
-      + retiredDrop(fromHall, 'data-hall', `Your retired ${want === 'mare' ? 'mares' : 'stallions'}`)
+      + retiredDrop(fromHall, 'data-hall', `Your retired ${want === 'mare' ? 'mares' : 'stallions'}`) + friendBox
       + '<div class="gr-sub">Visiting ' + (want === 'mare' ? 'mares' : 'stallions') + '</div>'
       + `<div class="br-list">${partners.map((v, i) => (v.premier ? premierRow(v, `data-visit="${i}"`, premierParent ? SECOND_PREMIER_COST : PREMIER_COST, premierParent ? PREMIER_COST : 0) : row(v.horse, `data-visit="${i}"`, `${v.note} ${v.record}. Free.`))).join('')}</div>`;
     $('br-back').addEventListener('click', () => (o.preselect ? o.onBack() : stepParent()));
@@ -115,9 +151,13 @@ export function runBreeding(root: HTMLElement, o: {
       partner = v.horse; premier = !!v.premier; partnerCard = undefined; partnerRank = v.rank; stepOutlook();
     }));
     root.querySelectorAll<HTMLButtonElement>('[data-hall]:not([disabled])').forEach((b) => b.addEventListener('click', () => {
-      partnerCard = o.hall.find((c) => c.code === b.dataset.hall)!;
-      partner = partnerCard.horse; premier = false; partnerRank = partnerCard.rank; stepOutlook();
+      usePartner(o.hall.find((c) => c.code === b.dataset.hall)!);
     }));
+    wireFriend(want, usePartner);
+  }
+
+  function usePartner(c: RetiredCard): void {
+    partnerCard = c; partner = c.horse; premier = false; partnerRank = c.rank; stepOutlook();
   }
 
   /** Coat odds, plus a hint when a parent hides a gene that could show up in the foal. */
