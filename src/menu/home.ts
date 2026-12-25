@@ -66,9 +66,11 @@ const BACKDROP = `
   <img class="hm-pop" src="${tree2}" alt="" style="left:72%;bottom:34%;width:min(7vw,64px)">
   <div class="hm-ground"></div>`;
 
-export function runHome(root: HTMLElement, o: HomeOpts): { refresh: () => void } {
+export function runHome(root: HTMLElement, o: HomeOpts): { refresh: () => void; openStable: (from: { label: string; back: () => void }) => void } {
   let page: Page = 'menu';
   let howStep = 0;
+  /** Opened from somewhere other than the menu: where the back button goes instead. */
+  let cameFrom: { label: string; back: () => void } | null = null;
   let confirmId = '';
   let horseKey = '';
   root.innerHTML = `<div class="hm-back">${BACKDROP}</div><div class="hm-front" id="hm-front"></div>`;
@@ -144,11 +146,11 @@ export function runHome(root: HTMLElement, o: HomeOpts): { refresh: () => void }
 
   const pageHead = (title: string, eyebrow: string) => `
     <div class="hm-page-head">
-      <button class="ghost small" id="hm-home">← Home</button>
+      <button class="ghost small" id="hm-home">← ${cameFrom?.label ?? 'Home'}</button>
       ${walletChip()}
     </div>
     <div class="eyebrow">${eyebrow}</div><h1>${title}</h1>`;
-  function wireHome(): void { front.querySelector('#hm-home')?.addEventListener('click', () => go('menu')); }
+  function wireHome(): void { front.querySelector('#hm-home')?.addEventListener('click', () => { const c = cameFrom; cameFrom = null; if (c) c.back(); else go('menu'); }); }
 
   // ---------- My Stable ----------
   function myStable(): void {
@@ -309,5 +311,5 @@ export function runHome(root: HTMLElement, o: HomeOpts): { refresh: () => void }
     render();
   }
 
-  return { refresh: () => go('menu') };
+  return { refresh: () => { cameFrom = null; go('menu'); }, openStable: (from) => { cameFrom = from; go('stable'); } };
 }
