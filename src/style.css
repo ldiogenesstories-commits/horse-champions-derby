@@ -649,7 +649,7 @@ button.st-nameplate.editable { cursor: pointer; }
 /* Small house rule for the host, and the picker when your horse can't enter. */
 .lb-rule { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 12px; font-weight: 700; color: var(--ink-soft); }
 .lb-rule input { width: 18px; height: 18px; }
-#lb-start { white-space: normal; height: auto; }
+#lb-start { white-space: normal; height: auto; min-height: 56px; }
 .lb-pick { margin-bottom: 12px; }
 .lb-horses { display: grid; gap: 8px; margin-top: 8px; }
 .lb-horse { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 6px 10px; text-align: left; font: inherit; color: var(--ink); background: var(--paper); border: 2px solid var(--ink); border-radius: 12px; cursor: pointer; }
