@@ -7,6 +7,7 @@ import type { HorseDef } from '../sim/types';
 import { horseBodySVG, type Look } from '../game/horseBody';
 import { riderSVG, silksBadge, type Jockey } from '../game/jockey';
 import { cardUrl } from '../net/cloud';
+import { esc } from '../net/clean';
 import { puppetFrames } from '../game/puppet';
 
 export const CAREER_RACES = 25;
@@ -146,17 +147,17 @@ export async function paintCardArt(root: HTMLElement, cards: RetiredCard[]): Pro
 export function cardHTML(c: RetiredCard): string {
   const s = c.horse.stats;
   const date = new Date(c.retiredOn).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
-  return `<article class="hcard" style="--silk:${c.horse.color}">
-    <header class="hcard-top"><span class="hcard-brand">Horse Champions Derby</span><span class="hcard-rank">${c.guest ? 'Guest · ' : ''}${c.rank}</span></header>
+  return `<article class="hcard" style="--silk:${esc(c.horse.color)}">
+    <header class="hcard-top"><span class="hcard-brand">Horse Champions Derby</span><span class="hcard-rank">${c.guest ? 'Guest · ' : ''}${esc(c.rank)}</span></header>
     <div class="hcard-art">${horseBodySVG(c.horse, c.look, { shine: true, rider: c.jockey ? riderSVG(c.jockey) : undefined })}</div>
-    <h3 class="hcard-name">${c.horse.name}</h3>
-    ${c.horse.sire ? `<div class="hcard-jockey">By ${c.horse.sire} out of ${c.horse.dam}${c.horse.generation ? ` · Gen ${c.horse.generation}` : ''}</div>` : ''}
-    ${c.jockey ? `<div class="hcard-jockey">${silksBadge(c.jockey, 16)} Ridden by ${c.jockey.name}</div>` : ''}
+    <h3 class="hcard-name">${esc(c.horse.name)}</h3>
+    ${c.horse.sire ? `<div class="hcard-jockey">By ${esc(c.horse.sire)} out of ${esc(c.horse.dam)}${c.horse.generation ? ` · Gen ${esc(c.horse.generation)}` : ''}</div>` : ''}
+    ${c.jockey ? `<div class="hcard-jockey">${silksBadge(c.jockey, 16)} Ridden by ${esc(c.jockey.name)}</div>` : ''}
     <div class="hcard-jockey">${ARC_LABEL[arcOf(c.horse)]}</div>
-    <div class="hcard-rec">${c.record.w}–${c.record.p}–${c.record.s} <small>in ${c.races} races · ${c.points} pts</small></div>
+    <div class="hcard-rec">${c.record.w}–${c.record.p}–${c.record.s} <small>in ${esc(c.races)} races · ${esc(c.points)} pts</small></div>
     ${c.earnings ? `<div class="hcard-earn">Earned ${hd(c.earnings)}</div>` : ''}
     <div class="hcard-stats">${STAT_ROWS.map(([k, l]) => `<div><span>${l}</span><b>${Math.round(s[k])}</b><i style="width:${Math.round(s[k])}%"></i></div>`).join('')}</div>
-    ${c.badges.length ? `<ul class="hcard-badges">${c.badges.map((b) => `<li>${b}</li>`).join('')}</ul>` : ''}
-    <footer class="hcard-foot"><div><b>${c.code}</b><small>Retired ${date}</small></div>${qrSVG(qrPayload(c), 76)}</footer>
+    ${c.badges.length ? `<ul class="hcard-badges">${c.badges.map((b) => `<li>${esc(b)}</li>`).join('')}</ul>` : ''}
+    <footer class="hcard-foot"><div><b>${esc(c.code)}</b><small>Retired ${date}</small></div>${qrSVG(qrPayload(c), 76)}</footer>
   </article>`;
 }

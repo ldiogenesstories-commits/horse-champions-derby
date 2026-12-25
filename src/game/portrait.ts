@@ -1,6 +1,7 @@
 // Paper-cut horse bust, drawn from the horse's visible genetics (coat + face
 // marking) and wearing a bridle in its silks color. Placeholder for the painted,
 // layered portrait the final art will use; same inputs, so it swaps in cleanly.
+import { esc } from '../net/clean';
 import type { HorseDef } from '../sim/types';
 
 export const COATS = {
@@ -22,8 +23,8 @@ export function portraitSVG(def: HorseDef, size = 96): string {
     : m === 'star' ? '<polygon points="76,35 79,39 76,43 73,39" fill="#FFFBF2"/>'
     : m === 'snip' ? '<ellipse cx="103" cy="71" rx="3" ry="4" fill="#FFFBF2"/>'
     : '';
-  return `<svg viewBox="0 0 120 120" width="${size}" height="${size}" role="img" aria-label="Portrait of ${def.name}">
-  <circle cx="60" cy="60" r="58" fill="${def.color}"/>
+  return `<svg viewBox="0 0 120 120" width="${size}" height="${size}" role="img" aria-label="Portrait of ${esc(def.name)}">
+  <circle cx="60" cy="60" r="58" fill="${esc(def.color)}"/>
   <circle cx="60" cy="60" r="58" fill="#FFFBF2" opacity="0.22"/>
   <g transform="translate(-4 8) scale(0.88)" style="filter: drop-shadow(2px 3px 0 rgba(43,33,24,.3))">
     <polygon points="22,140 38,72 50,44 60,30 57,13 68,25 78,29 104,61 109,70 104,79 88,81 78,77 70,80 66,98 78,140" fill="${c.body}"/>
@@ -36,7 +37,7 @@ export function portraitSVG(def: HorseDef, size = 96): string {
     <circle cx="76.8" cy="45.2" r="0.8" fill="#FFFBF2"/>
     <ellipse cx="101" cy="69" rx="1.6" ry="1.2" fill="#141110"/>
     <g stroke="#FFFBF2" stroke-width="4.5" fill="none" stroke-linecap="round"><path d="M68 38 L84 76"/><path d="M92 58 L86 80"/></g>
-    <g stroke="${def.color}" stroke-width="3" fill="none" stroke-linecap="round"><path d="M68 38 L84 76"/><path d="M92 58 L86 80"/></g>
+    <g stroke="${esc(def.color)}" stroke-width="3" fill="none" stroke-linecap="round"><path d="M68 38 L84 76"/><path d="M92 58 L86 80"/></g>
     ${extrasBust(def, c)}
   </g>
 </svg>`;

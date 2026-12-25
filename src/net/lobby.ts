@@ -4,6 +4,7 @@ import { portraitSVG } from '../game/portrait';
 import { silksBadge, type Jockey } from '../game/jockey';
 import { deviceId, makeRoomCode, normalizeCode, openRoom, type Member, type Msg, type Room } from './room';
 import type { Ride, RosterEntry } from './netRace';
+import { esc, startOk } from './clean';
 import { setTv } from '../stats/stats';
 
 export interface StartMsg { type: 'start'; seed: number; distKey: string; roster: RosterEntry[] }
@@ -94,7 +95,7 @@ export function runLobby(root: HTMLElement, o: LobbyOpts): Lobby {
     lastSig = '';
     setTv(tv);
     root.innerHTML = `
-      <div class="lb-top"><div><div class="eyebrow">Room code</div><div class="lb-code" id="lb-roomcode">${code}</div></div><button class="ghost small" id="lb-leave">Leave</button></div>
+      <div class="lb-top"><div><div class="eyebrow">Room code</div><div class="lb-code" id="lb-roomcode">${esc(code)}</div></div><button class="ghost small" id="lb-leave">Leave</button></div>
       <p class="muted" id="lb-conn">Connecting…</p>
       ${o.mode === 'big' && !tv ? `<p class="card lb-howto">On the TV or computer, open <b>${location.host || 'the game'}</b>, tap <b>Big Screen</b>, choose <b>This is the big screen</b> and type <b>${code}</b>. Or open <b>${location.host}${location.pathname}?screen=${code}</b>.</p>` : ''}
       <ul class="lb-members" id="lb-members"></ul>
@@ -110,7 +111,7 @@ export function runLobby(root: HTMLElement, o: LobbyOpts): Lobby {
     room.setMe(me);
     room.onMembers((l) => { members = l; render(); });
     room.onMessage((m: Msg) => {
-      if (m.type === 'start') o.onStart(room!, m as unknown as StartMsg, members);
+      if (m.type === 'start' && startOk(m, o.distances.map((d) => d.key))) o.onStart(room!, m as unknown as StartMsg, members);
     });
     $('lb-leave').addEventListener('click', () => { room?.leave(); room = null; setTv(false); home(); });
     $('lb-ready').addEventListener('click', () => { if (!me) return; me = { ...me, ready: !me.ready }; room!.setMe(me); render(); });
@@ -133,7 +134,7 @@ export function runLobby(root: HTMLElement, o: LobbyOpts): Lobby {
       const j = m.jockey as Jockey | undefined;
       return `<li class="${m.ready ? 'ready' : ''}">
         <span class="lb-face">${m.tv ? '📺' : h ? portraitSVG(h, 44) : ''}</span>
-        <span class="lb-who"><b>${m.tv ? 'TV screen' : h?.name ?? ''}</b><small>${j ? silksBadge(j, 14) : ''} ${m.name}${i === 0 ? ' · host' : ''}${m.id === deviceId ? ' · you' : ''}</small></span>
+        <span class="lb-who"><b>${m.tv ? 'TV screen' : esc(h?.name)}</b><small>${j ? silksBadge(j, 14) : ''} ${esc(m.name)}${i === 0 ? ' · host' : ''}${m.id === deviceId ? ' · you' : ''}</small></span>
         <span class="lb-state">${m.tv ? '' : m.ready ? 'Ready ✓' : 'Not ready'}</span></li>`;
     }).join('');
     const ready = $('lb-ready');
@@ -150,7 +151,7 @@ export function runLobby(root: HTMLElement, o: LobbyOpts): Lobby {
       host.innerHTML = `<div class="card"><div class="card-title">You're the host</div>
         <div class="gr-chips">${o.distances.map((d) => `<button class="gr-chip${d.key === distKey ? ' on' : ''}" data-dist="${d.key}">${d.label}</button>`).join('')}</div>
         <p class="muted">${rs.length} horse${rs.length === 1 ? '' : 's'} in the room${rs.length < MAX_HORSES ? `; computer horses fill the other ${MAX_HORSES - Math.min(rs.length, MAX_HORSES)} gates` : ''}.</p>
-        <button class="big go lb-wide" id="lb-start" ${allReady ? '' : 'disabled'}>${allReady ? 'Start the race!' : `Waiting for ${waitingOn.join(', ')} to tap “I'm ready!”`}</button></div>`;
+        <button class="big go lb-wide" id="lb-start" ${allReady ? '' : 'disabled'}>${allReady ? 'Start the race!' : `Waiting for ${esc(waitingOn.join(', '))} to tap “I'm ready!”`}</button></div>`;
       host.querySelectorAll<HTMLButtonElement>('[data-dist]').forEach((b) => b.addEventListener('click', () => { distKey = b.dataset.dist!; render(); }));
       $('lb-start').addEventListener('click', () => {
         const roster: RosterEntry[] = racers().slice(0, MAX_HORSES).map((m) => ({ id: m.id, horse: m.horse as HorseDef, name: m.name, ride: m.ride as Ride, jockey: m.jockey }));

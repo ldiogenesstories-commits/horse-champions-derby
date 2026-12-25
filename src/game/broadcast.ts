@@ -3,6 +3,7 @@
 // paper scenery; a director cuts to the overhead oval (the Phaser view underneath) and
 // pops comic-book panels on big moments; TV graphics show the race, the leader, a mini
 // map, and the final-1,000 m countdown (a nod to Derby Owners Club's main screen).
+import { esc } from '../net/clean';
 import type { Race } from '../sim/race';
 import type { HorseDef, HorseState } from '../sim/types';
 import { trackPoint } from '../sim/track';
@@ -326,9 +327,9 @@ export class Broadcast {
   private showCut(h: HorseState, caption: string, until: number): void {
     const el = this.ui.querySelector('#bc-cut') as HTMLElement;
     const who = this.names.get(h.def.id);
-    el.innerHTML = `<div class="bc-cut-panel" style="--silk:${h.def.color}">
+    el.innerHTML = `<div class="bc-cut-panel" style="--silk:${esc(h.def.color)}">
       <div class="bc-cut-face">${portraitSVG(h.def, 220)}</div>
-      <div class="bc-cut-text"><b>${caption}</b><span>No. ${h.def.number} ${h.def.name}${who ? ` · ${who}` : ''}</span></div></div>`;
+      <div class="bc-cut-text"><b>${esc(caption)}</b><span>No. ${h.def.number} ${esc(h.def.name)}${who ? ` · ${esc(who)}` : ''}</span></div></div>`;
     el.hidden = false;
     el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
     this.cut = { until, html: el.innerHTML };
@@ -723,7 +724,7 @@ export class Broadcast {
     const leader = this.ui.querySelector('#bc-leader') as HTMLElement | null;
     if (leader && lead) {
       const who = this.names.get(lead.def.id);
-      const txt = `<i style="background:${lead.def.color}"></i><span>${r.finished ? 'WINNER' : 'LEADER'}</span><b>No. ${lead.def.number} ${lead.def.name}</b>${who ? `<em>${who}</em>` : ''}`;
+      const txt = `<i style="background:${esc(lead.def.color)}"></i><span>${r.finished ? 'WINNER' : 'LEADER'}</span><b>No. ${lead.def.number} ${esc(lead.def.name)}</b>${who ? `<em>${esc(who)}</em>` : ''}`;
       if (leader.dataset.k !== txt) { leader.dataset.k = txt; leader.innerHTML = txt; }
     }
     const count = this.ui.querySelector('#bc-count') as HTMLElement | null;

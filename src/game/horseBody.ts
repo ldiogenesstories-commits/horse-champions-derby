@@ -1,6 +1,7 @@
 // Full-body paper-cut horse (side view, facing right) built in layers so
 // grooming choices show up: mane, forelock and tail styles, bows, and extras.
 // Same genetics inputs as the portrait (coat + face marking + silks color).
+import { esc } from '../net/clean';
 import type { HorseDef } from '../sim/types';
 import { COATS } from './portrait';
 
@@ -123,7 +124,7 @@ export function horseBodySVG(def: HorseDef, look: Look, opts: { shine?: boolean;
     <path d="M134 164 C160 172 200 172 232 166" stroke="#FFFBF2" stroke-width="3" fill="none" opacity="0.25" stroke-linecap="round"/>` : '';
   const dust = (opts.dust ?? []).map((d, i) => `<g class="dust" data-i="${i}"><circle cx="${d.x}" cy="${d.y}" r="13" fill="#A98F6E" opacity="0.75"/><circle cx="${d.x + 6}" cy="${d.y - 5}" r="6" fill="#A98F6E" opacity="0.7"/><circle cx="${d.x - 7}" cy="${d.y + 5}" r="5" fill="#8C7556" opacity="0.6"/></g>`).join('');
 
-  return `<svg viewBox="40 0 320 290" class="horse-body" role="img" aria-label="${def.name}, full body">
+  return `<svg viewBox="40 0 320 290" class="horse-body" role="img" aria-label="${esc(def.name)}, full body">
   <ellipse cx="190" cy="268" rx="130" ry="10" fill="#2B2118" opacity="0.18"/>
   <g style="filter: drop-shadow(2px 3px 0 rgba(43,33,24,.28))" transform="translate(0 ${lie ? 66 : bob.toFixed(1)})">
     <!-- far legs -->
