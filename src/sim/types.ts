@@ -66,6 +66,8 @@ export interface HorseDef {
   arc?: import('./arc').Arc;
   /** Breeding: foals this horse has had on its home ranch. */
   foals?: number;
+  /** Has eaten a training food bought with real money (never cleared; foals don't inherit it). */
+  paidBoost?: boolean;
   distancePref?: 'sprint' | 'mile' | 'classic' | 'endurance';
 }
 

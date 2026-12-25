@@ -60,7 +60,11 @@ export function applySnapshot(r: Race, s: Snapshot): void {
   for (const sh of s.horses) {
     const h = r.horses.find((x) => x.def.id === sh.id);
     if (!h) continue;
-    for (const f of FIELDS) if (sh[f] !== undefined) (h as unknown as Record<string, unknown>)[f] = sh[f];
+    for (const f of FIELDS) {
+      const was = (h as unknown as Record<string, unknown>)[f], now = sh[f];
+      // Only take a value of the same kind, so a bad message can't break the race.
+      if (now !== undefined && (was === undefined || was === null || typeof was === typeof now)) (h as unknown as Record<string, unknown>)[f] = now;
+    }
   }
   r.t = s.t;
   // Keep the race's own finish counter consistent with the host's places.

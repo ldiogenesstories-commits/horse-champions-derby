@@ -4,7 +4,7 @@
 import { makeRng } from '../sim/rng';
 import { NEEDS } from '../sim/field';
 import type { HorseDef } from '../sim/types';
-import { BAND_HI, BAND_LO, POT_HI, POT_LO, potentialOf, rollIn, rollSparks, settlePotential, sparksOf } from '../sim/growth';
+import { inheritSparks, POT_HI, POT_LO, potentialOf, rollIn, settlePotential, sparksOf } from '../sim/growth';
 import { lineageBonus, lineOf, pedigreeOf } from '../sim/pedigree';
 import { inheritArc, randomArc } from '../sim/arc';
 import { coatOdds, inheritGenes, RARE_COATS, visibleCoat, visibleMarking, withHiddenGenes } from '../sim/genetics';
@@ -21,8 +21,12 @@ const COATS = ['bay', 'chestnut', 'grey', 'black', 'palomino'] as const;
 export const FOAL_LIMIT = 6;
 export const SHARED_FOAL_LIMIT = 4;
 export const PROTECTED_FOALS = FOAL_LIMIT - SHARED_FOAL_LIMIT;
-/** Placeholder price in Horse Dollars; tune against race prizes once the wallet exists. */
-export const PREMIER_COST = 50_000;
+/** Premier Partner prices in Horse Dollars: the first premier parent, and a second one in the same pairing. */
+export const PREMIER_COST = 75_000;
+export const SECOND_PREMIER_COST = 200_000;
+/** Which parents are Premier Partners. */
+export interface PremierPair { a: boolean; b: boolean }
+export const premierTotal = (p: PremierPair): number => (p.a && p.b ? PREMIER_COST + SECOND_PREMIER_COST : p.a || p.b ? PREMIER_COST : 0);
 
 /** Foals one of your own horses has left: `shared` is how many friends have had with its code. */
 export const homeFoalsLeft = (h: HorseDef, shared = 0): number => Math.max(0, FOAL_LIMIT - (h.foals ?? 0) - shared);
@@ -93,17 +97,17 @@ export function visitingPartners(seed: number, sex: 'mare' | 'stallion'): Partne
   return list;
 }
 
-// Every foal starts in a general band with lots of room to grow. Strong parents
-// lift the ceiling a lot and the floor a little; the stronger parent counts more.
+// A foal's starting stats come mostly from its parents (a bit over half), and the rest is luck.
+// The stronger parent counts a little more. Average parents give 55-69.
 const AVERAGE_PARENT = 70;
+const FAMILY_PULL = 0.45;
+const LUCK = 7;
 
 /** Starting range for one stat, from the two parents' values. */
 export function statRange(x: number, y: number): [number, number] {
   const strong = 0.6 * Math.max(x, y) + 0.4 * Math.min(x, y);
-  const edge = strong - AVERAGE_PARENT;
-  const lo = Math.max(42, BAND_LO + 0.2 * edge);
-  const hi = Math.min(84, BAND_HI + 0.5 * edge);
-  return [Math.round(lo), Math.round(Math.max(lo + 4, hi))];
+  const mid = 62 + FAMILY_PULL * (strong - AVERAGE_PARENT);
+  return [Math.round(Math.max(42, mid - LUCK)), Math.round(Math.min(84, mid + LUCK))];
 }
 
 /** Hidden potential range for one stat: parents with high peaks pass on higher peaks. */
@@ -140,18 +144,16 @@ export function suggestName(a: HorseDef, b: HorseDef, seed: number): string {
   return first === second ? `${first} Junior` : `${first} ${second}`;
 }
 
-/** `premier`: partner `b` is a Premier Partner, so the foal is guaranteed at least one star trait. */
-export function breedFoal(a: HorseDef, b: HorseDef, name: string, seed: number, premier = false, ranks: { a?: string; b?: string } = {}): HorseDef {
+/** `premier`: which parent is a Premier Partner (`true` = `b`). Either way the foal is guaranteed at least one star trait. */
+export function breedFoal(a: HorseDef, b: HorseDef, name: string, seed: number, premier: boolean | PremierPair = false, ranks: { a?: string; b?: string } = {}): HorseDef {
   const rng = makeRng(seed);
   const pick = <T,>(x: T, y: T): T => (rng() < 0.5 ? x : y);
   const stats = Object.fromEntries(STATS.map((k) => [k, rollIn(statRange(a.stats[k], b.stats[k]), rng)])) as unknown as HorseDef['stats'];
   // Hidden potential: how high each stat can ever be trained, inherited from the parents' peaks.
   const potential = Object.fromEntries(STATS.map((k) => [k, rollIn(potentialRange(potentialOf(a, k), potentialOf(b, k)), rng)])) as unknown as HorseDef['stats'];
-  // Shining star: now and then a foal is born with a standout stat (rarely two),
-  // usually in whatever its parents were best at.
-  const best = [...STATS].sort((p, q) => Math.max(a.stats[q], b.stats[q]) - Math.max(a.stats[p], b.stats[p]))[0];
-  const favour = premier ? sparksOf(b)[0] ?? best : best;
-  const sparks = rollSparks(stats, potential, rng, favour, premier);
+  // Shining stars run in the family, like genes: see inheritSparks.
+  const pair: PremierPair = typeof premier === 'boolean' ? { a: false, b: premier } : premier;
+  const sparks = inheritSparks(stats, potential, rng, sparksOf(a), sparksOf(b), pair);
   // Lineage: champion grandparents, great-grandparents and a bloodline lift hidden peaks.
   const sireIsA = sexOf(a) === 'stallion';
   const sireH = sireIsA ? a : b;

@@ -8,6 +8,7 @@
 // Offline testing (file:// or ?local) uses a fake cloud kept in this browser.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { SUPABASE_KEY, SUPABASE_URL } from './config';
+import { cardOk, cleanData, cleanSave, cleanText } from './clean';
 
 export const LOCAL_MODE = location.protocol === 'file:' || new URLSearchParams(location.search).has('local');
 
@@ -123,7 +124,9 @@ export async function claimFoals(guests: string[], own: string[]): Promise<Breed
 }
 
 export async function fetchCard<T>(code: string): Promise<T | null> {
-  return call<T>('card_get', { p_code: code });
+  // Anyone can write a card, so clean it and turn away anything that isn't one.
+  const c = cleanData(await call<T>('card_get', { p_code: code }));
+  return cardOk(c) ? c : null;
 }
 
 // ---------- Backups ----------
@@ -204,7 +207,7 @@ export async function peekBackup(code: string): Promise<{ at: number; horse: str
   let hall = 0;
   try { horse = JSON.parse(b.data['hcd-career-v1'] ?? '{}').horse?.name ?? ''; } catch { /* unnamed */ }
   try { hall = JSON.parse(b.data['hcd-hall-v1'] ?? '[]').length; } catch { /* none */ }
-  return { at: b.at, horse, hall };
+  return { at: Number(b.at) || 0, horse: cleanText(String(horse)), hall };
 }
 
 /** Replace this device's save with the backup, and keep backing up to that code. */
@@ -214,7 +217,7 @@ export async function restoreBackup(code: string): Promise<boolean> {
   const drop: string[] = [];
   for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i)!; if (BACKED_UP(k)) drop.push(k); }
   for (const k of drop) localStorage.removeItem(k);
-  for (const [k, v] of Object.entries(b.data)) if (BACKED_UP(k)) localStorage.setItem(k, v);
+  for (const [k, v] of Object.entries(b.data)) if (BACKED_UP(k)) localStorage.setItem(k, cleanSave(String(v)));
   localStorage.setItem(SYNC_KEY, code);
   localStorage.setItem(SYNC_AT, String(b.at));
   return true;
@@ -257,7 +260,7 @@ export async function pushFamily(stats: FamilyStats): Promise<void> {
 export async function fetchFamily(): Promise<FamilyMember[]> {
   const f = familyLink();
   if (!f) return [];
-  const rows = (await call<FamilyMember[]>('family_get', { p_code: f.code })) ?? [];
+  const rows = cleanData((await call<FamilyMember[]>('family_get', { p_code: f.code })) ?? []);
   const mine = await meHash();
   return rows.map((r) => ({ ...r, me: r.id === mine }));
 }

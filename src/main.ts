@@ -34,10 +34,12 @@ import { puppetFrames, type PuppetMode } from './game/puppet';
 import { shareCodeOf, CAREER_RACES, NEW_CAREER, badgesFor, cardHTML, paintCardArt, careerPoints, makeCode, rankFor, type CareerLog, type RetiredCard } from './career/career';
 import { makeFoal } from './sim/field';
 import { runBreeding } from './career/breedingScreen';
-import { runLobby, type Lobby, type StartMsg } from './net/lobby';
+import { runLobby, setRejoin, takeRejoin, type Rejoin, type Lobby, type StartMsg } from './net/lobby';
 import { deviceId, type Member, type Msg, type Room } from './net/room';
 import { applySnapshot, buildEntrants, horseIdFor, makeSnapshot, type Snapshot } from './net/netRace';
 import { cleanName } from './game/names';
+import { cardOk, cleanData, esc, snapOk } from './net/clean';
+import { CASH_FOODS, PAID_TEST } from './profile/paidFoods';
 import { potentialOf, sparksOf } from './sim/growth';
 import { critterHTML, FRIENDS, rosetteSVG, setChickName, webSVG, type FriendId } from './game/critters';
 import { artImg } from './game/friendArt';
@@ -78,7 +80,6 @@ function countUp(el: HTMLElement, to: number): void {
   };
   requestAnimationFrame(tick);
 }
-import { PREMIER_COST } from './career/breeding';
 import { canEnterUp, currentClass, ladderLine, recordFinish, termsFor, CLASSES, type RaceTerms } from './career/ladder';
 import { maskHelpFor, ownedMasks, giveMask, unownedFrom } from './game/masks';
 import { BIG_RACES, bigRaceOn, nextBigRace, type BigRace } from './career/bigRaces';
@@ -88,7 +89,7 @@ import { CAREER_WEEKS, DECLINE_EVERY, FORM_LABEL, MAX_DECLINE, PAST_PEAK_GAIN, P
 import { qrSVG } from './career/career';
 import { runGrowingUp, seenGrowingUp } from './career/growingUp';
 import { GRADE_GAIN, TREATS, type TreatId } from './training/grades';
-import { FOODS, TASTE, tasteLine, tastesFor, weeklyBoard, type FoodId, type Taste } from './career/feeds';
+import { FOODS, TASTE, tasteLine, tastesFor, TRAINING_FOODS, weeklyBoard, type FoodId, type Taste } from './career/feeds';
 
 // ---------- State ----------
 const player: HorseDef = structuredClone(PLAYER_HORSE);
@@ -284,7 +285,7 @@ function renderPaddock(): void {
   field = buildField();
   $('field-name').textContent = `· post positions`;
   $('field-list').innerHTML = field
-    .map((e) => `<li class="${e.isPlayer ? 'you' : ''}"><span class="bust">${portraitSVG(e.def, 34)}</span><span><b class="num-chip" style="background:${e.def.color};color:${textOn(e.def.color)}">${e.def.number}</b> ${e.def.name}${e.isPlayer ? ' (you)' : ''}</span><span class="sty">${STYLE_LABEL[e.def.style]} · ${DIST_INFO[(e.def.distancePref ?? 'mile') as DistanceKey].label}</span></li>`)
+    .map((e) => `<li class="${e.isPlayer ? 'you' : ''}"><span class="bust">${portraitSVG(e.def, 34)}</span><span><b class="num-chip" style="background:${e.def.color};color:${textOn(e.def.color)}">${e.def.number}</b> ${esc(e.def.name)}${e.isPlayer ? ' (you)' : ''}</span><span class="sty">${STYLE_LABEL[e.def.style]} · ${DIST_INFO[(e.def.distancePref ?? 'mile') as DistanceKey].label}</span></li>`)
     .join('');
 }
 
@@ -852,7 +853,7 @@ function showResults(r: Race): void {
     })
     .join('');
   lastMood = moodOf(p, overWhips);
-  $('mood-line').innerHTML = `<b>${player.name}</b> is ${MOOD_HINT[lastMood]}.`;
+  $('mood-line').innerHTML = `<b>${esc(player.name)}</b> is ${MOOD_HINT[lastMood]}.`;
   for (const b of document.querySelectorAll<HTMLButtonElement>('.greet')) { b.disabled = false; b.classList.remove('picked'); }
   $('praise-msg').textContent = '';
   renderGrowthLog();
@@ -1053,6 +1054,24 @@ let weekBoostDay = 0; // Peanut Brittle: every drill this week +15%
 let boughtDay = 0; // the board's special can be bought once a week
 let tastesKnown: Partial<Record<FoodId, Taste>> = {};
 const bag: Partial<Record<FoodId, number>> = {}; // won or bought foods: they keep
+const paidBag: Partial<Record<FoodId, number>> = {}; // how many of those were bought with real money
+let trainFoodDay = 0; // strong training foods (TRAINING_FOODS): one a week, bought or earned
+const trainFoodUsed = (f: FoodId): boolean => TRAINING_FOODS.includes(f) && trainFoodDay === day;
+const TRAIN_FOOD_NOTE = 'One strong training food a week. Save it for next week';
+/** Take one from the bag, earned ones first. Returns whether it was a real-money one. */
+function takeFromBag(f: FoodId): boolean {
+  const paid = (paidBag[f] ?? 0) >= (bag[f] ?? 0) && (paidBag[f] ?? 0) > 0;
+  bag[f] = (bag[f] ?? 0) - 1;
+  if (!bag[f]) delete bag[f];
+  if (paid) { paidBag[f]!--; if (!paidBag[f]) delete paidBag[f]; }
+  return paid;
+}
+function putInBag(f: FoodId, paid = false, n = 1): void {
+  bag[f] = (bag[f] ?? 0) + n;
+  if (paid) paidBag[f] = (paidBag[f] ?? 0) + n;
+}
+/** For the bag lists: say when the next one eaten is a bought one, because it marks the horse. */
+const paidNote = (f: FoodId): string => ((paidBag[f] ?? 0) >= (bag[f] ?? 0) && (paidBag[f] ?? 0) > 0 ? ' · Bought: some family races may not allow this horse afterwards' : '');
 let favKnown = false;
 const tastes = () => tastesFor(player.id, player.need ?? 'social');
 const favoriteFeed = (): FoodId => (Object.keys(FOODS) as FoodId[]).find((f) => tastes()[f] === 'favourite')!;
@@ -1076,7 +1095,8 @@ function needAction(): boolean {
 let career: CareerLog = NEW_CAREER();
 const HALL_KEY = 'hcd-hall-v1';
 let hall: RetiredCard[] = [];
-try { hall = JSON.parse(localStorage.getItem(HALL_KEY) ?? '[]'); } catch { hall = []; }
+// Cards scanned in before cards were checked get cleaned here too.
+try { hall = (JSON.parse(localStorage.getItem(HALL_KEY) ?? '[]') as RetiredCard[]).map((c) => cleanData(c)).filter((c) => (c?.guest ? cardOk(c) : !!c?.horse)); } catch { hall = []; }
 let retiredCard: RetiredCard | null = null;
 
 /** A career ends after 25 races or 50 weeks, whichever comes first. */
@@ -1183,7 +1203,7 @@ function openBreeding(preselect?: string): void {
     wallet,
     onDone: async (foal, used) => {
       if (!roomForHorse()) return STABLE_FULL;
-      if (used.premier && wallet() < PREMIER_COST) return 'Not enough Horse Dollars for the Premier Partner.';
+      if (wallet() < used.premierCost) return 'Not enough Horse Dollars for the Premier Partner.';
       // Each parent from the Hall uses up one foal. The server keeps the count (6 per horse, 4 of them
       // for friends' codes) and gives a friend's horse a new code, so every code is good for one foal.
       const cards = [used.parent, used.partnerCard].filter((c): c is RetiredCard => !!c && hall.includes(c));
@@ -1212,7 +1232,7 @@ function openBreeding(preselect?: string): void {
         for (const c of guests) c.codeUsed = true;
         for (const c of own) c.horse.foals = (c.horse.foals ?? 0) + 1;
       }
-      if (used.premier && spend(PREMIER_COST)) coinSound();
+      if (used.premierCost && spend(used.premierCost)) coinSound();
       saveHall();
       return newHorse(foal);
     },
@@ -1316,7 +1336,7 @@ function renderHall(): void {
   void refreshCards().then((changed) => { if (changed && document.body.dataset.screen === 'hall') renderHall(); });
   $('hall-breed').hidden = !hall.length;
   $('hall-grid').innerHTML = hall.length
-    ? hall.map((c) => `<div class="hall-item">${cardHTML(c)}${foalLine(c)}<button class="ghost small hall-tree" data-tree="${c.code}">Family tree</button></div>`).join('')
+    ? hall.map((c) => `<div class="hall-item">${cardHTML(c)}${foalLine(c)}<button class="ghost small hall-tree" data-tree="${esc(c.code)}">Family tree</button></div>`).join('')
     : `<p class="muted">No retired horses yet. Finish a ${CAREER_RACES}-race career, or add a card from family and friends.</p>`;
   void paintCardArt($('hall-grid'), hall);
   $('hall-grid').querySelectorAll<HTMLButtonElement>('[data-tree]').forEach((b) => b.addEventListener('click', () => {
@@ -1423,7 +1443,7 @@ function openTrophyRoom(from: Screen = onRanch() ? 'ranch' : 'stable'): void {
   // Legends wall: a felt portrait of each retired horse (tap for its story).
   const wall = [...own, ...guests];
   $('tr-wall').innerHTML = wall.length
-    ? wall.map((c, i) => `${i === own.length && guests.length ? '<p class="tr-guests">Guests from other stables</p>' : ''}<button class="tr-frame${c.rank === 'Legend' || c.rank === 'Champion' ? ' gold' : ''}${c.guest ? ' guest' : ''}" data-legend="${c.code}"><div class="hcard-art"></div><b>${c.horse.name}</b><span>${c.record.w} win${c.record.w === 1 ? '' : 's'} · ${c.rank}</span></button>`).join('')
+    ? wall.map((c, i) => `${i === own.length && guests.length ? '<p class="tr-guests">Guests from other stables</p>' : ''}<button class="tr-frame${c.rank === 'Legend' || c.rank === 'Champion' ? ' gold' : ''}${c.guest ? ' guest' : ''}" data-legend="${esc(c.code)}"><div class="hcard-art"></div><b>${esc(c.horse.name)}</b><span>${c.record.w} win${c.record.w === 1 ? '' : 's'} · ${esc(c.rank)}</span></button>`).join('')
     : `<p class="muted">Retired horses hang here. Finish a ${CAREER_RACES}-race career to add your first legend.</p>`;
   void paintCardArt($('tr-wall'), wall);
   $('tr-legend').hidden = true;
@@ -1515,12 +1535,12 @@ function showLegend(code: string): void {
   const box = $('tr-legend');
   const date = new Date(c.retiredOn).toLocaleDateString(undefined, { year: 'numeric', month: 'short' });
   const best = (Object.keys(STAT_ABBR) as StatKey[]).map((k) => [k, c.horse.stats[k]] as const).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${STAT_ABBR[k]} ${Math.round(v)}`).join(' · ');
-  box.innerHTML = `<div class="tr-lh"><b>${c.horse.name}</b><span class="tr-rank">${c.rank}</span><button class="ghost small" data-close="1" aria-label="Close">✕</button></div>
+  box.innerHTML = `<div class="tr-lh"><b>${esc(c.horse.name)}</b><span class="tr-rank">${esc(c.rank)}</span><button class="ghost small" data-close="1" aria-label="Close">✕</button></div>
     <p>${c.races} races · ${c.record.w}-${c.record.p}-${c.record.s}${c.earnings ? ` · won ${hd(c.earnings)}` : ''}</p>
     <p>Best: ${best}</p>
-    ${c.badges.length ? `<p class="tr-badges">${c.badges.map((b) => `<span>${b}</span>`).join('')}</p>` : ''}
+    ${c.badges.length ? `<p class="tr-badges">${c.badges.map((b) => `<span>${esc(b)}</span>`).join('')}</p>` : ''}
     <p class="muted">${c.guest ? 'A guest card from another stable' : `Retired ${date}`}</p>
-    <button class="big go" data-breedfrom="${c.code}">Use for breeding</button>`;
+    <button class="big go" data-breedfrom="${esc(c.code)}">Use for breeding</button>`;
   box.hidden = false;
   box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
@@ -1836,7 +1856,7 @@ function renderStable(): void {
   $('treat-count').textContent = n ? `${n} item${n > 1 ? 's' : ''}` : 'Empty';
   $('train-panel').hidden = true;
   $('treat-panel').hidden = true;
-  $('jockey-status').innerHTML = `${silksBadge(jockey, 16)} ${jockey.name}`;
+  $('jockey-status').innerHTML = `${silksBadge(jockey, 16)} ${esc(jockey.name)}`;
   renderPaddock();
   renderBarn();
 }
@@ -1935,7 +1955,7 @@ function openTreats(): void {
   const foods = (Object.keys(bag) as FoodId[]).filter((f) => (bag[f] ?? 0) > 0);
   $('treat-list').innerHTML = ids.length || foods.length
     ? ids.map((t) => `<li><button data-treat="${t}"><b>${TREATS[t].name} ×${treats[t]}</b><span>${TREATS[t].effect} · tap to give</span></button></li>`).join('')
-      + foods.map((f) => `<li><button data-bagfood="${f}"><b><span class="feed-ico">${FOODS[f].ico}</span>${FOODS[f].name} ×${bag[f]}${tasteTag(f)}</b><span>${FOODS[f].effect} · tap to give (no action, doesn't count as the weekly meal)</span></button></li>`).join('')
+      + foods.map((f) => `<li><button data-bagfood="${f}" ${trainFoodUsed(f) ? 'disabled' : ''}><b><span class="feed-ico">${FOODS[f].ico}</span>${FOODS[f].name} ×${bag[f]}${tasteTag(f)}</b><span>${trainFoodUsed(f) ? TRAIN_FOOD_NOTE : `${FOODS[f].effect} · tap to give (no action, doesn't count as the weekly meal)${paidNote(f)}`}</span></button></li>`).join('')
     : '<li><button disabled><b>The bag is empty</b><span>Score an S in training, win an event, or buy the special on the feed board</span></button></li>';
   $('treat-panel').hidden = false;
   $('treat-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1959,7 +1979,7 @@ function openFeed(): void {
   const sp = FOODS[bd.special];
   const bought = boughtDay === day;
   $('feed-list').innerHTML = bd.free.map((f) =>
-    `<li><button data-feed="${f}" ${hungry() ? '' : 'disabled'}><b><span class="feed-ico">${FOODS[f].ico}</span>${FOODS[f].name}${tasteTag(f)}</b><span>${FOODS[f].effect}</span></button></li>`).join('')
+    `<li><button data-feed="${f}" ${hungry() && !trainFoodUsed(f) ? '' : 'disabled'}><b><span class="feed-ico">${FOODS[f].ico}</span>${FOODS[f].name}${tasteTag(f)}</b><span>${trainFoodUsed(f) ? TRAIN_FOOD_NOTE : FOODS[f].effect}</span></button></li>`).join('')
     + `<li class="feed-special"><button data-buy="${bd.special}" ${bought ? 'disabled' : ''}><b><span class="feed-ico">${sp.ico}</span>${sp.name}${tasteTag(bd.special)} <span class="price">${bought ? 'Bought ✓' : hd(bd.price)}</span></b><span>${sp.effect} · ${sp.tier === 'rare' ? 'Rare! ' : ''}Goes in the treat bag and keeps</span></button></li>`;
   if (onRanch() && hungry()) {
     $('feed-note').textContent = `${player.name} noses around the trough. What will you offer? A meal uses an action; if it hates the food, it won't eat (and no action is used).${hungerStreak >= 2 ? ` It hasn't eaten in ${hungerStreak} weeks!` : ''}`;
@@ -1969,9 +1989,10 @@ function openFeed(): void {
     // At the trough the special is bought and eaten right away (it uses the meal and an action).
     const spBtn = $('feed-list').querySelector<HTMLElement>('.feed-special button > span');
     if (spBtn && !bought) spBtn.textContent = `${sp.effect} · ${sp.tier === 'rare' ? 'Rare! ' : ''}Buy it and ${player.name} eats it now`;
+    if (spBtn && !bought && trainFoodUsed(bd.special)) { spBtn.textContent = TRAIN_FOOD_NOTE; (spBtn.parentElement as HTMLButtonElement).disabled = true; }
     // Anything in the treat bag can be this week's meal too (no action: it's already yours).
     const foods = (Object.keys(bag) as FoodId[]).filter((f) => (bag[f] ?? 0) > 0);
-    if (foods.length) $('feed-list').insertAdjacentHTML('beforeend', `<li class="feed-bag-head">From your treat bag</li>` + foods.map((f) => `<li class="feed-bag"><button data-bagmeal="${f}"><b><span class="feed-ico">${FOODS[f].ico}</span>${FOODS[f].name} ×${bag[f]}${tasteTag(f)}</b><span>${FOODS[f].effect} · counts as this week's meal, no action</span></button></li>`).join(''));
+    if (foods.length) $('feed-list').insertAdjacentHTML('beforeend', `<li class="feed-bag-head">From your treat bag</li>` + foods.map((f) => `<li class="feed-bag"><button data-bagmeal="${f}" ${trainFoodUsed(f) ? 'disabled' : ''}><b><span class="feed-ico">${FOODS[f].ico}</span>${FOODS[f].name} ×${bag[f]}${tasteTag(f)}</b><span>${trainFoodUsed(f) ? TRAIN_FOOD_NOTE : `${FOODS[f].effect} · counts as this week's meal, no action${paidNote(f)}`}</span></button></li>`).join(''));
     $('feed-list').insertAdjacentHTML('beforeend', `<li class="feed-skip"><button data-skipmeal="1"><b>Skip: just some plain hay</b><span>Counts as eaten, no effects either way, no action</span></button></li>`);
   }
   $('feed-panel').hidden = false;
@@ -1989,6 +2010,8 @@ function serveMeal(f: FoodId, from: MealFrom = 'board'): void {
   if (!ranch) return;
   const free = from === 'gift' || from === 'bag';
   if (!free && !needAction()) return;
+  if (trainFoodUsed(f)) { ranchToast(`${TRAIN_FOOD_NOTE}.`, true); return; }
+  let paid = false;
   if (from === 'bought') {
     // Paid for at the trough: the money is spent now, and the horse eats it as this week's meal.
     const price = board().price;
@@ -2000,8 +2023,7 @@ function serveMeal(f: FoodId, from: MealFrom = 'board'): void {
   }
   if (from === 'bag') {
     if ((bag[f] ?? 0) <= 0) return;
-    bag[f]!--;
-    if (!bag[f]) delete bag[f];
+    paid = takeFromBag(f);
     save();
   }
   closeSheet();
@@ -2013,12 +2035,12 @@ function serveMeal(f: FoodId, from: MealFrom = 'board'): void {
       save();
       // Bought or bag food isn't wasted: it goes (back) into the treat bag.
       const kept = from === 'bought' || from === 'bag';
-      if (kept) { bag[f] = (bag[f] ?? 0) + 1; save(); }
+      if (kept) { putInBag(f, paid); save(); }
       r.troughRefuse(() => { ranchToast(`${player.name} sniffs the ${FOODS[f].name.toLowerCase()} and turns away. It won't touch it!${kept ? ' It goes in the treat bag instead.' : ''} No meal this time, no action used.`, true); endMoment(); });
       return;
     }
     r.troughEat(t, () => {
-      if (free) { fedDay = day; const { lead, notes } = eat(f); stableMsg(`${lead} ${notes.join(' ')}`); save(); renderStable(); }
+      if (free) { fedDay = day; const { lead, notes } = eat(f, paid); stableMsg(`${lead} ${notes.join(' ')}`); save(); renderStable(); }
       else if (from === 'bought' && !hungry()) { const { lead, notes } = eat(f); stableMsg(`${lead} ${notes.join(' ')}`); save(); renderStable(); }
       else feed(f);
       renderRanchHud();
@@ -2079,9 +2101,10 @@ function buySpecial(): void {
 }
 
 /** Apply a food's effect, scaled by how much the horse likes it. Returns the message lines. */
-function eat(f: FoodId): { lead: string; notes: string[] } {
+function eat(f: FoodId, paid = false): { lead: string; notes: string[] } {
   growthLog = [];
   const notes: string[] = [];
+  if (TRAINING_FOODS.includes(f)) { trainFoodDay = day; if (paid) player.paidBoost = true; }
   const t = tastes()[f];
   const first = !tastesKnown[f];
   tastesKnown[f] = t;
@@ -2122,7 +2145,7 @@ function eat(f: FoodId): { lead: string; notes: string[] } {
 }
 
 function feed(f: FeedId): void {
-  if (!hungry() || !needAction()) return;
+  if (!hungry() || trainFoodUsed(f) || !needAction()) return;
   spendAction();
   fedDay = day;
   const { lead, notes } = eat(f);
@@ -2271,7 +2294,7 @@ function save(): void {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       horse: player, career, retiredCard, lastPlace, webWord, webPending, webFresh,
       stats: player.stats, confidence, confCap, trust, needRevealed, pendingBuff, raceCount, record,
-      fatigue, day, rustWeeks, rustApplied, declined, treats, pendingConfBoost, best, fedDay, drillBoost, favKnown, statBoost, weekBoostDay, boughtDay, tastesKnown, bag, hungerStreak, hungerLoss, digDay, roamTrustDay, roamTrust, quirkSeen, statWeeks, statBase, statBaseDay, statNotes, heraldDay, heraldPassDay, washDay, washStreak, outfits, look, groomed, actionsLeft,
+      fatigue, day, rustWeeks, rustApplied, declined, treats, pendingConfBoost, best, fedDay, drillBoost, favKnown, statBoost, weekBoostDay, boughtDay, tastesKnown, bag, paidBag, trainFoodDay, hungerStreak, hungerLoss, digDay, roamTrustDay, roamTrust, quirkSeen, statWeeks, statBase, statBaseDay, statNotes, heraldDay, heraldPassDay, washDay, washStreak, outfits, look, groomed, actionsLeft,
     }));
     scheduleBackup();
   } catch { /* storage unavailable: play on without saving */ }
@@ -2330,6 +2353,9 @@ function load(): void {
     outfits = Array.isArray(d.outfits) ? [0, 1, 2].map((i) => d.outfits[i] ?? null) : [null, null, null];
     for (const k of Object.keys(bag) as FoodId[]) delete bag[k];
     Object.assign(bag, d.bag ?? {});
+    for (const k of Object.keys(paidBag) as FoodId[]) delete paidBag[k];
+    Object.assign(paidBag, d.paidBag ?? {});
+    trainFoodDay = d.trainFoodDay ?? 0;
     if (favKnown) tastesKnown[favoriteFeed()] = 'favourite';
     look = { ...DEFAULT_LOOK, ...(d.look ?? {}) };
     player.look = look;
@@ -2360,10 +2386,8 @@ $('treat-list').addEventListener('click', (e) => {
   if (fb) giveBagFood(fb.dataset.bagfood as FoodId);
 });
 function giveBagFood(f: FoodId): void {
-  if ((bag[f] ?? 0) <= 0) return;
-  bag[f]!--;
-  if (!bag[f]) delete bag[f];
-  const { lead, notes } = eat(f);
+  if ((bag[f] ?? 0) <= 0 || trainFoodUsed(f)) return;
+  const { lead, notes } = eat(f, takeFromBag(f));
   stableMsg(`${lead} ${notes.join(' ')}`);
   save();
   renderStable();
@@ -2461,7 +2485,7 @@ let netDone = false;
 let lastSnapMs = 0;
 const handledRooms = new WeakSet<Room>();
 
-function openFamily(mode: 'family' | 'big' = 'family', joinAsScreen?: string): void {
+function openFamily(mode: 'family' | 'big' = 'family', joinAsScreen?: string, rejoin?: Rejoin): void {
   lobby?.leave();
   show('family');
   lobby = runLobby($('family-root'), {
@@ -2474,6 +2498,13 @@ function openFamily(mode: 'family' | 'big' = 'family', joinAsScreen?: string): v
     mode,
     joinAsScreen,
     canRide: hasHorse(),
+    rejoin,
+    // Horses that could take this one's place in the race: grown, with races left.
+    stable: () => summaries(liveSummary())
+      .filter((h) => !h.retired && h.races < CAREER_RACES && h.horse && (!(h.horse as HorseDef).stage || (h.horse as HorseDef).stage === 'racer'))
+      .map((h) => ({ id: h.id, active: h.active, horse: h.horse as HorseDef })),
+    // Changing horses reloads the game, so leave a note to come straight back to this room.
+    onPickHorse: (id, back) => { setRejoin(back); switchTo(id, save); },
   });
 }
 
@@ -2482,13 +2513,13 @@ function handleNet(room: Room, m: Msg): void {
   if (m.type === 'input' && net.host) race.input(m.horseId as string, m.inp as Parameters<Race['input']>[1]);
   else if (m.type === 'gate') gateSync?.handle(m);
   else if (m.type === 'stride' && net.host) race.playStride(m.horseId as string, Number(m.score) || 0);
-  else if (m.type === 'snap' && !net.host) {
+  else if (m.type === 'snap' && !net.host && snapOk(m.snap)) {
     if (gateSync?.waiting) gateSync.force(); // the host is already racing
     applySnapshot(race, m.snap as Snapshot);
     if (race.player?.finished && official === 'wait') official = photoFinish(race);
     tvCheckPhoto(race);
   }
-  else if (m.type === 'final' && !net.host) {
+  else if (m.type === 'final' && !net.host && snapOk(m.snap)) {
     applySnapshot(race, m.snap as Snapshot);
     race.finished = true;
     finishFamilyRace();
@@ -2574,7 +2605,7 @@ function familyResults(race: Race, net: { tv: boolean }): void {
   if (net.tv) {
     const st = race.standings();
     lobby?.backToRoom();
-    lobby?.showFinal(`<div class="card-title">Final results</div><ol class="lb-results">${st.map((h) => `<li><span class="lb-face">${portraitSVG(h.def, 36)}</span><b>${h.def.name}</b>${h.def.id.startsWith('p-') ? '' : ' <small>(computer)</small>'}</li>`).join('')}</ol>`);
+    lobby?.showFinal(`<div class="card-title">Final results</div><ol class="lb-results">${st.map((h) => `<li><span class="lb-face">${portraitSVG(h.def, 36)}</span><b>${esc(h.def.name)}</b>${h.def.id.startsWith('p-') ? '' : ' <small>(computer)</small>'}</li>`).join('')}</ol>`);
     show('family');
     return;
   }
@@ -3179,6 +3210,8 @@ let hadSave = false;
 try { hadSave = !!localStorage.getItem(SAVE_KEY); } catch { /* storage blocked */ }
 load();
 player.look = look;
+// Test builds only: a few bought foods, to try the family race rule before the store exists.
+if (PAID_TEST) for (const f of CASH_FOODS) if (!paidBag[f]) putInBag(f, true, 3);
 // Welcome a shining-star foal the first time we see it.
 if (sparksOf(player).length && raceCount === 0 && day === 1) {
   let seen = true;
@@ -3232,7 +3265,9 @@ homeMenu = runHome($('menu-root'), {
 initStats();
 // After switching horses the page reloads straight into that horse's stable.
 const nextScreen = takeNextScreen();
-if (nextScreen) continueGame();
+const rejoin = takeRejoin();
+if (nextScreen && rejoin && hasHorse()) { fromMenu = true; openFamily('family', undefined, rejoin); }
+else if (nextScreen) continueGame();
 else show('menu');
 // Links from a card's QR (?card=) or a backup QR (?restore=).
 {
