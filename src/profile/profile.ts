@@ -166,6 +166,16 @@ export function summaries(live: Omit<HorseSummary, 'id' | 'active'>): HorseSumma
   });
 }
 
+/** The other horses in the stable (not the one you're riding, and not ones already retired), for the ranch paddock. */
+export function stableMates(): { id: string; horse: Record<string, unknown>; look: unknown }[] {
+  return stable.horses.flatMap((e) => {
+    if (e.id === stable.activeId) return [];
+    const d = parse(e.save);
+    if (!d?.horse || d.retiredCard) return [];
+    return [{ id: e.id, horse: d.horse as Record<string, unknown>, look: d.look }];
+  });
+}
+
 /** Where to land after the page reloads (skips the intro). */
 export function setNextScreen(screen: string): void { try { sessionStorage.setItem(NEXT_KEY, screen); } catch { /* ignore */ } }
 export function takeNextScreen(): string | null {
