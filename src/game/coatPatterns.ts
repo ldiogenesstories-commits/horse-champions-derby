@@ -2,7 +2,9 @@
 // horse, then every puppet piece takes its share, so patches and seams run on over the joints.
 import { makeRng } from '../sim/rng';
 
-export type PatternId = 'patchwork' | 'snowcap' | 'starry' | 'marble' | 'goldstitch' | 'wildflower';
+import { patternOf, type PatternId } from '../sim/coatGenes';
+import type { HorseDef } from '../sim/types';
+
 export type PuppetView = 'side' | 'front' | 'back';
 
 export interface CoatColors { body: string; shade: string; mane: string }
@@ -221,6 +223,12 @@ export const PATTERNS: Record<PatternId, CoatPattern> = {
     },
   },
 };
+
+/** The pattern a horse is wearing (a speckled rival never has one). */
+export function wornPattern(def: HorseDef): CoatPattern | undefined {
+  const id = def.speckled ? null : patternOf(def);
+  return id ? PATTERNS[id] : undefined;
+}
 
 const SCALE = 0.5;
 const cache = new Map<string, HTMLCanvasElement>();

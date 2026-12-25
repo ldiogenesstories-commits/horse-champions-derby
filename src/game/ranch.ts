@@ -267,7 +267,7 @@ export class Ranch {
 
   /** Render the horse's walking poses in its current grooming look. */
   async setHorse(def: HorseDef, look: Look): Promise<void> {
-    const key = JSON.stringify([def.coat, def.marking, def.color, look]);
+    const key = JSON.stringify([def.coat, def.pattern, def.marking, def.color, look]);
     this.horseName = def.name;
     this.def = def; this.look = look;
     if (key === this.spriteKey) return;
@@ -351,7 +351,7 @@ export class Ranch {
   private grazerKey = '';
   async setRetired(list: { def: HorseDef; look?: Look }[]): Promise<void> {
     const pick = list.slice(0, 4);
-    const key = JSON.stringify(pick.map((h) => [h.def.name, h.def.coat, h.def.marking, h.def.color]));
+    const key = JSON.stringify(pick.map((h) => [h.def.name, h.def.coat, h.def.pattern, h.def.marking, h.def.color]));
     if (key === this.grazerKey) return;
     this.grazerKey = key;
     const spots = [760, 1030, 1560, 1880];

@@ -8,6 +8,7 @@ import { horseBodySVG, type Look } from '../game/horseBody';
 import { riderSVG, silksBadge, type Jockey } from '../game/jockey';
 import { cardUrl } from '../net/cloud';
 import { esc } from '../net/clean';
+import { hiddenPatterns, PATTERN_NAME, patternOf } from '../sim/coatGenes';
 import { puppetFrames } from '../game/puppet';
 
 export const CAREER_RACES = 25;
@@ -126,7 +127,7 @@ const STAT_ROWS: [keyof HorseDef['stats'], string][] = [
 const artCache = new Map<string, Promise<string>>();
 /** The card's picture: the felt puppet mid-gallop, ridden in its jockey's silks. */
 function cardArt(c: RetiredCard): Promise<string> {
-  const key = JSON.stringify([c.code, c.horse.coat, c.jockey?.primary, c.jockey?.cap, c.look]);
+  const key = JSON.stringify([c.code, c.horse.coat, c.horse.pattern, c.jockey?.primary, c.jockey?.cap, c.look]);
   let art = artCache.get(key);
   if (!art) {
     art = puppetFrames(c.horse, c.jockey ?? null, 12, 560, { look: c.look }).then((f) => {
@@ -156,6 +157,14 @@ export async function paintCardArt(root: HTMLElement, cards: RetiredCard[]): Pro
   }));
 }
 
+/** "Snowcap coat", or "Carries the Snowcap coat" for a hidden one. */
+export function coatLine(h: HorseDef): string {
+  const worn = patternOf(h);
+  if (worn) return `✨ ${PATTERN_NAME[worn]} coat`;
+  const hidden = hiddenPatterns(h).map((p) => PATTERN_NAME[p]);
+  return hidden.length ? `✨ Carries the ${hidden.join(' and ')} coat${hidden.length > 1 ? 's' : ''}` : '';
+}
+
 export function cardHTML(c: RetiredCard): string {
   const s = c.horse.stats;
   const date = new Date(c.retiredOn).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
@@ -166,6 +175,7 @@ export function cardHTML(c: RetiredCard): string {
     ${c.horse.sire ? `<div class="hcard-jockey">By ${esc(c.horse.sire)} out of ${esc(c.horse.dam)}${c.horse.generation ? ` · Gen ${esc(c.horse.generation)}` : ''}</div>` : ''}
     ${c.jockey ? `<div class="hcard-jockey">${silksBadge(c.jockey, 16)} Ridden by ${esc(c.jockey.name)}</div>` : ''}
     <div class="hcard-jockey">${ARC_LABEL[arcOf(c.horse)]}</div>
+    ${coatLine(c.horse) ? `<div class="hcard-jockey">${coatLine(c.horse)}</div>` : ''}
     <div class="hcard-rec">${c.record.w}–${c.record.p}–${c.record.s} <small>in ${esc(c.races)} races · ${esc(c.points)} pts</small></div>
     ${c.earnings ? `<div class="hcard-earn">Earned ${hd(c.earnings)}</div>` : ''}
     <div class="hcard-stats">${STAT_ROWS.map(([k, l]) => `<div><span>${l}</span><b>${Math.round(s[k])}</b><i style="width:${Math.round(s[k])}%"></i></div>`).join('')}</div>

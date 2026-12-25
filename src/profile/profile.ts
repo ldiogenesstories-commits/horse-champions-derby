@@ -6,6 +6,8 @@
 // Switching horses swaps blobs and reloads the page, so the game always starts
 // from one clean save.
 
+import type { CoatLog } from './coatBook';
+
 export const SAVE_KEY = 'hcd-career-v1';
 const PROFILE_KEY = 'hcd-profile-v1';
 const STABLE_KEY = 'hcd-stable-v1';
@@ -36,6 +38,8 @@ export interface Profile {
   econ?: number;
   /** Fastest finish at each distance, across every horse this player has had. */
   bests?: Record<string, PersonalBest>;
+  /** Rare coats seen and bred (see coatBook.ts). */
+  coats?: CoatLog;
 }
 export interface PersonalBest { time: number; horse: string; on: string }
 export interface StableEntry { id: string; save: string | null }
@@ -88,6 +92,7 @@ export function buyItem(id: string, price: number): boolean {
   changed();
   return true;
 }
+export function setCoats(c: CoatLog): void { profile.coats = c; changed(); }
 export function countRace(): void { profile.totalRaces++; changed(); }
 /**
  * Keep a finish time if it's the player's fastest at this distance (any horse).

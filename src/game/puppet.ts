@@ -8,7 +8,7 @@ import { COATS } from './portrait';
 import { makeRng } from '../sim/rng';
 import { DEFAULT_LOOK, type Look } from './horseBody';
 import type { HairStyle, SilksPattern } from './jockey';
-import { BOX, PATTERNS, patternCloth, type PuppetView } from './coatPatterns';
+import { BOX, wornPattern, patternCloth, type PuppetView } from './coatPatterns';
 import { MASKS, paintMaskBack, paintMaskFront, paintMaskSide } from './masks';
 
 const URLS = import.meta.glob('./puppet/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
@@ -418,7 +418,7 @@ type Src = HTMLImageElement | HTMLCanvasElement;
 /** The images for one horse + rider, recoloured. Chestnut coats keep the original felt. */
 async function partsFor(def: HorseDef, j: Jockey | null, order: Part[], look: Look = DEFAULT_LOOK, breathe?: () => Promise<unknown>): Promise<Map<string, Src>> {
   const imgs = await loadBase();
-  const pat = def.speckled ? undefined : PATTERNS[def.pattern!];
+  const pat = wornPattern(def);
   const under = def.speckled ?? COATS[def.coat ?? 'bay'];
   const coat = pat ? pat.base(under) : under;
   const natural = !def.speckled && !pat && (def.coat ?? 'bay') === 'chestnut';

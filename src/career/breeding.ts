@@ -7,6 +7,7 @@ import type { HorseDef } from '../sim/types';
 import { inheritSparks, POT_HI, POT_LO, potentialOf, rollIn, settlePotential, sparksOf } from '../sim/growth';
 import { lineageBonus, lineOf, pedigreeOf } from '../sim/pedigree';
 import { inheritArc, randomArc } from '../sim/arc';
+import { carriedPatterns, inheritPatterns, PREMIER_CARRIER, rollCarrier, giveHiddenPattern, type PatternId, type PatternMisses } from '../sim/coatGenes';
 import { coatOdds, inheritGenes, RARE_COATS, visibleCoat, visibleMarking, withHiddenGenes } from '../sim/genetics';
 
 type StatKey = keyof HorseDef['stats'];
@@ -50,8 +51,11 @@ const BLURBS: Record<StatKey, string> = {
 
 export interface Partner { horse: HorseDef; note: string; record: string; premier?: boolean; cost?: number; rank: string }
 
-/** Four visiting partners of the opposite sex, each with a standout talent. */
-export function visitingPartners(seed: number, sex: 'mare' | 'stallion'): Partner[] {
+/**
+ * Four visiting partners of the opposite sex, each with a standout talent. `match`: one of the
+ * free ones carries this rare coat, to pair with a horse that carries it too.
+ */
+export function visitingPartners(seed: number, sex: 'mare' | 'stallion', match: PatternId | null = null): Partner[] {
   const rng = makeRng(seed);
   const shuffle = <T,>(xs: readonly T[]) => [...xs].map((x) => [rng(), x] as const).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
   const names = shuffle(VISITOR_NAMES[sex]).slice(0, 4);
@@ -94,6 +98,9 @@ export function visitingPartners(seed: number, sex: 'mare' | 'stallion'): Partne
   prem.note = `Star trait guaranteed: ${pStars.map((k) => BLURBS[k]).join(' and ')}.`;
   prem.record = `${Math.round(14 + rng() * 8)} career wins`;
   for (const v of list) v.horse.arc = randomArc(rng);
+  // Rare coat patterns hide in a few visitors, more often in premier families.
+  for (const v of list) rollCarrier(v.horse, rng, v.premier ? PREMIER_CARRIER : undefined);
+  if (match) giveHiddenPattern(list[Math.floor(rng() * 3)].horse, match);
   return list;
 }
 
@@ -145,7 +152,7 @@ export function suggestName(a: HorseDef, b: HorseDef, seed: number): string {
 }
 
 /** `premier`: which parent is a Premier Partner (`true` = `b`). Either way the foal is guaranteed at least one star trait. */
-export function breedFoal(a: HorseDef, b: HorseDef, name: string, seed: number, premier: boolean | PremierPair = false, ranks: { a?: string; b?: string } = {}): HorseDef {
+export function breedFoal(a: HorseDef, b: HorseDef, name: string, seed: number, premier: boolean | PremierPair = false, ranks: { a?: string; b?: string } = {}, misses: PatternMisses = {}): HorseDef {
   const rng = makeRng(seed);
   const pick = <T,>(x: T, y: T): T => (rng() < 0.5 ? x : y);
   const stats = Object.fromEntries(STATS.map((k) => [k, rollIn(statRange(a.stats[k], b.stats[k]), rng)])) as unknown as HorseDef['stats'];
@@ -164,12 +171,17 @@ export function breedFoal(a: HorseDef, b: HorseDef, name: string, seed: number, 
   for (const [k, n] of Object.entries(lineageBonus(a, b, line).bonus) as [StatKey, number][]) potential[k] = Math.min(100, potential[k] + n);
   settlePotential(stats, potential);
   // Coat and markings come from genes: one from each parent, so hidden genes can reappear.
-  const genes = inheritGenes(a, b, rng);
+  const genes: HorseDef['genes'] = inheritGenes(a, b, rng);
   const coat = visibleCoat(genes.coat);
   const marking = visibleMarking(genes.marking);
+  // Rare patterns have their own dice, so they never change a foal's abilities.
+  const patternRng = makeRng(seed * 17 + 3);
+  const pats = inheritPatterns(a, b, patternRng, misses);
+  if (pats[0] || pats[1]) genes.pattern = pats;
+  const pattern = pats[0] && pats[0] === pats[1] ? pats[0] : undefined;
   const need = rng() < 0.2 ? NEEDS[Math.floor(rng() * NEEDS.length)] : pick(a.need ?? 'social', b.need ?? 'social');
   const dIdx = Math.max(0, Math.min(3, Math.round(1.5 + (stats.stamina - stats.speed) / 10 + (rng() - 0.5))));
-  return {
+  const foal: HorseDef = {
     id: 'player', number: 7, name, color: a.color,
     stats,
     style: pick(a.style, b.style),
@@ -186,7 +198,10 @@ export function breedFoal(a: HorseDef, b: HorseDef, name: string, seed: number, 
     stage: 'newborn',
     potential,
     sparks,
+    ...(pattern ? { pattern } : {}),
   };
+  if (!carriedPatterns(foal).length) rollCarrier(foal, patternRng);
+  return foal;
 }
 
 /** Lineage perks the foal will get, for the outlook screen. */

@@ -39,12 +39,12 @@ export interface HorseDef {
   /** Visible genetics for portraits (later: inherited from sire and dam). */
   coat?: 'bay' | 'chestnut' | 'grey' | 'black' | 'palomino' | 'dapple' | 'roan';
   marking?: 'none' | 'star' | 'blaze' | 'snip';
-  /** A rare coat pattern, drawn over `coat` (see game/coatPatterns.ts). */
+  /** The rare coat pattern it wears, drawn over `coat` (see sim/coatGenes.ts and game/coatPatterns.ts). */
   pattern?: 'patchwork' | 'snowcap' | 'starry' | 'marble' | 'goldstitch' | 'wildflower';
   /** A one-off speckled coat, drawn over `coat`. Only a named rival has one; it is not bred. */
   speckled?: { body: string; shade: string; mane: string; dot: string };
   /** Coat and marking genes (two each); what shows is whichever is dominant. Older horses have none. */
-  genes?: { coat: [NonNullable<HorseDef['coat']>, NonNullable<HorseDef['coat']>]; marking: [NonNullable<HorseDef['marking']>, NonNullable<HorseDef['marking']>] };
+  genes?: { coat: [NonNullable<HorseDef['coat']>, NonNullable<HorseDef['coat']>]; marking: [NonNullable<HorseDef['marking']>, NonNullable<HorseDef['marking']>]; pattern?: [HorseDef['pattern'] | null, HorseDef['pattern'] | null] };
   /** Best race length. */
   sex?: 'mare' | 'stallion';
   /** Parents' names, for foals you breed. */

@@ -17,6 +17,8 @@ import {
 import { SHOP, SHOP_SECTIONS, type ShopItem } from '../profile/shop';
 import { decorPreview } from '../profile/decor';
 import { silksDefs } from '../game/jockey';
+import { bredCount } from '../profile/coatBook';
+import { PATTERN_IDS } from '../sim/coatGenes';
 import { CAREER_RACES } from '../career/career';
 import { enterScreen, setSharing, sharingState } from '../stats/stats';
 import { askStats } from '../stats/ask';
@@ -42,6 +44,7 @@ export interface HomeOpts {
   onFamily: () => void;
   onBigScreen: () => void;
   onHall: () => void;
+  onCoats: () => void;
   onIntro: () => void;
   onBackup: () => void;
   onSwitch: (id: string) => void;
@@ -129,7 +132,7 @@ export function runHome(root: HTMLElement, o: HomeOpts): { refresh: () => void }
 
   async function drawHorse(): Promise<void> {
     const h = o.horse();
-    const key = JSON.stringify([h.name, h.coat, h.color, o.look(), o.jockey()]);
+    const key = JSON.stringify([h.name, h.coat, h.pattern, h.color, o.look(), o.jockey()]);
     if (key === horseKey) return;
     horseKey = key;
     const [c] = await puppetFrames(h, o.jockey(), 1, 520, { mode: 'stand', look: o.look() });
@@ -180,6 +183,7 @@ export function runHome(root: HTMLElement, o: HomeOpts): { refresh: () => void }
       <p class="muted hm-note">${p.slots} of ${MAX_SLOTS} stalls open.${can ? '' : ` The next stall costs ${hd(nextStallCost())}. Each one costs more than the last.`}</p>`;
     } else locked = `<p class="muted hm-note">Your stable is full: ${MAX_SLOTS} of ${MAX_SLOTS} stalls.</p>`;
     front.innerHTML = `<div class="hm-page">${pageHead('My Stable', `${list.length} horse${list.length === 1 ? '' : 's'}`)}
+      <button class="big ghost hm-coats" id="hm-coats">📖 Coat Book · ${bredCount()} of ${PATTERN_IDS.length} rare coats bred</button>
       <div class="hm-list">${cards}${empties}${locked}</div><p class="br-err muted" id="hm-err"></p></div>`;
     wireHome();
     front.querySelectorAll<HTMLButtonElement>('[data-ride]').forEach((b) => b.addEventListener('click', () => o.onSwitch(b.dataset.ride!)));
@@ -187,6 +191,7 @@ export function runHome(root: HTMLElement, o: HomeOpts): { refresh: () => void }
       const err = o.onNewHorse(b.dataset.new as 'random' | 'breed');
       if (err) (front.querySelector('#hm-err') as HTMLElement).textContent = err;
     }));
+    front.querySelector('#hm-coats')!.addEventListener('click', o.onCoats);
     front.querySelector('#hm-claim')?.addEventListener('click', () => { claimFreeHorse(); myStable(); });
     front.querySelector('#hm-buy')?.addEventListener('click', (e) => {
       const b = e.currentTarget as HTMLButtonElement;
@@ -248,6 +253,7 @@ export function runHome(root: HTMLElement, o: HomeOpts): { refresh: () => void }
     { ico: '🎟️', title: 'Entry fees and entering up', text: 'Higher classes and big races charge an entry fee. Feeling brave? Enter up a class for bigger prizes; a win counts double toward moving up.' },
     { ico: '🏆', title: 'Hall of Fame', text: 'After 25 races your horse retires with a card. Share its code or QR so family can add it to their Hall too.' },
     { ico: '🧬', title: 'Breeding', text: 'Breed a foal for any empty stall. Use your own retired horses, visiting horses, or a friend\'s horse by code or QR. Each horse can have 6 foals: friends get at most 4, one per code, and 2 are always yours. Foals inherit coats, markings, stats and star traits. Champion ancestors lift hidden peaks.' },
+    { ico: '✨', title: 'Rare coats', text: 'Some horses hide a rare coat in their genes. The vet can spot it near the end of a career. Breed two horses that carry the same coat for a 1 in 4 chance the foal wears it. Miss, and the next try is 1 in 2, then certain. Track them all in your Coat Book, in My Stable.' },
     { ico: '🐎', title: 'Your stable', text: `You start with 2 empty stalls and breed your first 2 horses, one at a time, from visiting horses. Earn a free stall after ${FREE_HORSE_RACES} races, or buy more with Horse Dollars: they start at ${hd(STALL_COSTS[0])} and cost more each time. Up to ${MAX_SLOTS} horses.` },
     { ico: '👪', title: 'Family Race and Big Screen', text: 'Family Race: everyone races from their own phone. Big Screen: show the race on a TV or computer and steer from your phone.' },
     { ico: '🛍️', title: 'The Shop', text: 'Spend Horse Dollars on ribbon colors, saddle pads, silks patterns and barn decor.' },
