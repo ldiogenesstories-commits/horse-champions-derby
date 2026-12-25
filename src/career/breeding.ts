@@ -16,8 +16,12 @@ const COATS = ['bay', 'chestnut', 'grey', 'black', 'palomino'] as const;
 /** How many foals one horse can have: on its own ranch, and across everyone else who uses its card code. */
 export const HOME_FOAL_LIMIT = 3;
 export const SHARED_FOAL_LIMIT = 4;
-/** Placeholder price in Horse Dollars; tune against race prizes once the wallet exists. */
-export const PREMIER_COST = 50_000;
+/** Premier Partner prices in Horse Dollars: the first premier parent, and a second one in the same pairing. */
+export const PREMIER_COST = 75_000;
+export const SECOND_PREMIER_COST = 200_000;
+/** Which parents are Premier Partners. */
+export interface PremierPair { a: boolean; b: boolean }
+export const premierTotal = (p: PremierPair): number => (p.a && p.b ? PREMIER_COST + SECOND_PREMIER_COST : p.a || p.b ? PREMIER_COST : 0);
 
 /** Foals a card has left on this ranch. Guest cards (scanned in) use the shared limit instead. */
 export const homeFoalsLeft = (h: HorseDef): number => Math.max(0, HOME_FOAL_LIMIT - (h.foals ?? 0));
@@ -133,8 +137,8 @@ export function suggestName(a: HorseDef, b: HorseDef, seed: number): string {
   return first === second ? `${first} Junior` : `${first} ${second}`;
 }
 
-/** `premier`: partner `b` is a Premier Partner, so the foal is guaranteed at least one star trait. */
-export function breedFoal(a: HorseDef, b: HorseDef, name: string, seed: number, premier = false, ranks: { a?: string; b?: string } = {}): HorseDef {
+/** `premier`: which parent is a Premier Partner (`true` = `b`). Either way the foal is guaranteed at least one star trait. */
+export function breedFoal(a: HorseDef, b: HorseDef, name: string, seed: number, premier: boolean | PremierPair = false, ranks: { a?: string; b?: string } = {}): HorseDef {
   const rng = makeRng(seed);
   const pick = <T,>(x: T, y: T): T => (rng() < 0.5 ? x : y);
   const stats = Object.fromEntries(STATS.map((k) => [k, rollIn(statRange(a.stats[k], b.stats[k]), rng)])) as unknown as HorseDef['stats'];
@@ -143,8 +147,11 @@ export function breedFoal(a: HorseDef, b: HorseDef, name: string, seed: number, 
   // Shining star: now and then a foal is born with a standout stat (rarely two),
   // usually in whatever its parents were best at.
   const best = [...STATS].sort((p, q) => Math.max(a.stats[q], b.stats[q]) - Math.max(a.stats[p], b.stats[p]))[0];
-  const favour = premier ? sparksOf(b)[0] ?? best : best;
-  const sparks = rollSparks(stats, potential, rng, favour, premier);
+  const pair: PremierPair = typeof premier === 'boolean' ? { a: false, b: premier } : premier;
+  // The guaranteed star runs in the premier parent's family (either one's, when both are premier).
+  const from = pair.a && pair.b ? pick(a, b) : pair.a ? a : b;
+  const favour = pair.a || pair.b ? sparksOf(from)[0] ?? best : best;
+  const sparks = rollSparks(stats, potential, rng, favour, pair.a || pair.b);
   // Lineage: champion grandparents, great-grandparents and a bloodline lift hidden peaks.
   const sireIsA = sexOf(a) === 'stallion';
   const sireH = sireIsA ? a : b;

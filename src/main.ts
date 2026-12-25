@@ -78,7 +78,6 @@ function countUp(el: HTMLElement, to: number): void {
   };
   requestAnimationFrame(tick);
 }
-import { PREMIER_COST } from './career/breeding';
 import { canEnterUp, currentClass, ladderLine, recordFinish, termsFor, CLASSES, type RaceTerms } from './career/ladder';
 import { maskHelpFor, ownedMasks, giveMask, unownedFrom } from './game/masks';
 import { BIG_RACES, bigRaceOn, nextBigRace, type BigRace } from './career/bigRaces';
@@ -1183,7 +1182,7 @@ function openBreeding(preselect?: string): void {
     wallet,
     onDone: async (foal, used) => {
       if (!roomForHorse()) return STABLE_FULL;
-      if (used.premier && wallet() < PREMIER_COST) return 'Not enough Horse Dollars for the Premier Partner.';
+      if (wallet() < used.premierCost) return 'Not enough Horse Dollars for the Premier Partner.';
       // Each parent from the Hall uses up one foal slot. Home-raised horses count on this ranch (3);
       // scanned-in horses count on the server across every ranch (4), so check that first.
       const cards = [used.parent, used.partnerCard].filter((c): c is RetiredCard => !!c);
@@ -1197,7 +1196,7 @@ function openBreeding(preselect?: string): void {
         }
       }
       for (const c of cards.filter((x) => !x.guest)) c.horse.foals = (c.horse.foals ?? 0) + 1;
-      if (used.premier && spend(PREMIER_COST)) coinSound();
+      if (used.premierCost && spend(used.premierCost)) coinSound();
       saveHall();
       return newHorse(foal);
     },
