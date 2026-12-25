@@ -13,9 +13,14 @@ type StatKey = keyof HorseDef['stats'];
 const STATS: StatKey[] = ['speed', 'stamina', 'accel', 'guts', 'gate', 'agility'];
 const COATS = ['bay', 'chestnut', 'grey', 'black', 'palomino'] as const;
 
-/** How many foals one horse can have: on its own ranch, and across everyone else who uses its card code. */
-export const HOME_FOAL_LIMIT = 3;
+/**
+ * How many foals one horse can have in all, and how many of those can go to friends using its code.
+ * The difference (2) is always kept for the owner. The server enforces the same numbers
+ * (supabase/breeding-codes.sql), so change both together.
+ */
+export const FOAL_LIMIT = 6;
 export const SHARED_FOAL_LIMIT = 4;
+export const PROTECTED_FOALS = FOAL_LIMIT - SHARED_FOAL_LIMIT;
 /** Premier Partner prices in Horse Dollars: the first premier parent, and a second one in the same pairing. */
 export const PREMIER_COST = 75_000;
 export const SECOND_PREMIER_COST = 200_000;
@@ -23,8 +28,10 @@ export const SECOND_PREMIER_COST = 200_000;
 export interface PremierPair { a: boolean; b: boolean }
 export const premierTotal = (p: PremierPair): number => (p.a && p.b ? PREMIER_COST + SECOND_PREMIER_COST : p.a || p.b ? PREMIER_COST : 0);
 
-/** Foals a card has left on this ranch. Guest cards (scanned in) use the shared limit instead. */
-export const homeFoalsLeft = (h: HorseDef): number => Math.max(0, HOME_FOAL_LIMIT - (h.foals ?? 0));
+/** Foals one of your own horses has left: `shared` is how many friends have had with its code. */
+export const homeFoalsLeft = (h: HorseDef, shared = 0): number => Math.max(0, FOAL_LIMIT - (h.foals ?? 0) - shared);
+/** Foals friends can still have with its code. */
+export const sharedFoalsLeft = (h: HorseDef, shared = 0): number => Math.max(0, Math.min(SHARED_FOAL_LIMIT - shared, homeFoalsLeft(h, shared)));
 const MARKS = ['none', 'star', 'blaze', 'snip'] as const;
 
 export const sexOf = (h: HorseDef): 'mare' | 'stallion' => h.sex ?? (h.name.length % 2 ? 'mare' : 'stallion');

@@ -1,7 +1,7 @@
 import { starOdds, type StatKey } from '../src/sim/growth';
 // Headless breeding check: genetics, star traits, premier partner, limits.
 import { makeRng } from '../src/sim/rng';
-import { visitingPartners, premierTotal, breedFoal, coatChances, homeFoalsLeft, HOME_FOAL_LIMIT } from '../src/career/breeding';
+import { visitingPartners, premierTotal, breedFoal, coatChances, homeFoalsLeft, sharedFoalsLeft } from '../src/career/breeding';
 import { coatOdds, genesOf, visibleCoat } from '../src/sim/genetics';
 import type { HorseDef } from '../src/sim/types';
 
@@ -101,9 +101,12 @@ check(breedFoal({ ...base('A', 'bay'), sparks: ['hacked' as StatKey] }, base('B'
 
 // Limits
 const h = base('H', 'bay');
-check(homeFoalsLeft(h) === HOME_FOAL_LIMIT, 'new horse has 3 foals left');
+check(homeFoalsLeft(h) === 6 && sharedFoalsLeft(h) === 4, 'new horse: 6 foals, up to 4 for friends');
+check(homeFoalsLeft(h, 4) === 2 && sharedFoalsLeft(h, 4) === 0, 'friends used 4: 2 are kept for the owner');
 h.foals = 3;
-check(homeFoalsLeft(h) === 0, 'at 3 foals, none left');
+check(homeFoalsLeft(h) === 3 && sharedFoalsLeft(h) === 3, 'owner used 3: 3 left for anyone');
+h.foals = 6;
+check(homeFoalsLeft(h) === 0 && sharedFoalsLeft(h) === 0, 'at 6 foals, none left');
 
 // Foals don't carry their parents' foal count
 check(breedFoal({ ...base('P', 'bay'), foals: 3 }, base('Q', 'bay'), 'F', 1).foals === undefined, 'foal starts with 0 foals used');
