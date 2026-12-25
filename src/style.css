@@ -646,6 +646,16 @@ button.st-nameplate.editable { cursor: pointer; }
 .lb-results li { display: list-item; }
 .lb-results .lb-face { display: inline-grid; vertical-align: middle; width: 36px; height: 36px; margin-right: 6px; }
 .lb-results small { color: var(--ink-soft); font-weight: 700; }
+/* Small house rule for the host, and the picker when your horse can't enter. */
+.lb-rule { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 12px; font-weight: 700; color: var(--ink-soft); }
+.lb-rule input { width: 18px; height: 18px; }
+#lb-start { white-space: normal; height: auto; min-height: 56px; }
+.lb-pick { margin-bottom: 12px; }
+.lb-horses { display: grid; gap: 8px; margin-top: 8px; }
+.lb-horse { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 6px 10px; text-align: left; font: inherit; color: var(--ink); background: var(--paper); border: 2px solid var(--ink); border-radius: 12px; cursor: pointer; }
+.lb-horse > span:last-child { display: grid; }
+.lb-horse small { font-size: 12px; font-weight: 700; color: var(--ink-soft); }
+.lb-horse:disabled { opacity: .5; filter: grayscale(1); cursor: default; }
 .lb-tv { margin: 14px 2px 0; }
 #lb-start:disabled { background: #D8CFC0; color: var(--ink-soft); box-shadow: 0 4px 0 #B8AE9E; cursor: default; font-size: 16px; }
 

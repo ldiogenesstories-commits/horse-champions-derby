@@ -81,7 +81,7 @@ export interface Result {
 }
 
 export type { Strategy };
-export function playCareer(foal: HorseDef, strategy: Strategy, name: string, seed: number, opts: { skill?: Skill; onRaceWeek?: (c: RaceWeekCtx) => void } = {}): Result {
+export function playCareer(foal: HorseDef, strategy: Strategy, name: string, seed: number, opts: { skill?: Skill; premium?: { drill?: number; week?: number }; onRaceWeek?: (c: RaceWeekCtx) => void } = {}): Result {
   skill = opts.skill ?? 'decent';
   const h: HorseDef = structuredClone({ ...foal, name });
   const rng = makeRng(seed);
@@ -91,7 +91,7 @@ export function playCareer(foal: HorseDef, strategy: Strategy, name: string, see
   const rec = { w: 0, p: 0, s: 0 };
   const career = NEW_CAREER();
   const startTotal = total();
-  let bigRaces = 0, bigWins = 0;
+  let bigRaces = 0, bigWins = 0, weekBoost = 0;
   let bestTotal = startTotal, bestWeek = 1, firstRaceTotal = 0, winsFirstHalf = 0, winsSecondHalf = 0, events = 0;
   const log: string[] = [];
   const peak = PEAK_WEEK[arcOf(h)];
@@ -117,21 +117,25 @@ export function playCareer(foal: HorseDef, strategy: Strategy, name: string, see
     const d = [...DRILLS].sort((a, b) => room(b.main as StatKey) + ('side' in b ? room(b.side as StatKey) / 2 : 0) - room(a.main as StatKey) - ('side' in a ? room(a.side as StatKey) / 2 : 0))[0];
     if (fatigue >= 90) { fatigue = Math.min(100, fatigue + 5); return; } // balks
     const tired = fatigue >= 70;
-    const g = GRADE_GAIN[grade(rng)] * (tired ? 0.5 : 1) * (1 + boost);
+    const g = GRADE_GAIN[grade(rng)] * (tired ? 0.5 : 1) * (1 + boost + weekBoost);
     boost = 0;
     grow(d.main as StatKey, 'side' in d ? g : g * 1.25);
     if ('side' in d) grow(d.side as StatKey, g / 2);
     fatigue = Math.min(100, fatigue + DRILL_FATIGUE);
   };
-  const swim = () => { const g = GRADE_GAIN[grade(rng)] * (1 + boost); boost = 0; grow('stamina', g); fatigue = Math.max(0, fatigue - 10); };
+  const swim = () => { const g = GRADE_GAIN[grade(rng)] * (1 + boost + weekBoost); boost = 0; grow('stamina', g); fatigue = Math.max(0, fatigue - 10); };
 
   while (races < CAREER_RACES && week <= CAREER_WEEKS) {
     // ---- three actions ----
     let fed = false;
+    // One premium training food a week (from the treat bag: no action), saved for a drill without oats.
+    let treat = opts.premium?.drill ?? 0;
+    weekBoost = opts.premium?.week ?? 0;
     const raceWeek = racesThisWeek(strategy, week, races);
     for (let a = 0; a < ACTIONS; a++) {
       if (!fed && (strategy !== 'racer' || a === 0)) { fed = true; boost = 0.25; continue; } // oats
       if (fatigue >= 70) { fatigue = Math.max(0, fatigue - 50); continue; } // rest
+      if (treat && !boost && fatigue < 70) { boost = treat; treat = 0; }
       // Racers keep something in the tank; trainers don't mind being tired.
       if (raceWeek && fatigue >= 45 && strategy !== 'maxer') { swim(); continue; }
       if (fatigue >= 45) { swim(); continue; }
