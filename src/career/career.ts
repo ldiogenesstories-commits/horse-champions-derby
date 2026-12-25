@@ -34,7 +34,16 @@ export interface CareerLog {
 export const NEW_CAREER = (): CareerLog => ({ eventWins: [], crowdGifts: 0, distances: [], bestPlace: 99 });
 
 export interface RetiredCard {
+  /** Permanent id (the card's first code). What people type in is `shareCode`. */
   code: string;
+  /** The code that works right now. It changes every time a friend breeds with it. */
+  shareCode?: string;
+  /** Your own horses: foals friends have had with this horse. */
+  sharedFoals?: number;
+  /** Friends' horses: foals the code can still give, when last looked up. */
+  sharedLeft?: number;
+  /** Friends' horses: the code has been used, so a new one is needed to breed again. */
+  codeUsed?: boolean;
   horse: HorseDef;
   look: Look;
   record: { w: number; p: number; s: number };
@@ -101,9 +110,12 @@ export function qrSVG(text: string, px = 112): string {
   return `<svg viewBox="-2 -2 ${n + 4} ${n + 4}" width="${px}" height="${px}" shape-rendering="crispEdges" role="img" aria-label="QR code"><rect x="-2" y="-2" width="${n + 4}" height="${n + 4}" fill="#fff"/><path d="${d}" fill="#2B2118"/></svg>`;
 }
 
+/** The code to show, share or breed with. */
+export const shareCodeOf = (c: RetiredCard): string => c.shareCode ?? c.code;
+
 /** What the QR carries: a link that opens the game on this card, on any phone. */
 export function qrPayload(c: RetiredCard): string {
-  return cardUrl(c.code);
+  return cardUrl(shareCodeOf(c));
 }
 
 const STAT_ROWS: [keyof HorseDef['stats'], string][] = [
@@ -157,6 +169,6 @@ export function cardHTML(c: RetiredCard): string {
     ${c.earnings ? `<div class="hcard-earn">Earned ${hd(c.earnings)}</div>` : ''}
     <div class="hcard-stats">${STAT_ROWS.map(([k, l]) => `<div><span>${l}</span><b>${Math.round(s[k])}</b><i style="width:${Math.round(s[k])}%"></i></div>`).join('')}</div>
     ${c.badges.length ? `<ul class="hcard-badges">${c.badges.map((b) => `<li>${b}</li>`).join('')}</ul>` : ''}
-    <footer class="hcard-foot"><div><b>${c.code}</b><small>Retired ${date}</small></div>${qrSVG(qrPayload(c), 76)}</footer>
+    <footer class="hcard-foot"><div><b>${c.codeUsed ? 'Code used' : shareCodeOf(c)}</b><small>Retired ${date}</small></div>${c.codeUsed ? '' : qrSVG(qrPayload(c), 76)}</footer>
   </article>`;
 }

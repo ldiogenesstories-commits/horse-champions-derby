@@ -4,7 +4,7 @@
 //   - Backups: everything this device has saved is copied under a private backup code,
 //     so the stable survives a cleared browser or moves to a new phone.
 // The database tables are closed to the public; the game only reaches them through
-// four small server functions (see supabase/cloud.sql).
+// a few small server functions (see supabase/cloud.sql and breeding-codes.sql).
 // Offline testing (file:// or ?local) uses a fake cloud kept in this browser.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { SUPABASE_KEY, SUPABASE_URL } from './config';
@@ -19,16 +19,47 @@ export function supabase(): SupabaseClient {
 
 const fake = (k: string) => `hcd-fakecloud-${k}`;
 
+/** Offline stand-in for supabase/breeding-codes.sql (same rules, one browser). */
+function fakeCards(fn: string, a: Record<string, unknown>): unknown {
+  interface Meta { share: string; home: number; shared: number; owner?: string }
+  const K = fake('cards-meta');
+  const all: Record<string, Meta> = JSON.parse(localStorage.getItem(K) ?? '{}');
+  const meta = (code: string): Meta | null => (all[code] ??= { share: code, home: 0, shared: 0 }, localStorage.getItem(fake(code)) ? all[code] : (delete all[code], null));
+  const byShare = (x: string) => Object.keys(all).find((c) => all[c].share === x) ?? (!all[x] && meta(x) ? x : undefined);
+  const fresh = () => { const r = randCode(8); return `HCD-${r.slice(0, 4)}-${r.slice(4)}`; };
+  const done = <R>(r: R): R => { localStorage.setItem(K, JSON.stringify(all)); return r; };
+  if (fn === 'card_get') {
+    const c = byShare(a.p_code as string);
+    if (!c) return null;
+    const m = all[c];
+    return { ...JSON.parse(localStorage.getItem(fake(c))!), code: c, sharedLeft: Math.max(0, Math.min(4 - m.shared, 6 - m.shared - m.home)) };
+  }
+  if (fn === 'card_new_code') { const m = meta(a.p_code as string); if (!m || m.owner !== a.p_owner) return null; m.share = fresh(); return done(m.share); }
+  if (fn === 'cards_sync') return done((a.p_cards as { code: string; home: number }[]).flatMap(({ code, home }) => {
+    const m = meta(code);
+    if (!m || (m.owner && m.owner !== a.p_owner)) return [];
+    m.owner = a.p_owner as string; m.home = Math.max(m.home, home);
+    return [{ code, share: m.share, home: m.home, shared: m.shared }];
+  }));
+  for (const g of a.p_guests as string[]) {
+    const c = byShare(g);
+    if (!c) return { ok: false, code: g, why: 'used' };
+    if (all[c].shared >= 4 || all[c].shared + all[c].home >= 6) return { ok: false, code: g, why: 'full' };
+    all[c].shared++; all[c].share = fresh();
+  }
+  for (const c of a.p_own as string[]) {
+    const m = meta(c);
+    if (!m || m.owner !== a.p_owner) return { ok: false, code: c, why: 'owner' };
+    if (m.shared + m.home >= 6) return { ok: false, code: c, why: 'full' };
+    m.home++;
+  }
+  return done({ ok: true });
+}
+
 async function call<T>(fn: string, args: Record<string, unknown>): Promise<T | null> {
   if (LOCAL_MODE) {
     if (fn === 'card_put') { if (!localStorage.getItem(fake(args.p_code as string))) localStorage.setItem(fake(args.p_code as string), JSON.stringify(args.p_data)); return null; }
-    if (fn === 'card_breed') {
-      const k = fake(`foals-${args.p_code as string}`);
-      const used = Number(localStorage.getItem(k) ?? 0);
-      if (used >= (args.p_max as number)) return -1 as T;
-      localStorage.setItem(k, String(used + 1));
-      return (used + 1) as T;
-    }
+    if (fn === 'card_get' || fn === 'cards_sync' || fn === 'card_new_code' || fn === 'breed_claim') return fakeCards(fn, args) as T;
     if (fn === 'family_put' || fn === 'family_get' || fn === 'family_leave') {
       // A fake family table: { [code]: { [member]: data } }, members shown under a stand-in hash.
       const k = fake(`family-${(args.p_code as string).toUpperCase()}`);
@@ -67,13 +98,28 @@ export async function publishCard(code: string, card: unknown): Promise<void> {
   await call('card_put', { p_code: code, p_data: card });
 }
 
-/**
- * Use up one of a scanned-in card's shared foal slots (max foals across ALL ranches).
- * Returns the foals used so far, or -1 if the card is full, or -2 if the card isn't on the server.
- */
-export async function useCardFoalSlot(code: string, max: number): Promise<number> {
-  const n = await call<number>('card_breed', { p_code: code, p_max: max });
-  return n ?? -2;
+/** Proves these cards are yours. Kept with the save, so it's in Backup & restore too. */
+const OWNER_KEY = 'hcd-owner-key';
+function ownerKey(): string {
+  let k = localStorage.getItem(OWNER_KEY);
+  if (!k) { k = randCode(32); localStorage.setItem(OWNER_KEY, k); }
+  return k;
+}
+
+export interface CardStatus { code: string; share: string; home: number; shared: number }
+/** Check in your own cards: their current codes, and foals used by you and by friends. */
+export async function syncCards(cards: { code: string; home: number }[]): Promise<CardStatus[]> {
+  return cards.length ? (await call<CardStatus[]>('cards_sync', { p_owner: ownerKey(), p_cards: cards })) ?? [] : [];
+}
+/** Swap one of your cards to a new code. Null if the server doesn't know it as yours. */
+export const newCardCode = (code: string): Promise<string | null> => call<string>('card_new_code', { p_owner: ownerKey(), p_code: code });
+
+export type BreedClaim = { ok: true } | { ok: false; code: string; why: 'full' | 'used' | 'owner' };
+/** Use one foal from every horse involved (or none, if any can't). `guests` are friends' codes, `own` your cards' ids. */
+export async function claimFoals(guests: string[], own: string[]): Promise<BreedClaim> {
+  const r = await call<BreedClaim>('breed_claim', { p_owner: ownerKey(), p_guests: guests, p_own: own });
+  if (!r) throw new Error('no answer');
+  return r;
 }
 
 export async function fetchCard<T>(code: string): Promise<T | null> {

@@ -31,7 +31,7 @@ import { runPacePartner } from './training/pacePartner';
 import { runGrooming, type CareKind } from './training/grooming';
 import { DEFAULT_LOOK, type Look } from './game/horseBody';
 import { puppetFrames, type PuppetMode } from './game/puppet';
-import { CAREER_RACES, NEW_CAREER, badgesFor, cardHTML, paintCardArt, careerPoints, makeCode, rankFor, type CareerLog, type RetiredCard } from './career/career';
+import { shareCodeOf, CAREER_RACES, NEW_CAREER, badgesFor, cardHTML, paintCardArt, careerPoints, makeCode, rankFor, type CareerLog, type RetiredCard } from './career/career';
 import { makeFoal } from './sim/field';
 import { runBreeding } from './career/breedingScreen';
 import { runLobby, type Lobby, type StartMsg } from './net/lobby';
@@ -47,8 +47,9 @@ import { DEFAULT_JOCKEY, silksBadge, type Jockey } from './game/jockey';
 import { runJockeyRoom } from './training/jockeyRoom';
 import { Broadcast } from './game/broadcast';
 import { Ranch, type Quirk, type Station } from './game/ranch';
-import { backupCode, backupNow, cleanBackupCode, cleanCardCode, fetchCard, lastBackup, onBackupStatus, peekBackup, publishCard, restoreBackup, restoreUrl, scheduleBackup, useCardFoalSlot, cleanFamilyCode, familyLink, fetchFamily, leaveFamily, newFamilyCode, pushFamily, setFamilyLink, type FamilyStats } from './net/cloud';
-import { SHARED_FOAL_LIMIT } from './career/breeding';
+import { backupCode, backupNow, cleanBackupCode, cleanCardCode, fetchCard, lastBackup, onBackupStatus, peekBackup, publishCard, restoreBackup, restoreUrl, scheduleBackup, claimFoals, newCardCode, syncCards, cleanFamilyCode, familyLink, fetchFamily, leaveFamily, newFamilyCode, pushFamily, setFamilyLink, type FamilyStats } from './net/cloud';
+import { FOAL_LIMIT, homeFoalsLeft, PROTECTED_FOALS, sharedFoalsLeft } from './career/breeding';
+import { scanQR } from './net/scanQR';
 import { showPedigree } from './career/pedigreeView';
 import { playIntro, shouldPlayIntro } from './intro/intro';
 import {
@@ -1132,6 +1133,7 @@ function retire(): void {
     void shareCards();
   }
   const c = retiredCard;
+  void refreshCards().then((changed) => { if (changed && retiredCard === c && document.body.dataset.screen === 'retire') { $('ret-card').innerHTML = cardHTML(c); void paintCardArt($('ret-card'), [c]); } });
   $('ret-title').textContent = `${c.horse.name} retires a ${c.rank}!`;
   const winPct = Math.round((c.record.w / Math.max(1, c.races)) * 100);
   $('ret-sub').textContent = `${c.races} races · ${c.record.w} wins (${winPct}%) · ${c.record.p} seconds · ${c.record.s} thirds · ${c.points} career points.`;
@@ -1182,23 +1184,41 @@ function openBreeding(preselect?: string): void {
     onDone: async (foal, used) => {
       if (!roomForHorse()) return STABLE_FULL;
       if (used.premier && wallet() < PREMIER_COST) return 'Not enough Horse Dollars for the Premier Partner.';
-      // Each parent from the Hall uses up one foal slot. Home-raised horses count on this ranch (3);
-      // scanned-in horses count on the server across every ranch (4), so check that first.
-      const cards = [used.parent, used.partnerCard].filter((c): c is RetiredCard => !!c);
-      for (const c of cards.filter((x) => x.guest)) {
-        try {
-          const r = await useCardFoalSlot(c.code, SHARED_FOAL_LIMIT);
-          if (r === -1) return `${c.horse.name} has already had ${SHARED_FOAL_LIMIT} foals across all ranches and is retired from breeding.`;
-          if (r === -2) return `${c.horse.name}'s card isn't on the shared stable, so it can't be bred from. Ask the owner to share it again.`;
-        } catch {
-          return 'Couldn\'t reach the shared stable to count this horse\'s foals. Check your connection and try again.';
+      // Each parent from the Hall uses up one foal. The server keeps the count (6 per horse, 4 of them
+      // for friends' codes) and gives a friend's horse a new code, so every code is good for one foal.
+      const cards = [used.parent, used.partnerCard].filter((c): c is RetiredCard => !!c && hall.includes(c));
+      const guests = cards.filter((c) => c.guest);
+      const own = cards.filter((c) => !c.guest);
+      const spentUp = own.find((c) => homeFoalsLeft(c.horse, c.sharedFoals) === 0);
+      if (spentUp) return `${spentUp.horse.name} has had all ${FOAL_LIMIT} foals and is retired from breeding.`;
+      if (cards.length) {
+        await refreshCards(); // makes sure the server knows your own cards are yours
+        let r: Awaited<ReturnType<typeof claimFoals>> | null = null;
+        try { r = await claimFoals(guests.map(shareCodeOf), own.filter((c) => c.published).map((c) => c.code)); } catch { /* offline */ }
+        if (r && !r.ok && r.why !== 'owner') {
+          const { code, why } = r;
+          const c = cards.find((x) => x.code === code || shareCodeOf(x) === code)!;
+          if (c.guest && why === 'used') { c.codeUsed = true; saveHall(); return `${c.horse.name}'s code has already been used. Ask the owner for the new one.`; }
+          if (c.guest) { c.sharedLeft = 0; saveHall(); return `${c.horse.name} has no foals left to share.`; }
+          void refreshCards();
+          return `${c.horse.name} has had all ${FOAL_LIMIT} foals and is retired from breeding.`;
         }
+        if (!r?.ok) {
+          // No answer: a friend's horse has to wait, but your own protected foals are always yours.
+          if (guests.length) return 'Couldn\'t reach the shared stable to use this code. Check your connection and try again.';
+          const wait = own.find((c) => c.published && (c.horse.foals ?? 0) >= PROTECTED_FOALS);
+          if (wait) return `Connect to the internet to breed ${wait.horse.name} again, so its foals can be counted with your friends'.`;
+        }
+        for (const c of guests) c.codeUsed = true;
+        for (const c of own) c.horse.foals = (c.horse.foals ?? 0) + 1;
       }
-      for (const c of cards.filter((x) => !x.guest)) c.horse.foals = (c.horse.foals ?? 0) + 1;
       if (used.premier && spend(PREMIER_COST)) coinSound();
       saveHall();
       return newHorse(foal);
     },
+    findFriend: lookUpCard,
+    addGuest,
+    scan: scanCard,
     onBack: () => (preselect ? retire() : starter || fromMenu ? (fromMenu = false, show('menu')) : renderHall()),
   });
 }
@@ -1217,6 +1237,52 @@ async function shareCards(): Promise<void> {
   if (changed) saveHall();
 }
 
+/** Check in with the server: current codes, and foals friends have had. True if anything changed. */
+async function refreshCards(): Promise<boolean> {
+  await shareCards();
+  let list: Awaited<ReturnType<typeof syncCards>>;
+  try { list = await syncCards(hall.filter((c) => c.published && !c.guest).map((c) => ({ code: c.code, home: c.horse.foals ?? 0 }))); } catch { return false; }
+  let changed = false;
+  for (const st of list) {
+    // The horse at its own ceremony is a second copy of its Hall card.
+    for (const c of [hall.find((x) => x.code === st.code), retiredCard]) {
+      if (!c || c.code !== st.code) continue;
+      if (shareCodeOf(c) === st.share && (c.sharedFoals ?? 0) === st.shared && (c.horse.foals ?? 0) === st.home) continue;
+      c.shareCode = st.share; c.sharedFoals = st.shared; c.horse.foals = st.home;
+      changed = true;
+    }
+  }
+  if (changed) { saveHall(); save(); }
+  return changed;
+}
+
+/** Find a friend's horse by code or QR link. */
+async function lookUpCard(input: string): Promise<{ card?: RetiredCard; msg: string }> {
+  const code = cleanCardCode(input);
+  if (!code) return { msg: 'That doesn\'t look like a card code. It reads like HCD-7KQ2-M9XA.' };
+  const mine = hall.find((c) => !c.guest && shareCodeOf(c) === code);
+  if (mine) return { msg: `${mine.horse.name} is your own horse. Friends use this code to breed with it.` };
+  try {
+    const c = await fetchCard<RetiredCard>(code);
+    if (!c?.horse) return { msg: `${code} doesn't work. It may have been used already: ask the owner for the new code.` };
+    if (hall.some((x) => !x.guest && x.code === c.code)) return { msg: `${c.horse.name} is your own horse.` };
+    // `code` stays the horse's permanent id, so a new code updates the same guest instead of adding a twin.
+    const card: RetiredCard = { ...c, code: c.code ?? code, shareCode: code, guest: true, published: true, codeUsed: false };
+    return { card, msg: `Found ${c.horse.name}${c.jockey?.name && c.jockey.name !== 'You' ? `, raised by ${c.jockey.name}` : ''}.${c.sharedLeft === 0 ? ' It has no foals left to share.' : ''}` };
+  } catch {
+    return { msg: 'Couldn\'t reach the card library. Check the internet connection and try again.' };
+  }
+}
+/** Keep a friend's horse in the Hall (or refresh the one already there). */
+function addGuest(c: RetiredCard): RetiredCard {
+  const have = hall.find((x) => x.guest && x.code === c.code);
+  if (have) Object.assign(have, { shareCode: c.shareCode, sharedLeft: c.sharedLeft, codeUsed: false });
+  else hall.push(c);
+  saveHall();
+  return have ?? c;
+}
+const scanCard = (): Promise<string | null> => scanQR((t) => !!cleanCardCode(t));
+
 let foundCard: RetiredCard | null = null;
 async function findCard(input: string): Promise<void> {
   const msg = $('card-msg');
@@ -1224,34 +1290,49 @@ async function findCard(input: string): Promise<void> {
   $('card-preview').innerHTML = '';
   foundCard = null;
   const code = cleanCardCode(input);
-  if (!code) { msg.textContent = 'That doesn\'t look like a card code. It reads like HCD-7KQ2-M9XA.'; return; }
-  ($('card-code') as HTMLInputElement).value = code;
-  const mine = hall.find((c) => c.code === code);
-  if (mine) { msg.textContent = `${mine.horse.name} is already in your Hall of Fame.`; return; }
+  if (code) ($('card-code') as HTMLInputElement).value = code;
   msg.textContent = 'Looking up the card…';
-  try {
-    const c = await fetchCard<RetiredCard>(code);
-    if (!c?.horse) { msg.textContent = `No card found for ${code}. Check the code, or ask its owner to open their Hall of Fame once while online.`; return; }
-    foundCard = { ...c, code, guest: true, published: true };
-    msg.textContent = `Found ${c.horse.name}${c.jockey?.name && c.jockey.name !== 'You' ? `, raised by ${c.jockey.name}` : ''}.`;
-    $('card-preview').innerHTML = cardHTML(foundCard);
-    void paintCardArt($('card-preview'), [foundCard]);
-    $('card-add').hidden = false;
-  } catch {
-    msg.textContent = 'Couldn\'t reach the card library. Check the internet connection and try again.';
-  }
+  const r = await lookUpCard(input);
+  msg.textContent = r.msg;
+  if (!r.card) return;
+  foundCard = r.card;
+  const have = hall.some((c) => c.guest && c.code === foundCard!.code);
+  $('card-preview').innerHTML = cardHTML(foundCard);
+  void paintCardArt($('card-preview'), [foundCard]);
+  $('card-add').textContent = have ? 'Update with this code' : 'Add to Hall of Fame';
+  $('card-add').hidden = false;
+}
+
+/** Under each of your cards: foals left, and a way to change its code. */
+function foalLine(c: RetiredCard): string {
+  if (c.guest) return `<p class="muted hall-foals">${c.codeUsed ? 'You\'ve used this code. Ask the owner for the new one to breed again.' : 'This code is good for one foal.'}</p>`;
+  const left = homeFoalsLeft(c.horse, c.sharedFoals);
+  const friends = sharedFoalsLeft(c.horse, c.sharedFoals);
+  return `<p class="muted hall-foals"><b>${left} of ${FOAL_LIMIT} foals left.</b> Friends can have ${friends ? `up to ${friends}` : 'no more'}${friends ? ', one per code. The code changes after each use.' : '.'}</p>${
+    friends && c.published ? `<button class="ghost small hall-tree" data-newcode="${c.code}">Get a new code</button>` : ''}`;
 }
 
 function renderHall(): void {
-  void shareCards();
+  void refreshCards().then((changed) => { if (changed && document.body.dataset.screen === 'hall') renderHall(); });
   $('hall-breed').hidden = !hall.length;
   $('hall-grid').innerHTML = hall.length
-    ? hall.map((c) => `<div class="hall-item">${cardHTML(c)}<button class="ghost small hall-tree" data-tree="${c.code}">Family tree</button></div>`).join('')
+    ? hall.map((c) => `<div class="hall-item">${cardHTML(c)}${foalLine(c)}<button class="ghost small hall-tree" data-tree="${c.code}">Family tree</button></div>`).join('')
     : `<p class="muted">No retired horses yet. Finish a ${CAREER_RACES}-race career, or add a card from family and friends.</p>`;
   void paintCardArt($('hall-grid'), hall);
   $('hall-grid').querySelectorAll<HTMLButtonElement>('[data-tree]').forEach((b) => b.addEventListener('click', () => {
     const c = hall.find((x) => x.code === b.dataset.tree);
     if (c) showPedigree(c.horse, c.rank);
+  }));
+  $('hall-grid').querySelectorAll<HTMLButtonElement>('[data-newcode]').forEach((b) => b.addEventListener('click', async () => {
+    if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Tap again: the old code and QR stop working'; return; }
+    const c = hall.find((x) => x.code === b.dataset.newcode);
+    b.disabled = true;
+    const code = c ? await newCardCode(c.code).catch(() => null) : null;
+    if (!c || !code) { b.disabled = false; delete b.dataset.sure; b.textContent = 'Couldn\'t change it. Check your connection and try again'; return; }
+    c.shareCode = code;
+    if (retiredCard?.code === c.code) retiredCard.shareCode = code;
+    saveHall(); save();
+    renderHall();
   }));
   show('hall');
 }
@@ -2630,14 +2711,16 @@ $('hall-back').addEventListener('click', () => { if (fromMenu) { fromMenu = fals
 $('card-find').addEventListener('click', () => void findCard(($('card-code') as HTMLInputElement).value));
 $('card-code').addEventListener('keydown', (e) => { if ((e as KeyboardEvent).key === 'Enter') void findCard(($('card-code') as HTMLInputElement).value); });
 $('card-add').addEventListener('click', () => {
-  if (!foundCard || hall.some((c) => c.code === foundCard!.code)) return;
-  hall.push(foundCard);
-  saveHall();
+  if (!foundCard) return;
+  addGuest(foundCard);
   const name = foundCard.horse.name;
   foundCard = null;
   ($('card-code') as HTMLInputElement).value = '';
   renderHall();
-  $('card-msg').textContent = `${name} joined your Hall of Fame as a guest.`;
+  $('card-msg').textContent = `${name} is in your Hall of Fame as a guest, ready to breed.`;
+});
+$('card-scan').addEventListener('click', async () => {
+  try { const t = await scanCard(); if (t) await findCard(t); } catch (e) { $('card-msg').textContent = (e as Error).message; }
 });
 
 // ---------- Backup & restore ----------
@@ -3173,7 +3256,7 @@ if (!nextScreen && shouldPlayIntro()) {
 // Home buttons in the barn and on the ranch.
 $('st-home').addEventListener('click', () => show('menu'));
 $('rn-home').addEventListener('click', () => show('menu'));
-setTimeout(() => { void backupNow(); void shareCards(); }, 2500);
+setTimeout(() => { void backupNow(); void refreshCards(); }, 2500);
 // Dev only: ?posetest draws every post-race body-language pose for the current horse.
 if (import.meta.env.DEV && new URLSearchParams(location.search).has('posetest')) {
   void (async () => {
