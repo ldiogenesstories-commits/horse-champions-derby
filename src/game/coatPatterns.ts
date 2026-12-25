@@ -35,16 +35,6 @@ function star(g: CanvasRenderingContext2D, x: number, y: number, r: number, poin
   g.closePath(); g.fill();
 }
 
-/** A soft round-cornered blot, for spots and patches. */
-function blot(g: CanvasRenderingContext2D, x: number, y: number, r: number, rng: () => number): void {
-  const n = 9, off = Array.from({ length: n }, () => 0.78 + rng() * 0.4);
-  const at = (i: number): [number, number] => { const a = (i / n) * Math.PI * 2, q = r * off[((i % n) + n) % n]; return [x + Math.cos(a) * q, y + Math.sin(a) * q * 0.9]; };
-  const mid = (i: number): [number, number] => { const p = at(i), q = at(i + 1); return [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; };
-  g.beginPath(); g.moveTo(...mid(0));
-  for (let i = 1; i <= n; i++) g.quadraticCurveTo(...at(i), ...mid(i));
-  g.closePath(); g.fill();
-}
-
 /** Where the eyes, nose and mouth are: patterns stay off it so the horse's expression reads. */
 const FACE: Record<PuppetView, [number, number, number, number] | null> = { side: [-740, -390, 215, 215], front: [0, -300, 150, 330], back: null };
 const onFace = (view: PuppetView, x: number, y: number): boolean => { const f = FACE[view]; return !!f && ((x - f[0]) / f[2]) ** 2 + ((y - f[1]) / f[3]) ** 2 < 1; };
@@ -107,20 +97,19 @@ export const PATTERNS: Record<PatternId, CoatPattern> = {
       flood(g, c.body);
       const snow = '#FFFDF6';
       g.fillStyle = snow;
+      // One clean blanket with a soft edge.
       if (view === 'side') {
-        g.beginPath(); g.moveTo(-60, -420);
-        g.bezierCurveTo(-120, -150, -60, 40, 60, 70); g.bezierCurveTo(130, 190, 170, 330, 300, 330); g.bezierCurveTo(420, 330, 520, 260, 560, 100); g.lineTo(560, -420);
+        g.beginPath(); g.moveTo(-10, -420);
+        g.bezierCurveTo(-60, -150, 0, -20, 90, 40); g.bezierCurveTo(170, 100, 190, 250, 300, 262); g.bezierCurveTo(420, 270, 520, 200, 560, 60); g.lineTo(560, -420);
         g.closePath(); g.fill();
-        // Drifted, flaky edge.
-        for (let n = 0; n < 64; n++) { const t = rng(); const x = -90 + t * 430, y = t < 0.3 ? -190 + (t / 0.3) * 250 : 60 + (t - 0.3) * 400; blot(g, x + (rng() - 0.5) * 100, y + (rng() - 0.5) * 100, 7 + rng() * 17, rng); }
-      } else if (view === 'back') flood(g, snow);
-      else for (let n = 0; n < 60; n++) blot(g, -260 + rng() * 520, -420 + rng() * 900, 6 + rng() * 14, rng);
-      g.fillStyle = c.shade;
-      if (view !== 'front') for (let n = 0, tries = 0; n < (view === 'side' ? 44 : 60) && tries < 900; tries++) {
-        const x = view === 'side' ? -40 + rng() * 440 : -400 + rng() * 800, y = view === 'side' ? -215 + rng() * 500 : -500 + rng() * 900;
-        if (view === 'side' && y > -40 + (x + 40) * 0.75) continue;
-        blot(g, x, y, 10 + rng() * rng() * 24, rng); n++;
+      } else if (view === 'back') {
+        flood(g, snow); g.fillStyle = c.body; g.fillRect(BOX.x, 330, BOX.w, BOX.h);
       }
+      // A few round spots, well apart.
+      g.fillStyle = c.shade;
+      const spots: [number, number, number][] = view === 'side' ? [[70, -120, 22], [165, -165, 17], [150, -50, 27], [255, -95, 21], [235, 30, 24], [330, -30, 17], [310, 130, 21]]
+        : view === 'back' ? [[-190, -120, 26], [-110, 60, 20], [170, -90, 22], [215, 90, 26], [-200, 200, 20]] : [];
+      for (const [x, y, r] of spots) { g.beginPath(); g.ellipse(x, y, r, r * 0.88, 0.3, 0, 7); g.fill(); }
     },
   },
   // Midnight felt with stitched stars, thickest over the back, and a pale moonlit mane.
@@ -194,32 +183,23 @@ export const PATTERNS: Record<PatternId, CoatPattern> = {
       clearFace(g, view, c.body);
     },
   },
-  // Embroidered blossoms and leaves scattered over the coat.
+  // A few simple felt daisies, all one colour, on the shoulder and rump.
   wildflower: {
     id: 'wildflower', name: 'Wildflower', base: (c) => c,
     paint: (g, c, view, rng) => {
       flood(g, c.body);
-      const petals = ['#F6A5B8', '#FFF6E0', '#F2C14E', '#B9A0E8', '#EE7B62'].filter((p) => Math.abs(bright(p) - bright(c.body)) > 28);
-      const leaf = bright(c.body) > 120 ? '#4F7A45' : '#8FBF72';
-      const put: [number, number][] = [];
-      for (let tries = 0; tries < 4000 && put.length < 190; tries++) {
-        const x = BOX.x + rng() * BOX.w, y = BOX.y + rng() * BOX.h;
-        if (onFace(view, x, y) || put.some(([a, b]) => Math.hypot(a - x, b - y) < 104)) continue;
-        put.push([x, y]);
-        const r = 19 + rng() * 19, turn = rng() * 6;
-        g.strokeStyle = leaf; g.lineWidth = 6; g.lineCap = 'round';
-        g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + r * 1.2, y + r * 1.5, x + r * 0.5, y + r * 2.6); g.stroke();
-        g.fillStyle = leaf;
-        for (const s of [1, -1]) { g.save(); g.translate(x + r * 0.85, y + r * 1.75); g.rotate(s * 0.9 + 0.4); g.beginPath(); g.ellipse(s * r * 0.5, 0, r * 0.52, r * 0.23, 0, 0, 7); g.fill(); g.restore(); }
-        const col = petals[Math.floor(rng() * petals.length)];
+      const petal = bright(c.body) > 150 ? '#D9688A' : '#FFF6E0';
+      const spots: [number, number, number][] = view === 'side'
+        ? [[150, -95, 40], [262, -20, 30], [165, 40, 25], [-20, -120, 28], [-120, 15, 25], [-395, 10, 40], [-300, -75, 27], [-330, 105, 25], [215, 230, 27], [-375, 235, 25]]
+        : view === 'front' ? [[-105, 190, 36], [85, 130, 28], [100, 280, 30], [-60, 330, 24]] : [[-170, -110, 38], [185, -40, 32], [-120, 110, 26], [150, 160, 26]];
+      for (const [x, y, r] of spots) {
+        const turn = rng() * 6;
+        g.fillStyle = petal; g.strokeStyle = 'rgba(43,33,24,0.35)'; g.lineWidth = 3;
         for (let k = 0; k < 5; k++) {
           const a = turn + (k * Math.PI * 2) / 5;
-          g.save(); g.translate(x + Math.cos(a) * r * 0.6, y + Math.sin(a) * r * 0.6); g.rotate(a);
-          g.fillStyle = col; g.beginPath(); g.ellipse(0, 0, r * 0.56, r * 0.42, 0, 0, 7); g.fill();
-          g.strokeStyle = 'rgba(43,33,24,0.28)'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(-r * 0.3, 0); g.lineTo(r * 0.3, 0); g.stroke();
-          g.restore();
+          g.beginPath(); g.ellipse(x + Math.cos(a) * r * 0.62, y + Math.sin(a) * r * 0.62, r * 0.5, r * 0.42, a, 0, 7); g.fill(); g.stroke();
         }
-        g.fillStyle = col === '#F2C14E' ? '#A8552A' : '#F2B632'; g.beginPath(); g.arc(x, y, r * 0.3, 0, 7); g.fill();
+        g.fillStyle = '#F2B632'; g.beginPath(); g.arc(x, y, r * 0.32, 0, 7); g.fill();
       }
     },
   },
