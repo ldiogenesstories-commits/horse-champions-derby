@@ -581,6 +581,7 @@ button.small { height: 36px; font-size: 13px; padding: 0 12px; border-radius: 10
 .br-row.br-premier { background: linear-gradient(180deg, #FFF4C9, var(--paper)); border-color: #B8962F; box-shadow: 0 4px 0 rgba(184,150,47,0.45); }
 .br-ribbon { position: absolute; top: -9px; right: 12px; background: #FFD23F; border: 2px solid var(--ink); border-radius: 8px; padding: 1px 8px; font-family: var(--display); font-size: 11px; letter-spacing: 0.08em; }
 .br-cost { font-family: var(--display); }
+.br-info .br-kin { color: #8A5A00; font-weight: 800; }
 .br-star { display: inline-block; margin-bottom: 8px; padding: 3px 10px; border: 2px solid var(--ink); border-radius: 999px; background: #FFD23F; font-weight: 800; font-size: 13px; }
 .coat-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
 .coat-chip { padding: 3px 10px; border: 2px solid var(--ink); border-radius: 999px; background: var(--paper); font-weight: 800; font-size: 13px; }

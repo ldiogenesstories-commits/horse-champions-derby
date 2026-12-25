@@ -15,30 +15,72 @@ export const POT_HI = 92;
 /** Roll within a range; middle values are most common (average of two rolls). */
 export const rollIn = ([lo, hi]: [number, number], rng: () => number): number => Math.round(lo + ((rng() + rng()) / 2) * (hi - lo));
 
-/** Shining stars: ~1 in 10 foals gets a standout stat; ~1 in 5 of those gets a second. */
+// ---- Shining stars (standout stats) ----
+/** A horse with no family (a random one) has this chance of a star, and then of a second. */
 export const SPARK_CHANCE = 0.1;
 export const SECOND_SPARK_CHANCE = 0.2;
+/** Bred foals inherit stars: each star a parent has is a coin flip, like a gene. */
+export const PASS_ON_CHANCE = 0.5;
+/** Any foal can also be born with a star nobody in the family has. */
+export const SURPRISE_STAR_CHANCE = 0.08;
+export const MAX_SPARKS = 2;
 
-/** Premier partners guarantee a first star and give a better chance of a second. */
-export const PREMIER_SECOND_SPARK_CHANCE = 0.25;
+function giveSpark(stats: HorseDef['stats'], potential: HorseDef['stats'], rng: () => number, k: StatKey): void {
+  stats[k] = Math.min(90, stats[k] + 8 + Math.round(rng() * 6));
+  potential[k] = Math.min(100, Math.max(potential[k] + 5, stats[k] + 10));
+}
 
-/** Give a foal its shining-star talents (mutates stats and potential). */
-export function rollSparks(stats: HorseDef['stats'], potential: HorseDef['stats'], rng: () => number, favour?: StatKey, premier = false): StatKey[] {
-  if (!premier && rng() >= SPARK_CHANCE) return [];
+/** Stars for a horse with no known parents (mutates stats and potential). */
+export function rollSparks(stats: HorseDef['stats'], potential: HorseDef['stats'], rng: () => number): StatKey[] {
+  if (rng() >= SPARK_CHANCE) return [];
   const sparks: StatKey[] = [];
-  const pickOne = (): StatKey => {
+  const n = rng() < SECOND_SPARK_CHANCE ? 2 : 1;
+  while (sparks.length < n) {
     const pool = STAT_KEYS.filter((k) => !sparks.includes(k));
-    if (favour && !sparks.includes(favour) && (premier || rng() < 0.6)) return favour;
-    return pool[Math.floor(rng() * pool.length)];
-  };
-  const add = (k: StatKey) => {
-    sparks.push(k);
-    stats[k] = Math.min(90, stats[k] + 8 + Math.round(rng() * 6));
-    potential[k] = Math.min(100, Math.max(potential[k] + 5, stats[k] + 10));
-  };
-  add(pickOne());
-  if (rng() < (premier ? PREMIER_SECOND_SPARK_CHANCE : SECOND_SPARK_CHANCE)) add(pickOne());
+    sparks.push(pool[Math.floor(rng() * pool.length)]);
+  }
+  for (const k of sparks) giveSpark(stats, potential, rng, k);
   return sparks;
+}
+
+/**
+ * Stars a foal inherits (mutates stats and potential). One star from a Premier Partner is certain;
+ * every other star either parent has is a coin flip (two flips when both have it).
+ */
+export function inheritSparks(stats: HorseDef['stats'], potential: HorseDef['stats'], rng: () => number, a: StatKey[], b: StatKey[], premier: { a: boolean; b: boolean }): StatKey[] {
+  const sure = premier.a && premier.b ? (rng() < 0.5 ? a : b) : premier.a ? a : premier.b ? b : [];
+  const first = sure.length ? sure[Math.floor(rng() * sure.length)] : undefined;
+  const others = [...a, ...b].filter((k) => k !== first && rng() < PASS_ON_CHANCE);
+  const got = [...new Set(others)].map((k) => [rng(), k] as const).sort((x, y) => x[0] - y[0]).map(([, k]) => k);
+  if (first) got.unshift(first);
+  if (rng() < SURPRISE_STAR_CHANCE) {
+    const pool = STAT_KEYS.filter((k) => !got.includes(k));
+    got.push(pool[Math.floor(rng() * pool.length)]);
+  }
+  const sparks = got.slice(0, MAX_SPARKS);
+  for (const k of sparks) giveSpark(stats, potential, rng, k);
+  return sparks;
+}
+
+/** Exact chances (0-1) that a foal gets at least one star, and two, from the same rules. */
+export function starOdds(a: StatKey[], b: StatKey[], premier: { a: boolean; b: boolean }): { any: number; two: number } {
+  const sures: StatKey[] = premier.a && premier.b ? [...a, ...b] : premier.a ? a : premier.b ? b : [];
+  const weight = (i: number): number => (premier.a && premier.b ? 0.5 / (i < a.length ? a.length : b.length) : 1 / sures.length);
+  const from = (first?: StatKey): [number, number] => {
+    // Chance of none, and of exactly one, among the coin flips.
+    let none = 1, one = 0;
+    for (const k of new Set([...a, ...b])) {
+      if (k === first) continue;
+      const miss = (1 - PASS_ON_CHANCE) ** ([...a, ...b].filter((x) => x === k).length);
+      one = one * miss + none * (1 - miss);
+      none *= miss;
+    }
+    const s = SURPRISE_STAR_CHANCE;
+    const n0 = none * (1 - s), n1 = one * (1 - s) + none * s;
+    return first ? [1, 1 - n0] : [1 - n0, 1 - n0 - n1];
+  };
+  if (!sures.length) { const [any, two] = from(); return { any, two }; }
+  return { any: 1, two: sures.reduce((t, k, i) => t + weight(i) * from(k)[1], 0) };
 }
 
 /** Make sure every stat has room to grow above where it starts. */
@@ -61,6 +103,6 @@ export function tierOf(v: number): (typeof TIERS)[number] {
 }
 
 /** A horse's shining-star stats (supports older saves with a single `spark`). */
-export const sparksOf = (h: HorseDef): StatKey[] => h.sparks ?? (h.spark ? [h.spark] : []);
+export const sparksOf = (h: HorseDef): StatKey[] => (h.sparks ?? (h.spark ? [h.spark] : [])).filter((k) => STAT_KEYS.includes(k));
 /** Potential for a stat; horses from before potential existed get a fair default. */
 export const potentialOf = (h: HorseDef, k: StatKey): number => h.potential?.[k] ?? Math.min(100, Math.max(88, h.stats[k] + 10));

@@ -10,7 +10,7 @@ import { carriedCoat } from '../sim/genetics';
 import { arcHint } from '../sim/arc';
 import { hd } from '../game/money';
 import { walletTag } from '../game/walletTag';
-import { sparksOf } from '../sim/growth';
+import { sparksOf, starOdds } from '../sim/growth';
 import { ABILITY_TIP } from './abilities';
 import { wireAbilityTips } from './abilityTips';
 
@@ -60,7 +60,7 @@ export function runBreeding(root: HTMLElement, o: {
     <button class="br-row${opts.premier ? ' br-premier' : ''}${opts.off ? ' br-off' : ''}" ${data}${opts.off ? ' disabled' : ''}>
       ${opts.premier ? '<span class="br-ribbon">PREMIER</span>' : ''}
       <span class="br-face">${portraitSVG(h, 56)}</span>
-      <span class="br-info"><b>${esc(h.name)}</b><small>${sexIcon(h)} · ${COAT_LABEL[h.coat ?? 'bay']}${h.generation && h.generation > 1 ? ` · Gen ${h.generation}` : ''}</small><span>${extra}</span>${tierChips(h)}</span>
+      <span class="br-info"><b>${esc(h.name)}</b><small>${sexIcon(h)} · ${COAT_LABEL[h.coat ?? 'bay']}${h.generation && h.generation > 1 ? ` · Gen ${h.generation}` : ''}</small>${sparksOf(h).length ? `<small class="br-kin">★ ${sparksOf(h).map((k) => STAT_LABEL.find(([x]) => x === k)![1]).join(', ')}</small>` : ''}<span>${extra}</span>${tierChips(h)}</span>
     </button>`;
 
   /** Retired horses fold into a dropdown, so a big Hall never buries the visiting horses. Ready ones first, best career on top. */
@@ -126,8 +126,11 @@ export function runBreeding(root: HTMLElement, o: {
     const chips = odds.map((o) => `<span class="coat-chip${o.coat === 'dapple' || o.coat === 'roan' ? ' rare' : ''}">${COAT_LABEL[o.coat] ?? o.coat} ${Math.round(o.p * 100)}%</span>`).join('');
     const hidden = [a, b].map((h) => ({ h, c: carriedCoat(h) })).filter((x) => x.c);
     const hints = hidden.map((x) => `${esc(x.h.name)} carries a hidden ${COAT_LABEL[x.c!] ?? x.c} gene.`).join(' ');
-    const starKin = [...new Set([...(premierParent ? sparksOf(a) : []), ...(premier ? sparksOf(b) : [])])];
-    const stars = premier || premierParent ? `<div class="br-star">★ Star trait guaranteed${starKin.length ? ` (${starKin.map((k) => STAT_LABEL.find(([x]) => x === k)![1]).join(', ')} ${starKin.length > 1 ? 'run' : 'runs'} in the family)` : ''}</div>` : '';
+    const kin = [...new Set([...sparksOf(a), ...sparksOf(b)])];
+    const pct = (p: number) => `${Math.round(p * 100)}%`;
+    const star = starOdds(sparksOf(a), sparksOf(b), { a: premierParent, b: premier });
+    const sure = premier || premierParent;
+    const stars = kin.length ? `<div class="br-star">★ ${sure ? `Star trait guaranteed, ${pct(star.two)} chance of two` : `${pct(star.any)} chance of a star trait`} (${kin.map((k) => STAT_LABEL.find(([x]) => x === k)![1]).join(', ')} ${kin.length > 1 ? 'run' : 'runs'} in the family)</div>` : '';
     const perks = lineagePerks(a, b, { a: parent!.rank, b: partnerRank });
     const perkHTML = perks.length ? `<div class="card-title">Family perks</div><ul class="br-perks">${perks.map((n) => `<li>${esc(n)} lifts a hidden peak</li>`).join('')}</ul>` : '';
     return `${stars}${perkHTML}<div class="card-title">Coat chances</div><div class="coat-chips">${chips}</div><p class="muted br-note">${hints ? hints + ' ' : ''}A very rare surprise coat (dapple or roan) can appear out of nowhere, then be bred on.</p>`;
@@ -150,7 +153,7 @@ export function runBreeding(root: HTMLElement, o: {
         <p class="ab-hint">Tap or hold an ability to see what it does</p>
         ${coatBlock(a, b)}
         <p class="muted br-note"><b>Maturity (parents' average): ${arcHint(a, b)}.</b> Foals usually take after one parent, but not always. You'll only know for sure when the horse retires.</p>
-        <p class="muted br-note">${premier || premierParent ? 'A Premier Partner guarantees <b>at least one shining star</b> (a standout stat), with about a 1 in 4 chance of two.' : 'About 1 in 10 foals is a <b>shining star</b>, born with a standout stat (often a parent\'s best), and now and then two.'} Personality and favourite things come from one parent or the other. Every foal also inherits hidden <b>peaks</b> (how high each stat can ever be trained), and parents with high peaks pass on higher ones.</p></div>`
+        <p class="muted br-note"><b>Shining stars</b> (standout stats) run in families. A foal has a 1 in 2 chance of each star its parents have${premier || premierParent ? ', and one from a Premier Partner is certain' : ''}. Now and then a foal is born with one nobody expected. Two is the most a foal can have. Personality and favourite things come from one parent or the other. Every foal also inherits hidden <b>peaks</b> (how high each stat can ever be trained), and parents with high peaks pass on higher ones.</p></div>`
       + `<label class="jr-name">Name your foal <input id="br-name" maxlength="18" autocomplete="off" spellcheck="false" value="${name.replace(/"/g, '')}"></label>`
       + (premier || premierParent ? `<p class="muted br-note">${premier && premierParent ? 'Two Premier Partners' : 'Premier Partner'}: <b class="br-cost">${hd(premierTotal({ a: premierParent, b: premier }))}</b>, paid when you welcome the foal.</p>` : '')
       + '<button class="big go br-go" id="br-go">Welcome the foal!</button>';
