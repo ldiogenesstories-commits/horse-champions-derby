@@ -12,7 +12,7 @@ import { setStickSide, stickSide } from '../game/stickSide';
 import { audioCredits } from '../game/audioAssets';
 import {
   buyHorseSlot, buyItem, claimFreeHorse, emptySlots, freeHorseReady, getProfile, owns, wallet,
-  FREE_HORSE_RACES, MAX_SLOTS, NEW_HORSE_COST, PRIZES, type HorseSummary,
+  FREE_HORSE_RACES, MAX_SLOTS, nextStallCost, PRIZES, STALL_COSTS, type HorseSummary,
 } from '../profile/profile';
 import { SHOP, SHOP_SECTIONS, type ShopItem } from '../profile/shop';
 import { decorPreview } from '../profile/decor';
@@ -172,14 +172,14 @@ export function runHome(root: HTMLElement, o: HomeOpts): { refresh: () => void; 
       const freeLine = p.freeHorseClaimed ? '' : free
         ? '<button class="big go small-btn" id="hm-claim">Claim free horse!</button>'
         : `<small>Free horse after ${FREE_HORSE_RACES} races (${Math.min(p.totalRaces, FREE_HORSE_RACES)}/${FREE_HORSE_RACES})</small>`;
-      const can = wallet() >= NEW_HORSE_COST;
+      const can = wallet() >= nextStallCost();
       locked = `
       <div class="hm-hcard locked">
         <span class="hm-face hm-stall">🔒</span>
         <span class="hm-hinfo"><b>New stall</b>${freeLine}</span>
-        <button class="big ${can ? 'go' : 'ghost'} small-btn" id="hm-buy" ${can ? '' : 'disabled'}>Buy ${hd(NEW_HORSE_COST)}</button>
+        <button class="big ${can ? 'go' : 'ghost'} small-btn" id="hm-buy" ${can ? '' : 'disabled'}>Buy ${hd(nextStallCost())}</button>
       </div>
-      <p class="muted hm-note">${p.slots} of ${MAX_SLOTS} stalls open.${can ? '' : ` A new stall costs ${hd(NEW_HORSE_COST)} (four wins).`}</p>`;
+      <p class="muted hm-note">${p.slots} of ${MAX_SLOTS} stalls open.${can ? '' : ` The next stall costs ${hd(nextStallCost())}. Each one costs more than the last.`}</p>`;
     } else locked = `<p class="muted hm-note">Your stable is full: ${MAX_SLOTS} of ${MAX_SLOTS} stalls.</p>`;
     front.innerHTML = `<div class="hm-page">${pageHead('My Stable', `${list.length} horse${list.length === 1 ? '' : 's'}`)}
       <div class="hm-list">${cards}${empties}${locked}</div><p class="br-err muted" id="hm-err"></p></div>`;
@@ -192,7 +192,7 @@ export function runHome(root: HTMLElement, o: HomeOpts): { refresh: () => void; 
     front.querySelector('#hm-claim')?.addEventListener('click', () => { claimFreeHorse(); myStable(); });
     front.querySelector('#hm-buy')?.addEventListener('click', (e) => {
       const b = e.currentTarget as HTMLButtonElement;
-      if (confirmId !== 'stall') { confirmId = 'stall'; b.innerHTML = `Tap again: ${hd(NEW_HORSE_COST)}`; return; }
+      if (confirmId !== 'stall') { confirmId = 'stall'; b.innerHTML = `Tap again: ${hd(nextStallCost())}`; return; }
       confirmId = '';
       if (buyHorseSlot()) coinSound();
       myStable();
@@ -249,8 +249,8 @@ export function runHome(root: HTMLElement, o: HomeOpts): { refresh: () => void; 
     { ico: '⚔️', title: 'Rivals', text: 'Baron Blackthorn, Lady Starling, Ironclad Duke and Whirlwind Wren climb the ladder with you. They show up in some races and all of the big ones. Your head-to-head record is kept.' },
     { ico: '🎟️', title: 'Entry fees and entering up', text: 'Higher classes and big races charge an entry fee. Feeling brave? Enter up a class for bigger prizes; a win counts double toward moving up.' },
     { ico: '🏆', title: 'Hall of Fame', text: 'After 25 races your horse retires with a card. Share its code or QR so family can add it to their Hall too.' },
-    { ico: '🧬', title: 'Breeding', text: 'Breed a foal for any empty stall. Use your own retired horses, visiting horses, or one of each. Foals inherit coats, markings, stats and star traits. Champion ancestors lift hidden peaks.' },
-    { ico: '🐎', title: 'Your stable', text: `You start with 2 empty stalls and breed your first 2 horses, one at a time, from visiting horses. Earn a free stall after ${FREE_HORSE_RACES} races, or buy one for ${hd(NEW_HORSE_COST)}. Up to ${MAX_SLOTS} horses.` },
+    { ico: '🧬', title: 'Breeding', text: 'Breed a foal for any empty stall. Use your own retired horses, visiting horses, or a friend\'s horse by code or QR. Each horse can have 6 foals: friends get at most 4, one per code, and 2 are always yours. Foals inherit coats, markings, stats and star traits. Champion ancestors lift hidden peaks.' },
+    { ico: '🐎', title: 'Your stable', text: `You start with 2 empty stalls and breed your first 2 horses, one at a time, from visiting horses. Earn a free stall after ${FREE_HORSE_RACES} races, or buy more with Horse Dollars: they start at ${hd(STALL_COSTS[0])} and cost more each time. Up to ${MAX_SLOTS} horses.` },
     { ico: '👪', title: 'Family Race and Big Screen', text: 'Family Race: everyone races from their own phone. Big Screen: show the race on a TV or computer and steer from your phone.' },
     { ico: '🛍️', title: 'The Shop', text: 'Spend Horse Dollars on ribbon colors, saddle pads, silks patterns and barn decor.' },
   ];

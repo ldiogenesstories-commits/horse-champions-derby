@@ -29,18 +29,21 @@ export const FOODS: Record<FoodId, Food> = {
   clover: { name: 'Clover Bundle', ico: '🍀', effect: 'Fatigue −10, Trust +1', tier: 'common' },
   bran: { name: 'Bran Mash', ico: '🥣', effect: 'Fatigue −20', tier: 'common' },
   watermelon: { name: 'Watermelon Slice', ico: '🍉', effect: 'Fatigue −20, +3 Confidence next race', tier: 'uncommon', price: 3000 },
-  molasses: { name: 'Molasses Crunch', ico: '🍯', effect: 'Next drill +60%, but Fatigue +10', tier: 'uncommon', price: 3500 },
+  molasses: { name: 'Molasses Crunch', ico: '🍯', effect: 'Next drill +60%, but Fatigue +10', tier: 'uncommon', price: 9000 },
   flaxseed: { name: 'Flaxseed', ico: '✨', effect: 'Glossy coat: +3 Confidence next race, Trust +1', tier: 'uncommon', price: 3000 },
   chamomile: { name: 'Chamomile Mash', ico: '🌼', effect: 'Calm: Fatigue −10, +4 Confidence next race', tier: 'uncommon', price: 3500 },
-  brittle: { name: 'Peanut Brittle', ico: '🥜', effect: 'Every drill this week +15%', tier: 'uncommon', price: 4000 },
-  goldenOats: { name: 'Golden Oats', ico: '✨', effect: 'Next drill +50%', tier: 'rare', price: 8000 },
+  brittle: { name: 'Peanut Brittle', ico: '🥜', effect: 'Every drill this week +15%', tier: 'uncommon', price: 16500 },
+  goldenOats: { name: 'Golden Oats', ico: '✨', effect: 'Next drill +50%', tier: 'rare', price: 10000 },
   honeyMash: { name: 'Honey Mash', ico: '🍯', effect: 'Fatigue −30, Trust +2', tier: 'rare', price: 8000 },
-  starfruit: { name: 'Starfruit', ico: '⭐', effect: "Raises a stat's hidden peak by 3", tier: 'rare', price: 15000 },
+  starfruit: { name: 'Starfruit', ico: '⭐', effect: "Raises a stat's hidden peak by 3", tier: 'rare', price: 37500 },
   rainbowCarrot: { name: 'Rainbow Carrot', ico: '🌈', effect: 'Trust +4, reveals what your horse needs', tier: 'rare', price: 10000 },
   moonMelon: { name: 'Moon Melon', ico: '🌙', effect: '+8 Confidence next race', tier: 'event', event: 'Night' },
   roseHip: { name: 'Rose Hip Tea', ico: '🌹', effect: 'Trust +3', tier: 'event', event: 'Rose' },
   pumpkin: { name: 'Pumpkin', ico: '🎃', effect: 'Fatigue −25, Trust +1', tier: 'event', event: 'Harvest' },
 };
+
+/** Strong foods that speed up training: a horse can have one of these a week, bought or earned. */
+export const TRAINING_FOODS: FoodId[] = ['goldenOats', 'molasses', 'brittle'];
 
 const ALL = Object.keys(FOODS) as FoodId[];
 const byTier = (t: Tier) => ALL.filter((f) => FOODS[f].tier === t);
