@@ -1,3 +1,4 @@
+import { esc } from '../net/clean';
 import { cleanName } from '../game/names';
 // Breeding barn: pick a parent (retired or visiting), choose a partner, see the foal outlook, name the foal.
 import type { HorseDef } from '../sim/types';
@@ -52,13 +53,13 @@ export function runBreeding(root: HTMLElement, o: {
 
   const top = (title: string, sub: string) => `
     <button class="ghost small back" id="br-back">← Back</button>
-    <div class="eyebrow">Breeding barn</div><h1>${title}</h1><p class="sub">${sub}</p>`;
+    <div class="eyebrow">Breeding barn</div><h1>${esc(title)}</h1><p class="sub">${esc(sub)}</p>`;
 
   const row = (h: HorseDef, data: string, extra: string, opts: { off?: boolean; premier?: boolean } = {}) => `
     <button class="br-row${opts.premier ? ' br-premier' : ''}${opts.off ? ' br-off' : ''}" ${data}${opts.off ? ' disabled' : ''}>
       ${opts.premier ? '<span class="br-ribbon">PREMIER</span>' : ''}
       <span class="br-face">${portraitSVG(h, 56)}</span>
-      <span class="br-info"><b>${h.name}</b><small>${sexIcon(h)} · ${COAT_LABEL[h.coat ?? 'bay']}${h.generation && h.generation > 1 ? ` · Gen ${h.generation}` : ''}</small><span>${extra}</span>${tierChips(h)}</span>
+      <span class="br-info"><b>${esc(h.name)}</b><small>${sexIcon(h)} · ${COAT_LABEL[h.coat ?? 'bay']}${h.generation && h.generation > 1 ? ` · Gen ${h.generation}` : ''}</small><span>${extra}</span>${tierChips(h)}</span>
     </button>`;
 
   /** Retired horses fold into a dropdown, so a big Hall never buries the visiting horses. Ready ones first, best career on top. */
@@ -67,7 +68,7 @@ export function runBreeding(root: HTMLElement, o: {
     const sorted = [...cards].sort((a, b) => Number(spent(a)) - Number(spent(b)) || (b.points ?? 0) - (a.points ?? 0));
     const ready = cards.filter((c) => !spent(c)).length;
     return `<details class="br-drop"><summary><span><b>${label} (${cards.length})</b><small>${ready ? `${ready} ready to breed` : 'All have had their foals'}</small></span></summary>
-      <div class="br-list">${sorted.map((c) => row(c.horse, `${attr}="${c.code}"`, `${c.rank} · ${c.record.w}–${c.record.p}–${c.record.s} · ${foalsNote(c)}${c.guest ? ' · from another ranch' : ''}`, { off: spent(c) })).join('')}</div></details>`;
+      <div class="br-list">${sorted.map((c) => row(c.horse, `${attr}="${esc(c.code)}"`, `${esc(c.rank)} · ${c.record.w}–${c.record.p}–${c.record.s} · ${foalsNote(c)}${c.guest ? ' · from another ranch' : ''}`, { off: spent(c) })).join('')}</div></details>`;
   };
 
   /** First parent: one of your retired horses, or a visiting mare (always offered, so you can always breed). */
@@ -113,10 +114,10 @@ export function runBreeding(root: HTMLElement, o: {
     const odds = coatChances(a, b);
     const chips = odds.map((o) => `<span class="coat-chip${o.coat === 'dapple' || o.coat === 'roan' ? ' rare' : ''}">${COAT_LABEL[o.coat] ?? o.coat} ${Math.round(o.p * 100)}%</span>`).join('');
     const hidden = [a, b].map((h) => ({ h, c: carriedCoat(h) })).filter((x) => x.c);
-    const hints = hidden.map((x) => `${x.h.name} carries a hidden ${COAT_LABEL[x.c!] ?? x.c} gene.`).join(' ');
+    const hints = hidden.map((x) => `${esc(x.h.name)} carries a hidden ${COAT_LABEL[x.c!] ?? x.c} gene.`).join(' ');
     const stars = premier ? `<div class="br-star">★ Star trait guaranteed${sparksOf(b).length ? ` (${sparksOf(b).map((k) => STAT_LABEL.find(([x]) => x === k)![1]).join(', ')} runs in the family)` : ''}</div>` : '';
     const perks = lineagePerks(a, b, { a: parent!.rank, b: partnerRank });
-    const perkHTML = perks.length ? `<div class="card-title">Family perks</div><ul class="br-perks">${perks.map((n) => `<li>${n} lifts a hidden peak</li>`).join('')}</ul>` : '';
+    const perkHTML = perks.length ? `<div class="card-title">Family perks</div><ul class="br-perks">${perks.map((n) => `<li>${esc(n)} lifts a hidden peak</li>`).join('')}</ul>` : '';
     return `${stars}${perkHTML}<div class="card-title">Coat chances</div><div class="coat-chips">${chips}</div><p class="muted br-note">${hints ? hints + ' ' : ''}A very rare surprise coat (dapple or roan) can appear out of nowhere, then be bred on.</p>`;
   }
 

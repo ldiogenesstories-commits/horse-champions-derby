@@ -4,6 +4,7 @@
 //   - Local (BroadcastChannel) for testing several tabs on one computer, no internet
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { LOCAL_MODE, supabase } from './cloud';
+import { cleanData, memberOk } from './clean';
 
 export interface Member {
   id: string; // this device's id
@@ -61,10 +62,10 @@ function supabaseRoom(code: string, onStatus: (s: 'connecting' | 'ok' | 'error',
   const memCbs: ((l: Member[]) => void)[] = [];
   let mine: Member | null = null;
   let joined = false;
-  ch.on('broadcast', { event: 'm' }, ({ payload }) => msgCbs.forEach((cb) => cb(payload as Msg)));
+  ch.on('broadcast', { event: 'm' }, ({ payload }) => { const m = cleanData(payload as Msg); if (m && typeof m.type === 'string') msgCbs.forEach((cb) => cb(m)); });
   ch.on('presence', { event: 'sync' }, () => {
     const st = ch.presenceState<Member>();
-    const list = Object.values(st).map((arr) => arr[arr.length - 1]).filter(Boolean) as Member[];
+    const list = Object.values(st).map((arr) => cleanData(arr[arr.length - 1])).filter(memberOk) as Member[];
     memCbs.forEach((cb) => cb(list.sort((a, b) => a.joinedAt - b.joinedAt)));
   });
   onStatus('connecting');
@@ -102,8 +103,8 @@ function localRoom(code: string, onStatus: (s: 'connecting' | 'ok' | 'error', de
   };
   bc.onmessage = (e) => {
     const d = e.data as { kind: 'm'; msg: Msg } | { kind: 'p'; m: Member } | { kind: 'bye'; id: string };
-    if (d.kind === 'm') msgCbs.forEach((cb) => cb(d.msg));
-    else if (d.kind === 'p') { members.set(d.m.id, { m: d.m, seen: Date.now() }); publish(); }
+    if (d.kind === 'm') { const m = cleanData(d.msg); msgCbs.forEach((cb) => cb(m)); }
+    else if (d.kind === 'p') { const m = cleanData(d.m); if (memberOk(m)) { members.set(m.id, { m, seen: Date.now() }); publish(); } }
     else if (d.kind === 'bye') { members.delete(d.id); publish(); }
   };
   const beat = setInterval(() => { if (mine) bc.postMessage({ kind: 'p', m: mine }); publish(); }, 1000);

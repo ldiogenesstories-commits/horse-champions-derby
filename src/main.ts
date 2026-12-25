@@ -38,6 +38,7 @@ import { runLobby, type Lobby, type StartMsg } from './net/lobby';
 import { deviceId, type Member, type Msg, type Room } from './net/room';
 import { applySnapshot, buildEntrants, horseIdFor, makeSnapshot, type Snapshot } from './net/netRace';
 import { cleanName } from './game/names';
+import { cardOk, cleanData, esc, snapOk } from './net/clean';
 import { potentialOf, sparksOf } from './sim/growth';
 import { critterHTML, FRIENDS, rosetteSVG, setChickName, webSVG, type FriendId } from './game/critters';
 import { artImg } from './game/friendArt';
@@ -283,7 +284,7 @@ function renderPaddock(): void {
   field = buildField();
   $('field-name').textContent = `· post positions`;
   $('field-list').innerHTML = field
-    .map((e) => `<li class="${e.isPlayer ? 'you' : ''}"><span class="bust">${portraitSVG(e.def, 34)}</span><span><b class="num-chip" style="background:${e.def.color};color:${textOn(e.def.color)}">${e.def.number}</b> ${e.def.name}${e.isPlayer ? ' (you)' : ''}</span><span class="sty">${STYLE_LABEL[e.def.style]} · ${DIST_INFO[(e.def.distancePref ?? 'mile') as DistanceKey].label}</span></li>`)
+    .map((e) => `<li class="${e.isPlayer ? 'you' : ''}"><span class="bust">${portraitSVG(e.def, 34)}</span><span><b class="num-chip" style="background:${e.def.color};color:${textOn(e.def.color)}">${e.def.number}</b> ${esc(e.def.name)}${e.isPlayer ? ' (you)' : ''}</span><span class="sty">${STYLE_LABEL[e.def.style]} · ${DIST_INFO[(e.def.distancePref ?? 'mile') as DistanceKey].label}</span></li>`)
     .join('');
 }
 
@@ -851,7 +852,7 @@ function showResults(r: Race): void {
     })
     .join('');
   lastMood = moodOf(p, overWhips);
-  $('mood-line').innerHTML = `<b>${player.name}</b> is ${MOOD_HINT[lastMood]}.`;
+  $('mood-line').innerHTML = `<b>${esc(player.name)}</b> is ${MOOD_HINT[lastMood]}.`;
   for (const b of document.querySelectorAll<HTMLButtonElement>('.greet')) { b.disabled = false; b.classList.remove('picked'); }
   $('praise-msg').textContent = '';
   renderGrowthLog();
@@ -1075,7 +1076,8 @@ function needAction(): boolean {
 let career: CareerLog = NEW_CAREER();
 const HALL_KEY = 'hcd-hall-v1';
 let hall: RetiredCard[] = [];
-try { hall = JSON.parse(localStorage.getItem(HALL_KEY) ?? '[]'); } catch { hall = []; }
+// Cards scanned in before cards were checked get cleaned here too.
+try { hall = (JSON.parse(localStorage.getItem(HALL_KEY) ?? '[]') as RetiredCard[]).map((c) => cleanData(c)).filter((c) => (c?.guest ? cardOk(c) : !!c?.horse)); } catch { hall = []; }
 let retiredCard: RetiredCard | null = null;
 
 /** A career ends after 25 races or 50 weeks, whichever comes first. */
@@ -1246,7 +1248,7 @@ function renderHall(): void {
   void shareCards();
   $('hall-breed').hidden = !hall.length;
   $('hall-grid').innerHTML = hall.length
-    ? hall.map((c) => `<div class="hall-item">${cardHTML(c)}<button class="ghost small hall-tree" data-tree="${c.code}">Family tree</button></div>`).join('')
+    ? hall.map((c) => `<div class="hall-item">${cardHTML(c)}<button class="ghost small hall-tree" data-tree="${esc(c.code)}">Family tree</button></div>`).join('')
     : `<p class="muted">No retired horses yet. Finish a ${CAREER_RACES}-race career, or add a card from family and friends.</p>`;
   void paintCardArt($('hall-grid'), hall);
   $('hall-grid').querySelectorAll<HTMLButtonElement>('[data-tree]').forEach((b) => b.addEventListener('click', () => {
@@ -1342,7 +1344,7 @@ function openTrophyRoom(from: Screen = onRanch() ? 'ranch' : 'stable'): void {
   // Legends wall: a felt portrait of each retired horse (tap for its story).
   const wall = [...own, ...guests];
   $('tr-wall').innerHTML = wall.length
-    ? wall.map((c, i) => `${i === own.length && guests.length ? '<p class="tr-guests">Guests from other stables</p>' : ''}<button class="tr-frame${c.rank === 'Legend' || c.rank === 'Champion' ? ' gold' : ''}${c.guest ? ' guest' : ''}" data-legend="${c.code}"><div class="hcard-art"></div><b>${c.horse.name}</b><span>${c.record.w} win${c.record.w === 1 ? '' : 's'} · ${c.rank}</span></button>`).join('')
+    ? wall.map((c, i) => `${i === own.length && guests.length ? '<p class="tr-guests">Guests from other stables</p>' : ''}<button class="tr-frame${c.rank === 'Legend' || c.rank === 'Champion' ? ' gold' : ''}${c.guest ? ' guest' : ''}" data-legend="${esc(c.code)}"><div class="hcard-art"></div><b>${esc(c.horse.name)}</b><span>${c.record.w} win${c.record.w === 1 ? '' : 's'} · ${esc(c.rank)}</span></button>`).join('')
     : `<p class="muted">Retired horses hang here. Finish a ${CAREER_RACES}-race career to add your first legend.</p>`;
   void paintCardArt($('tr-wall'), wall);
   $('tr-legend').hidden = true;
@@ -1434,12 +1436,12 @@ function showLegend(code: string): void {
   const box = $('tr-legend');
   const date = new Date(c.retiredOn).toLocaleDateString(undefined, { year: 'numeric', month: 'short' });
   const best = (Object.keys(STAT_ABBR) as StatKey[]).map((k) => [k, c.horse.stats[k]] as const).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${STAT_ABBR[k]} ${Math.round(v)}`).join(' · ');
-  box.innerHTML = `<div class="tr-lh"><b>${c.horse.name}</b><span class="tr-rank">${c.rank}</span><button class="ghost small" data-close="1" aria-label="Close">✕</button></div>
+  box.innerHTML = `<div class="tr-lh"><b>${esc(c.horse.name)}</b><span class="tr-rank">${esc(c.rank)}</span><button class="ghost small" data-close="1" aria-label="Close">✕</button></div>
     <p>${c.races} races · ${c.record.w}-${c.record.p}-${c.record.s}${c.earnings ? ` · won ${hd(c.earnings)}` : ''}</p>
     <p>Best: ${best}</p>
-    ${c.badges.length ? `<p class="tr-badges">${c.badges.map((b) => `<span>${b}</span>`).join('')}</p>` : ''}
+    ${c.badges.length ? `<p class="tr-badges">${c.badges.map((b) => `<span>${esc(b)}</span>`).join('')}</p>` : ''}
     <p class="muted">${c.guest ? 'A guest card from another stable' : `Retired ${date}`}</p>
-    <button class="big go" data-breedfrom="${c.code}">Use for breeding</button>`;
+    <button class="big go" data-breedfrom="${esc(c.code)}">Use for breeding</button>`;
   box.hidden = false;
   box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
@@ -1755,7 +1757,7 @@ function renderStable(): void {
   $('treat-count').textContent = n ? `${n} item${n > 1 ? 's' : ''}` : 'Empty';
   $('train-panel').hidden = true;
   $('treat-panel').hidden = true;
-  $('jockey-status').innerHTML = `${silksBadge(jockey, 16)} ${jockey.name}`;
+  $('jockey-status').innerHTML = `${silksBadge(jockey, 16)} ${esc(jockey.name)}`;
   renderPaddock();
   renderBarn();
 }
@@ -2401,13 +2403,13 @@ function handleNet(room: Room, m: Msg): void {
   if (m.type === 'input' && net.host) race.input(m.horseId as string, m.inp as Parameters<Race['input']>[1]);
   else if (m.type === 'gate') gateSync?.handle(m);
   else if (m.type === 'stride' && net.host) race.playStride(m.horseId as string, Number(m.score) || 0);
-  else if (m.type === 'snap' && !net.host) {
+  else if (m.type === 'snap' && !net.host && snapOk(m.snap)) {
     if (gateSync?.waiting) gateSync.force(); // the host is already racing
     applySnapshot(race, m.snap as Snapshot);
     if (race.player?.finished && official === 'wait') official = photoFinish(race);
     tvCheckPhoto(race);
   }
-  else if (m.type === 'final' && !net.host) {
+  else if (m.type === 'final' && !net.host && snapOk(m.snap)) {
     applySnapshot(race, m.snap as Snapshot);
     race.finished = true;
     finishFamilyRace();
@@ -2493,7 +2495,7 @@ function familyResults(race: Race, net: { tv: boolean }): void {
   if (net.tv) {
     const st = race.standings();
     lobby?.backToRoom();
-    lobby?.showFinal(`<div class="card-title">Final results</div><ol class="lb-results">${st.map((h) => `<li><span class="lb-face">${portraitSVG(h.def, 36)}</span><b>${h.def.name}</b>${h.def.id.startsWith('p-') ? '' : ' <small>(computer)</small>'}</li>`).join('')}</ol>`);
+    lobby?.showFinal(`<div class="card-title">Final results</div><ol class="lb-results">${st.map((h) => `<li><span class="lb-face">${portraitSVG(h.def, 36)}</span><b>${esc(h.def.name)}</b>${h.def.id.startsWith('p-') ? '' : ' <small>(computer)</small>'}</li>`).join('')}</ol>`);
     show('family');
     return;
   }
