@@ -78,12 +78,12 @@ export function runSteadyGallop(root: HTMLElement, horse: HorseDef, opts: { exha
     const edge = pace < zoneLo ? zoneLo - pace : pace > zoneHi ? pace - zoneHi : 0;
     zoneT += dt * (edge === 0 ? 1 : edge < 6 ? 0.5 : 0);
     // Coaching line, only when it changes.
-    const word = t < gaspUntil ? 'gasp' : edge === 0 ? 'steady' : pace < zoneLo ? 'slow' : 'fast';
+    const word = t < gaspUntil ? 'gasp' : edge === 0 ? 'steady' : pace < zoneLo ? 'under' : 'over';
     if (word !== lastWord) {
       lastWord = word;
       if (word === 'steady') msg('<b>Steady…</b>', 'ok');
-      else if (word === 'slow') msg('<b>Drifting.</b> <small>Tap a little more.</small>');
-      else if (word === 'fast') msg('<b>Easy!</b> <small>Ease off before it gasps.</small>', 'bad');
+      else if (word === 'under') msg('<b>Drifting.</b> <small>Tap a little more.</small>');
+      else if (word === 'over') msg('<b>Easy!</b> <small>Ease off before it gasps.</small>', 'bad');
     }
     $('sg-needle').style.left = `${Math.min(100, pace)}%`;
     $('sg-me').style.left = `${Math.min(100, (dist / LAP) * 100)}%`;

@@ -1,15 +1,16 @@
 // The game's language. English is written in the code; other languages live in one text file each
-// (es.json, pt.json, ja.json), keyed by the English sentence. scripts/langPlugin.ts wires the two together when the
+// (es.json, pt.json, ja.json, fr.json), keyed by the English sentence. scripts/langPlugin.ts wires the two together when the
 // game is built, so code keeps plain English strings and anything untranslated shows in English.
 import { segments, slot } from './segments';
 import es from './es.json';
 import pt from './pt.json';
 import ja from './ja.json';
+import fr from './fr.json';
 
-export type Lang = 'en' | 'es' | 'pt' | 'ja';
+export type Lang = 'en' | 'es' | 'pt' | 'ja' | 'fr';
 /** Languages on offer, each named in its own language. */
-export const LANGS: { id: Lang; name: string }[] = [{ id: 'en', name: 'English' }, { id: 'es', name: 'Español' }, { id: 'pt', name: 'Português' }, { id: 'ja', name: '日本語' }];
-const FILES: Partial<Record<Lang, Record<string, string>>> = { es, pt, ja };
+export const LANGS: { id: Lang; name: string }[] = [{ id: 'en', name: 'English' }, { id: 'es', name: 'Español' }, { id: 'pt', name: 'Português' }, { id: 'fr', name: 'Français' }, { id: 'ja', name: '日本語' }];
+const FILES: Partial<Record<Lang, Record<string, string>>> = { es, pt, ja, fr };
 const KEY = 'hcd-lang-v1';
 
 function pick(): Lang {
@@ -87,13 +88,13 @@ export function langFor(file: string): { t: (s: string) => string; tt: (s: Templ
 const shown = (v: string): string => words?.[`saved:${v}`] ?? v;
 
 /** 10,000 written the way this language writes it (10.000 in Brazil). */
-export const num = (n: number): string => n.toLocaleString({ en: 'en-US', es: 'es-MX', pt: 'pt-BR', ja: 'ja-JP' }[LANG]);
+export const num = (n: number): string => n.toLocaleString({ en: 'en-US', es: 'es-MX', pt: 'pt-BR', ja: 'ja-JP', fr: 'fr-FR' }[LANG]);
 
 /** The full stop, for sentences put together from pieces. */
 export const STOP = LANG === 'ja' ? '。' : '.';
 
 /** "2nd" in this language. */
-export const ordinalWord = (n: number, english: string): string => ({ en: english, es: `${n}.º`, pt: `${n}º`, ja: `${n}位` }[LANG]);
+export const ordinalWord = (n: number, english: string): string => ({ en: english, es: `${n}.º`, pt: `${n}º`, ja: `${n}位`, fr: n === 1 ? '1er' : `${n}e` }[LANG]);
 
 /** Translate the text that is already in index.html. */
 function translatePage(): void {
