@@ -9,7 +9,7 @@ export type RanchArt =
   | 'pond' | 'pad_flower' | 'pad' | 'ripple_a' | 'ripple_b' | 'frog' | 'dock' | 'reeds_a' | 'reeds_b' | 'reeds_c' | 'rocks' | 'sparkle'
   | 'f_post' | 'f_rail' | 'f_ivy' | 'f_gate_a' | 'f_gate_b'
   // The Training Stadium's grounds.
-  | 't_arch_far' | 't_arch_near' | 't_hut' | 't_stalls' | 't_cone' | 't_jump' | 't_oats' | 't_water' | 't_hay'
+  | 't_arch' | 't_hut' | 't_stalls' | 't_cone' | 't_jump' | 't_oats' | 't_water' | 't_hay'
   | 't_pole_r' | 't_pole_b' | 't_post' | 't_hedge' | 't_flag' | 't_lamp';
 
 const cache = new Map<string, HTMLImageElement>();

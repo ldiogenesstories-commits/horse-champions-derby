@@ -10,7 +10,7 @@ import { RanchLife, type Perch } from './ranchLife';
 import { critterSound, knock, splash } from './sfx';
 import { drawArt, drawSway, ranchImg, ready, type RanchArt } from './ranchArt';
 import type { FriendId } from './critters';
-import { ARCH_POST, drawGroundsFloor, glimpseX, GROUNDS_X, groundsItems, groundsPath, PATH_ARCH, PATH_HOME, PATH_WIPE, preloadGrounds } from './trainingGrounds';
+import { drawGroundsFloor, ENTRY, glimpseX, GROUNDS_X, groundsHeading, groundsItems, groundsPath, PATH_ARCH, PATH_HOME, PATH_WIPE, preloadGrounds } from './trainingGrounds';
 
 const INK = '#2B2118';
 const PAPER = '#FFFBF2';
@@ -291,10 +291,14 @@ export class Ranch {
   /** The Training Stadium upgrade: its grounds lie past the training gate, under a grand arch. */
   private grounds = false;
   setGrounds(on: boolean): void { this.grounds = on; if (on) preloadGrounds(); }
+  /** The training station sits in front of the arch once there is one. */
+  private get stations(): Station[] { return this.grounds ? STATIONS.map((s) => (s.id === 'train' ? { ...s, x: ENTRY.arch, y: 462 } : s)) : STATIONS; }
+  /** The pasture's right-hand fence, which steps out below the arch. */
+  private rightEdge(y: number): number { return !this.grounds ? FENCE.x1 : y < ENTRY.y + HORSE_R * 0.6 ? ENTRY.top : ENTRY.low; }
   /** Back from a drill: trots home through the arch (or is simply at the gate, without the grounds). */
   homeFromDrill(): void {
-    this.place(2230, 480, 'left');
-    if (!this.grounds) return;
+    if (!this.grounds) { this.place(2230, 480, 'left'); return; }
+    this.place(ENTRY.arch, 470, 'front');
     Object.assign(this, groundsPath(PATH_HOME));
     this.scene = { kind: 'home', stage: 'act', t: 0, goal: null, done: () => {}, fired: false, d: PATH_HOME };
     this.hooks.onNear(null); this.near = null;
@@ -307,11 +311,13 @@ export class Ranch {
     if (gait !== this.gait) { this.gait = gait; this.hooks.onGait?.(gait); }
     sc.d = Math.max(0, (sc.d ?? 0) + dir * this.speed * dt);
     Object.assign(this, groundsPath(sc.d));
-    this.facing = dir > 0 ? 'right' : 'left'; this.heading = dir > 0 ? 0 : Math.PI;
+    this.heading = groundsHeading(sc.d) + (dir > 0 ? 0 : Math.PI);
+    const hx = Math.cos(this.heading); const hy = Math.sin(this.heading) * TILT;
+    this.facing = Math.abs(hy) > Math.abs(hx) * 1.15 ? (hy > 0 ? 'front' : 'back') : hx > 0 ? 'right' : 'left';
     const beat = Math.floor(this.phase * 2);
     this.phase = (this.phase + (this.speed * dt) / STRIDE[gait]) % 1;
     if (Math.floor(this.phase * 2) !== beat) this.hooks.onHoof?.(gait);
-    if (Math.random() < dt * (gait === 'canter' ? 14 : 6)) this.dust.push({ x: this.x - dir * 50, y: this.y + 2, r: 6, life: 0.5 });
+    if (Math.random() < dt * (gait === 'canter' ? 14 : 6)) this.dust.push({ x: this.x - hx * 50, y: this.y - Math.sin(this.heading) * 20, r: 6, life: 0.5 });
   }
 
   /** Analogue input from the thumb stick: x, y in -1..1 (y down = toward the camera). */
@@ -361,7 +367,7 @@ export class Ranch {
     const goal = kind === 'rest' ? { x: 1215, y: 345, face: 'right' as Facing }
       : kind === 'feed' || kind === 'trough' ? { x: 606, y: 292, face: 'right' as Facing }
       : kind === 'dig' && this.digSpot ? { x: this.digSpot.x - 60, y: this.digSpot.y, face: 'right' as Facing }
-      : { x: 2210, y: 480, face: 'right' as Facing };
+      : this.grounds ? { x: ENTRY.arch, y: 470, face: 'back' as Facing } : { x: 2210, y: 480, face: 'right' as Facing };
     this.scene = { kind, stage: 'walk', t: 0, goal, done, fired: false };
     this.hurry = false;
     this.target = null; this.stick = { x: 0, y: 0 }; this.keys.clear();
@@ -586,7 +592,7 @@ export class Ranch {
     for (let i = 0; i < 40; i++) {
       const x = FENCE.x0 + 120 + rnd() * (FENCE.x1 - FENCE.x0 - 240);
       const y = FENCE.y0 + 120 + rnd() * (FENCE.y1 - FENCE.y0 - 200);
-      if (this.blockedSolid(x, y) || this.inJumpable(x, y) || STATIONS.some((s) => Math.hypot(s.x - x, s.y - y) < 200)) continue;
+      if (this.blockedSolid(x, y) || this.inJumpable(x, y) || this.stations.some((s) => Math.hypot(s.x - x, s.y - y) < 200)) continue;
       this.digSpot = { id: 'dig', x, y, label: 'Something buried!', hint: 'Dig it up · free' };
       return;
     }
@@ -754,13 +760,11 @@ export class Ranch {
     g.restore();
   }
 
-  /** Things the horse walks around. */
-  private get solids(): Circle[] { return this.grounds ? [...OBSTACLES, ARCH_POST] : OBSTACLES; }
   private blockedSolid(x: number, y: number): boolean {
-    if (x < FENCE.x0 + HORSE_R || x > FENCE.x1 - HORSE_R || y < FENCE.y0 + HORSE_R * 0.6 || y > FENCE.y1 - HORSE_R * 0.4) return true;
+    if (x < FENCE.x0 + HORSE_R || x > this.rightEdge(y) - HORSE_R || y < FENCE.y0 + HORSE_R * 0.6 || y > FENCE.y1 - HORSE_R * 0.4) return true;
     if (x > BARN.x0 - HORSE_R && x < BARN.x1 + HORSE_R && y < BARN.y1 + HORSE_R * 0.5) return true;
     if (x > HALL.x0 - HORSE_R && x < HALL.x1 + HORSE_R && y < HALL.y1 + HORSE_R * 0.5) return true;
-    return this.solids.some((o) => Math.hypot(x - o.x, y - o.y) < o.r + HORSE_R);
+    return OBSTACLES.some((o) => Math.hypot(x - o.x, y - o.y) < o.r + HORSE_R);
   }
 
   /** Cantering into a bale or the pond: leap if there's a clear landing within reach. */
@@ -855,7 +859,7 @@ export class Ranch {
       this.alongGrounds(sc, -1, dt);
       // Once it's back in the pasture, steering takes over (or it pulls up by the gate).
       const steering = Math.hypot(this.stick.x, this.stick.y) > 0.12 || this.keys.size > 0 || !!this.target;
-      if (sc.d! <= 20 || (steering && this.x < FENCE.x1 - HORSE_R - 20)) { this.scene = null; this.still = 0; }
+      if (sc.d! <= 6 || (steering && this.y > ENTRY.y + HORSE_R)) { this.scene = null; this.still = 0; }
       return true;
     }
     if (sc.kind === 'gate' && this.grounds) {
@@ -934,12 +938,15 @@ export class Ranch {
     let nx = this.x + vx * dt;
     let ny = this.y + vy * dt;
     const pad = HORSE_R;
-    if (nx < FENCE.x0 + pad || nx > FENCE.x1 - pad) { nx = Math.max(FENCE.x0 + pad, Math.min(FENCE.x1 - pad, nx)); vx = 0; }
+    // The step in the fence by the arch: come at it from below and it's a rail across the top, from the left and it's a side rail.
+    if (this.grounds && this.x > ENTRY.top - pad && nx > ENTRY.top - pad && ny < ENTRY.y + pad * 0.6) { ny = ENTRY.y + pad * 0.6; vy = 0; }
+    const right = this.rightEdge(ny);
+    if (nx < FENCE.x0 + pad || nx > right - pad) { nx = Math.max(FENCE.x0 + pad, Math.min(right - pad, nx)); vx = 0; }
     if (ny < FENCE.y0 + pad * 0.6 || ny > FENCE.y1 - pad * 0.4) { ny = Math.max(FENCE.y0 + pad * 0.6, Math.min(FENCE.y1 - pad * 0.4, ny)); vy = 0; }
     // Barn footprint.
     if (nx > BARN.x0 - pad && nx < BARN.x1 + pad && ny < BARN.y1 + pad * 0.5) { ny = BARN.y1 + pad * 0.5; vy = Math.max(0, vy); }
     if (this.speed >= JUMP_SPEED && mag >= 0.12 && this.inJumpable(nx, ny) && this.tryJump()) return;
-    for (const o of [...this.solids, ...BALES.map((b) => ({ ...b, r: BALE_R }))]) {
+    for (const o of [...OBSTACLES, ...BALES.map((b) => ({ ...b, r: BALE_R }))]) {
       const dx = nx - o.x; const dy = ny - o.y; const d = Math.hypot(dx, dy); const min = o.r + pad;
       if (d < min && d > 0.01) { nx = o.x + (dx / d) * min; ny = o.y + (dy / d) * min; }
     }
@@ -987,7 +994,7 @@ export class Ranch {
     if (this.scene) return;
     this.stepPickups(dt);
     let near: Station | null = null;
-    for (const s of STATIONS) if (Math.hypot(this.x - s.x, (this.y - s.y) * 1.3) < 105) near = s;
+    for (const s of this.stations) if (Math.hypot(this.x - s.x, (this.y - s.y) * 1.3) < 105) near = s;
     if (this.digSpot && Math.hypot(this.x - this.digSpot.x, (this.y - this.digSpot.y) * 1.3) < 80) near = this.digSpot;
     if (near !== this.near) { this.near = near; this.hooks.onNear(near); }
   }
@@ -1114,10 +1121,11 @@ export class Ranch {
     this.herd.drawPaddock(g, t, x0, x1);
     if (this.grounds) drawGroundsFloor(g, (y) => this.sy(y), x1);
     // Back fence.
-    this.fenceRun(g, FENCE.x0, FENCE.x1, FENCE.y0, x0, x1, null);
+    this.fenceRun(g, FENCE.x0, this.rightEdge(0), FENCE.y0, x0, x1, null);
     // Side fences (the right one has the training gate).
-    this.sideFence(g, FENCE.x0, [420, 540]);
-    this.sideFence(g, FENCE.x1, [420, 540]);
+    this.sideFence(g, FENCE.x0, FENCE.y0, FENCE.y1, [420, 540]);
+    if (this.grounds) this.sideFence(g, ENTRY.top, FENCE.y0, ENTRY.y, null);
+    else this.sideFence(g, FENCE.x1, FENCE.y0, FENCE.y1, [420, 540]);
 
     // Depth-sorted props and the horse.
     const items: { y: number; draw: () => void }[] = [
@@ -1127,6 +1135,15 @@ export class Ranch {
       ...BALES.map((b) => ({ y: b.y, draw: () => this.hay(g, b) })),
       ...this.decor(g, t),
       { y: 245, draw: () => this.bigTree(g, 1290, 245, t) },
+      // With the Training Stadium, the fence crosses the end of the path and the arch stands in it.
+      ...(this.grounds ? [{
+        y: ENTRY.y - 1,
+        draw: () => {
+          this.fenceRun(g, ENTRY.top, ENTRY.arch - 110, ENTRY.y, x0, x1, null);
+          this.fenceRun(g, ENTRY.arch + 110, ENTRY.low, ENTRY.y, x0, x1, null);
+          this.sideFence(g, ENTRY.low, ENTRY.y, FENCE.y1, null);
+        },
+      }] : []),
       ...(this.grounds ? groundsItems(g, (y) => this.sy(y), x0, x1, ARCH_WORD) : this.gateTrees(g)),
       { y: 470, draw: () => this.gateSign(g, 110, 470, '← GROOMING', '#E2577A') },
       { y: 820, draw: () => this.paperTree(g, 430, this.sy(830), 1.9, '#5E9B5A') },
@@ -1145,11 +1162,11 @@ export class Ranch {
     this.life.drawFireflies(g, (y) => this.sy(y), t);
     this.drawBird(g, t, dt);
     // Front fence last (in front of everything).
-    this.fenceRun(g, FENCE.x0, FENCE.x1, FENCE.y1, x0, x1, null);
+    this.fenceRun(g, FENCE.x0, this.rightEdge(FENCE.y1), FENCE.y1, x0, x1, null);
     // Station marker: a bobbing paper arrow over the station you're next to.
     if (this.near) {
       const s = this.near;
-      const top = s.id === 'barn' ? this.sy(60) - 150 : s.id === 'shade' ? this.sy(245) - 260 : s.id === 'train' ? this.sy(470) - 120 : s.id === 'trophy' ? this.sy(150) - 230 : s.id === 'groom' ? this.sy(480) - 140 : this.sy(245) - 70;
+      const top = s.id === 'barn' ? this.sy(60) - 150 : s.id === 'shade' ? this.sy(245) - 260 : s.id === 'train' ? (this.grounds ? this.sy(ENTRY.y) - 280 : this.sy(470) - 120) : s.id === 'trophy' ? this.sy(150) - 230 : s.id === 'groom' ? this.sy(480) - 140 : this.sy(245) - 70;
       const bob = Math.sin(t * 5) * 5;
       g.fillStyle = '#FFD23F'; g.strokeStyle = INK; g.lineWidth = 2.5;
       g.beginPath(); g.moveTo(s.x - 14, top + bob); g.lineTo(s.x + 14, top + bob); g.lineTo(s.x + 14, top + 14 + bob); g.lineTo(s.x + 24, top + 14 + bob); g.lineTo(s.x, top + 36 + bob); g.lineTo(s.x - 24, top + 14 + bob); g.lineTo(s.x - 14, top + 14 + bob); g.closePath(); g.fill(); g.stroke();
@@ -1453,14 +1470,15 @@ export class Ranch {
 
   private ivyBay(i: number, y: number): boolean { return y < 300 && i % 7 === 3; }
 
-  private sideFence(g: CanvasRenderingContext2D, x: number, gap: [number, number] | null): void {
+  private sideFence(g: CanvasRenderingContext2D, x: number, y0: number, y1: number, gap: [number, number] | null): void {
     const rail = ranchImg('f_rail');
     const rails = (ya: number, yb: number) => {
       if (!ready(rail)) return;
       for (const h of [36, 18]) { const top = this.sy(ya) - h; const len = this.sy(yb) - this.sy(ya); g.save(); g.translate(x + 4.5, top); g.rotate(Math.PI / 2); g.drawImage(rail, 0, 0, len, 9); g.restore(); }
     };
-    if (gap) { rails(FENCE.y0, gap[0]); rails(gap[1], FENCE.y1); } else rails(FENCE.y0, FENCE.y1);
-    for (let y = FENCE.y0; y <= FENCE.y1; y += 100) { if (gap && y > gap[0] - 30 && y < gap[1] + 30) continue; drawArt(g, 'f_post', x, this.sy(y) + 3, 13); }
+    if (gap) { rails(y0, gap[0]); rails(gap[1], y1); } else rails(y0, y1);
+    const step = (y1 - y0) / Math.round((y1 - y0) / 100);
+    for (let y = y0; y <= y1 + 1; y += step) { if (gap && y > gap[0] - 30 && y < gap[1] + 30) continue; drawArt(g, 'f_post', x, this.sy(y) + 3, 13); }
     if (gap) {
       // The training gate stands open: a chunky post at each end with its leaf swung back.
       drawArt(g, 'f_gate_a', x + 14, this.sy(gap[0]) + 4, 46);
