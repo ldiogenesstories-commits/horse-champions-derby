@@ -21,7 +21,7 @@ import { familyPhoto, marginWord, photoFinish, tightAtWire } from './sim/photo';
 import { runPhoto, type PhotoHandle } from './game/photoFinish';
 import { STRETCH_LEFT } from './sim/race';
 import type { BreakGrade } from './sim/gateBreak';
-import { playFinishSplash, playTransition, transitionDone, type TransitionKind } from './game/transitions';
+import { playFinishSplash, playTransition, raiseCurtain, shutCurtain, transitionDone, type TransitionKind } from './game/transitions';
 import { runGateDrill, type DrillResult } from './training/gateDrill';
 import { runStretchDuel } from './training/stretchDuel';
 import { runSteadyGallop } from './training/steadyGallop';
@@ -38,7 +38,7 @@ import { runLobby, setRejoin, takeRejoin, type Rejoin, type Lobby, type StartMsg
 import { deviceId, type Member, type Msg, type Room } from './net/room';
 import { applySnapshot, buildEntrants, horseIdFor, makeSnapshot, type Snapshot } from './net/netRace';
 import { cleanName } from './game/names';
-import { LANG, STOP, tr, num } from './i18n/i18n';
+import { LANG, LANGS, STOP, setLang, takeLangReturn, tr, num, type Lang } from './i18n/i18n';
 import { RUDE_NOTE, rudeName } from './game/nameCheck';
 import { cardOk, cleanData, esc, snapOk } from './net/clean';
 import { CASH_FOODS, PAID_TEST } from './profile/paidFoods';
@@ -2903,6 +2903,7 @@ function ranchToast(text: string, warn = false): void {
 // Two small drop-downs over the ranch: the horse's ability numbers (tap its name) and the menu.
 const RN_POPS = [['rn-id', 'rn-abil'], ['rn-menu', 'rn-menu-pop']] as const;
 function togglePop(pop: string | null): void {
+  openLangs(false);
   for (const [btn, id] of RN_POPS) {
     const open = id === pop && $(id).hidden;
     if (open && id === 'rn-abil') { abilOpen = null; renderAbilities(); }
@@ -2910,6 +2911,23 @@ function togglePop(pop: string | null): void {
     $(btn).setAttribute('aria-expanded', String(open));
   }
 }
+/** Close the curtain, reload in the new language, and come back to the same place. */
+let changingLang = false;
+async function changeLang(l: Lang, place: 'menu' | 'ranch'): Promise<void> {
+  if (changingLang || l === LANG) return;
+  changingLang = true;
+  if (hasHorse()) save();
+  await shutCurtain();
+  setLang(l, place);
+}
+$('rn-lang-now').textContent = LANGS.find((l) => l.id === LANG)!.name;
+$('rn-langs').innerHTML = LANGS.map((l) => `<button type="button" lang="${l.id}" data-lang="${l.id}" aria-pressed="${l.id === LANG}">${l.name}${l.id === LANG ? ' ✓' : ''}</button>`).join('');
+const openLangs = (open: boolean): void => { $('rn-langs').hidden = !open; $('rn-lang').setAttribute('aria-expanded', String(open)); };
+$('rn-lang').addEventListener('click', () => openLangs(!!$('rn-langs').hidden));
+$('rn-langs').addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-lang]');
+  if (b) void changeLang(b.dataset.lang as Lang, 'ranch');
+});
 /** The ability whose one-line description is showing. */
 let abilOpen: StatKey | null = null;
 function renderAbilities(): void {
@@ -3355,6 +3373,7 @@ homeMenu = runHome($('menu-root'), {
   onBigScreen: () => { fromMenu = true; openFamily('big'); },
   onHall: () => { fromMenu = true; renderHall(); },
   onCoats: openCoatBook,
+  onLang: (l) => { void changeLang(l, 'menu'); },
   onIntro: () => { enterScreen('intro'); playIntro(() => show('menu')); },
   onBackup: () => {
     openBarn();
@@ -3376,9 +3395,12 @@ initStats();
 // After switching horses the page reloads straight into that horse's stable.
 const nextScreen = takeNextScreen();
 const rejoin = takeRejoin();
+// A language change reloads too: skip the intro and land back where the player was.
+const langReturn = takeLangReturn();
 if (nextScreen && rejoin && hasHorse()) { fromMenu = true; openFamily('family', undefined, rejoin); }
-else if (nextScreen) continueGame();
+else if (nextScreen || (langReturn === 'ranch' && hasHorse())) continueGame();
 else show('menu');
+if (langReturn) void raiseCurtain();
 // Links from a card's QR (?card=) or a backup QR (?restore=).
 {
   const q = new URLSearchParams(location.search);
@@ -3393,7 +3415,7 @@ else show('menu');
 // Dev only: ?growtest replays the foal growing-up scenes for the current horse.
 if (import.meta.env.DEV && new URLSearchParams(location.search).has('growtest')) { player.stage = 'newborn'; show('stable'); }
 // Opening sequence on every launch (Skip button), then the home menu.
-if (!nextScreen && shouldPlayIntro()) {
+if (langReturn) { /* already home */ } else if (!nextScreen && shouldPlayIntro()) {
   sceneAmb.set(null); // keep the barn ambience out of the score
   enterScreen('intro');
   playIntro(() => { show((document.body.dataset.screen as Screen) || 'menu'); void askStats(); });

@@ -179,7 +179,7 @@ export function runPhoto(o: PhotoOpts): PhotoHandle {
     if (t > 0.75 || reduced) {
       const x = VW / 2 + 104, y = cy - 150;
       star(g, x, y, 62 * pop(0.75), won ? FLASH : PAPER, 0.2);
-      comic(g, `${o.ord(top.place)}${won ? '!' : ''}`, x, y, 42, won ? RED : FLASH, -0.14, pop(0.75));
+      comic(g, `${o.ord(top.place)}${won && !o.ord(top.place).endsWith('.') ? '!' : ''}`, x, y, 42, won ? RED : FLASH, -0.14, pop(0.75));
     }
     if (t > 1.2 || reduced) {
       const by = marginWord(margin).toUpperCase();
