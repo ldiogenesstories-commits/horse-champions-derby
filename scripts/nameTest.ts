@@ -14,6 +14,13 @@ for (const r of RUDE) { const w = r.replace(/[a-zA-Z]/g, (c) => rot(c)); check(r
 const FINE = ['Cono Rojo', 'Concha', 'Zorra', 'Pito', 'Bicho', 'Vergel', 'Oculto', 'Maricela', 'Joderick', 'Niña Bonita', 'Peña', 'Push It', 'Fresh It Up', 'Swanky Grape', 'Saltwater Peacock', 'Hancock', 'Cocktail Hour', 'Classy Lass', 'Bass Player', 'Moby Dick', 'Dickens', 'Pussy Willow', 'Scunthorpe', 'As If', 'Niger River', 'Caballo Negro', 'Analog', 'Sussex Pride', 'Essex', 'Titan', 'Title Shot', 'Cumin', 'Cumulus', 'Raccoon', 'Tycoon', 'Therapist', 'Drapes', 'Spice', 'Spicy Mustang', 'Chinook', 'Assassin', 'Sassafras', 'Compass Rose', 'Rocket 88', 'Lucky 7', '455', 'Route 66', 'Go Fast!', "O'Malley's Pride", 'Hell Raiser', 'Crab Apple', 'Adamant', 'Amsterdam', 'Bootsy', 'Booster', 'Mississippi', 'Shih Tzu', 'Parsec', 'Snicker', 'Night Rider', 'Knight', 'Fuchsia', 'Fudge', 'Ducky', 'Buck It', 'Truck', 'Pistachio', 'Poorness', 'Snigger', 'Gale Runner', 'J.O.', 'A B C', 'Mr. T', '', 'Ñandú', '馬'];
 for (const f of FINE) check(!rudeName(f), `should be fine: ${f}`);
 
+// Portuguese, French and German, scrambled like the others.
+for (const r of ['Pnenyub', 'Ohprgn', 'Cbeen', 'Svyub qn Chgn', 'Phmãb', 'Fncngãb', 'Zreqn Sryvm', 'Qrftençnqb', 'Raphyé', 'Tebf Pba', 'Pba', 'Yn Ovgr', 'Phy', 'Tebf Phy', 'Céqé', 'Fnybcr', 'Aéteb', 'Fpurvßr', 'Fpurvffr', 'FPURVẞR', 'Nefpuybpu', 'Svpx', 'Ireqnzzg', 'Fpu1nzcr', 'Xnpxr']) { const w = r.replace(/[a-zA-Z]/g, (c) => rot(c)); check(rudeName(w), `should be caught: ${r}`); }
+for (const f of ['Frost Bite', 'Sound Bite', 'Snake Bite', 'Café con Leche', 'Chili Con Carne', 'Cul de Sac', 'Negro', 'Cuz I Can', 'Salopette', 'Fickle Fate', 'Mist', 'Dussel', 'Pinto', 'Crioulo', 'Droga', 'Zut', 'Mince', 'Bordelaise']) check(!rudeName(f), `should be fine: ${f}`);
+// Japanese, in both alphabets.
+for (const r of ['ちんこ', 'チンコ', 'まんこ', 'マンコ', 'セックス', 'ﾚｲﾌﾟ', '死ね', 'しね', 'シネ！', 'くそうま', 'クソ', 'へんたい', 'おっ ぱい', 'キチガイ']) check(rudeName(r), `should be caught: ${r}`);
+for (const f of ['パチンコ', 'ぱちんこ', 'グレイプ', 'プレイプレイ', 'やくそく', 'ぼくそう', 'シネマ', 'たいへんたいへん', 'こころすなお', 'いきちがい', 'バイタリティ', 'うんこ', 'ばか', 'サクラ', 'はやて']) check(!rudeName(f), `should be fine: ${f}`);
+
 // Every name the game itself gives out.
 const src = ['src/sim/field.ts', 'src/career/breeding.ts', 'src/career/rivals.ts', 'src/career/hatching.ts'].map((f) => readFileSync(f, 'utf8')).join('\n');
 const own = [...src.matchAll(/'([A-Z][A-Za-z. ]{2,24})'/g)].map((m) => m[1]);
