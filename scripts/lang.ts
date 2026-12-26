@@ -28,6 +28,7 @@ for (const m of html.matchAll(/data-lang-key="([^"]+)"/g)) seen.set(m[1], 'index
 /** Code that only looks like a sentence: styles, paths, ids, and names that stay the same everywhere. */
 const ignore: string[] = JSON.parse(readFileSync('scripts/langIgnore.json', 'utf8'));
 const skip = (k: string): boolean => ignore.includes(k)
+  || /^[a-z]+( [a-z]+){12,}$/.test(k) // the scrambled lists in game/nameCheck.ts
   || /^(translate|scale|rotate|skew|cubic-bezier|inset|calc|rgba?|hsla?|url|matrix)[XYZa-z]*\(/.test(k) || /system-ui|sans-serif|^M ?-?[\d.]+|^data-|^\{0\}s$|900 \{0\}px|^(left|top|width|background)[: ]|--d[xy]|^\.|^#|^\[|^[A-Z]{3,4}-\{0\}|^\{0\}[/.]/.test(k)
   || /^(?=.*[a-z0-9])[a-z0-9_{}:/.-]+$/.test(k) || /^(gd|gs|dr|br|pill|fit|call|with|idle|ped|grow|tx)\b[\w-]*( [\w{}-]+)+$/.test(k);
 

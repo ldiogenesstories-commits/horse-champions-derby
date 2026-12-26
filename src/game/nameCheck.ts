@@ -8,9 +8,9 @@ const rot = (s: string): string => s.replace(/[a-z]/g, (c) => String.fromCharCod
 const list = (s: string): string[] => rot(s).split(' ');
 
 /** Rude wherever they appear, even inside a longer word. */
-const ANYWHERE = list('qnza shpx fuvg ovgpu phag avttre avttn snttbg juber chffl nffubyr onfgneq qvpxurnq cravf intvan cbea fyhg ergneq wvmm qvyqb oybjwbo ohyyfuvg zbgureshpx craqrwb zvreqn puvatn');
+const ANYWHERE = list('uvwhrchgn uvwbchgn tvyvcbyynf znycnevqb qnza shpx fuvg ovgpu phag avttre avttn snttbg juber chffl nffubyr onfgneq qvpxurnq cravf intvan cbea fyhg ergneq wvmm qvyqb oybjwbo ohyyfuvg zbgureshpx craqrwb zvreqn puvatn');
 /** Rude only as a word of their own (many innocent words contain them). */
-const WHOLE = list('qnzzvg nff nefr wnpxnff qhzonff snggnff qvpx pbpx gjng jnax jnaxre encr encvfg encre nany nahf phz frzra frk frkl gvg gvggl obbo obbovr obbol cvff cvffrq snt fcvp puvax xvxr qlxr genaal pbba tbbx jrgonpx cnxv avt anmv uvgyre xxx chgn chgb jgs fgsh');
+const WHOLE = list('qnzzvg nff nefr wnpxnff qhzonff snggnff qvpx pbpx gjng jnax jnaxre encr encvfg encre nany nahf phz frzra frk frkl gvg gvggl obbo obbovr obbol cvff cvffrq snt fcvp puvax xvxr qlxr genaal pbba tbbx jrgonpx cnxv avt anmv uvgyre xxx chgn chgb jgs fgsh pnoeba pnoeban craqrwn phyreb phyren iretn wbqre znevpba znevpn phyb grgn pbaub pnenwb cvapur');
 /** Innocent words that hold a rude one. */
 const FINE = /scunthorpe|pussy ?cat|pussy ?willow|moby dick|booby trap|shiitake|shitake|poorness|snigger/g;
 
@@ -40,7 +40,8 @@ function badWord(raw: string): boolean {
 
 /** True if a name has a rude word in it. */
 export function rudeName(name: string): boolean {
-  const flat = name.normalize('NFKD').replace(/[\u0300-\u036f\u200b-\u200f\u2060\ufeff]/g, '');
+  // "ñ" is a letter of its own: without this, a rude word would look like the Spanish for "cone".
+  const flat = name.normalize('NFC').replace(/ñ/g, 'nh').replace(/Ñ/g, 'NH').normalize('NFKD').replace(/[\u0300-\u036f\u200b-\u200f\u2060\ufeff]/g, '');
   // As typed, and again with "BigWord" split into two words.
   return [flat, flat.replace(/([a-z])([A-Z])/g, '$1 $2')].some((v) => {
     const words = v.toLowerCase().replace(FINE, ' ').split(/[^a-z0-9@$!|*#']+/).filter(Boolean);

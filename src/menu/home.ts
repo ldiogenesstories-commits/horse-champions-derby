@@ -19,7 +19,7 @@ import { decorPreview } from '../profile/decor';
 import { silksDefs } from '../game/jockey';
 import { bredCount } from '../profile/coatBook';
 import { PATTERN_IDS } from '../sim/coatGenes';
-import { LANG, LANGS, setLang, type Lang } from '../i18n/i18n';
+import { LANG, LANGS, setLang, type Lang, num } from '../i18n/i18n';
 import { CAREER_RACES } from '../career/career';
 import { enterScreen, setSharing, sharingState } from '../stats/stats';
 import { askStats } from '../stats/ask';
@@ -77,7 +77,7 @@ export function runHome(root: HTMLElement, o: HomeOpts): { refresh: () => void; 
   root.innerHTML = `<div class="hm-back">${BACKDROP}</div><div class="hm-front" id="hm-front"></div>`;
   const front = root.querySelector('#hm-front') as HTMLElement;
 
-  const walletChip = () => `<div class="hm-wallet" title="${wallet().toLocaleString('en-US')} Horse Dollars">${hdCoin(22)}<b>${hdShort(wallet())}</b></div>`;
+  const walletChip = () => `<div class="hm-wallet" title="${num(wallet())} Horse Dollars">${hdCoin(22)}<b>${hdShort(wallet())}</b></div>`;
 
   function render(): void {
     if (page === 'menu') menu();

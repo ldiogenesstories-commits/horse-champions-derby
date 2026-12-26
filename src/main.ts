@@ -38,7 +38,7 @@ import { runLobby, setRejoin, takeRejoin, type Rejoin, type Lobby, type StartMsg
 import { deviceId, type Member, type Msg, type Room } from './net/room';
 import { applySnapshot, buildEntrants, horseIdFor, makeSnapshot, type Snapshot } from './net/netRace';
 import { cleanName } from './game/names';
-import { LANG, tr } from './i18n/i18n';
+import { LANG, tr, num } from './i18n/i18n';
 import { RUDE_NOTE, rudeName } from './game/nameCheck';
 import { cardOk, cleanData, esc, snapOk } from './net/clean';
 import { CASH_FOODS, PAID_TEST } from './profile/paidFoods';
@@ -310,7 +310,7 @@ function renderDistance(): void {
     .map((k) => {
       const d = DIST_INFO[k];
       const best = player.distancePref === k ? `<span class="best">${player.name.split(' ')[0]}'s best</span>` : '';
-      return `<button role="radio" aria-checked="${k === distKey}" class="${k === distKey ? 'on' : ''}" data-d="${k}"><b>${d.label} · ${DISTANCES[k].toLocaleString()} m</b><span>${d.laps} · ${d.time}</span>${best}</button>`;
+      return `<button role="radio" aria-checked="${k === distKey}" class="${k === distKey ? 'on' : ''}" data-d="${k}"><b>${d.label} · ${num(DISTANCES[k])} m</b><span>${d.laps} · ${d.time}</span>${best}</button>`;
     })
     .join('');
   const info = DIST_INFO[distKey];
@@ -861,7 +861,7 @@ function showResults(r: Race): void {
   if (p.whipCount > 14) tips.push('Lots of whipping today. Your horse lost some heart.');
   if (p.energy < 1 && p.place > 3) tips.push('Ran out of gas. Try a calmer track strategy or more Hold mid-race.');
   if (p.energy > 25) tips.push(`Finished with ${Math.round(p.energy)}% energy left: you could have pushed harder.`);
-  $('res-sub').textContent = `${ranBig ? `${tr(ranBig.name)} · ` : raceEvent ? `${tr(raceEvent.name)} · ` : ''}${DIST_INFO[distKey].race} (${DISTANCES[distKey].toLocaleString()} m) · time ${raceTime(p.finishTime)} · plan: ${START_LABEL[p.plan.start]} → ${TRACK_LABEL[p.plan.track]} → ${CLOSE_LABEL[p.plan.close]}. ${tips.join(' ')}`;
+  $('res-sub').textContent = `${ranBig ? `${tr(ranBig.name)} · ` : raceEvent ? `${tr(raceEvent.name)} · ` : ''}${DIST_INFO[distKey].race} (${num(DISTANCES[distKey])} m) · time ${raceTime(p.finishTime)} · plan: ${START_LABEL[p.plan.start]} → ${TRACK_LABEL[p.plan.track]} → ${CLOSE_LABEL[p.plan.close]}. ${tips.join(' ')}`;
   $('res-list').innerHTML = st
     .map((h) => {
       const gap = h.place === 1 ? `${h.finishTime.toFixed(2)}s` : `+${(h.finishTime - winT).toFixed(2)}s`;
@@ -1494,7 +1494,7 @@ function openTrophyRoom(from: Screen = onRanch() ? 'ranch' : 'stable'): void {
   const bests = getProfile().bests ?? {};
   $('tr-best').innerHTML = (Object.keys(DISTANCES) as DistanceKey[]).map((k) => {
     const b = bests[k];
-    return `<div class="tr-item${b ? ' won' : ''}">${watchSVG(!!b)}<b>${DIST_INFO[k].label}</b><em class="tr-time">${b ? raceTime(b.time) : '–:––'}</em><span>${b ? escapeHtml(b.horse) : `${DISTANCES[k].toLocaleString()} m`}</span></div>`;
+    return `<div class="tr-item${b ? ' won' : ''}">${watchSVG(!!b)}<b>${DIST_INFO[k].label}</b><em class="tr-time">${b ? raceTime(b.time) : '–:––'}</em><span>${b ? escapeHtml(b.horse) : `${num(DISTANCES[k])} m`}</span></div>`;
   }).join('');
   // Rosette rail: one per win; event wins in their colours with a star.
   const shown = Math.min(wins, 30);
@@ -2163,7 +2163,7 @@ function hungerWeekEnd(): void {
 function buySpecial(): void {
   const bd = board();
   if (boughtDay === day) return;
-  if (wallet() < bd.price) { stableMsg(`Not enough Horse Dollars for ${FOODS[bd.special].name} (${bd.price.toLocaleString()}).`, true); return; }
+  if (wallet() < bd.price) { stableMsg(`Not enough Horse Dollars for ${FOODS[bd.special].name} (${num(bd.price)}).`, true); return; }
   spend(bd.price);
   coinSound();
   boughtDay = day;
@@ -2697,7 +2697,7 @@ function renderRaceOffice(): void {
   $('big-card').hidden = !big;
   if (big) {
     $('big-title').textContent = `${tr(big.name)} · ${DIST_INFO[big.dist].label}`;
-    $('big-blurb').textContent = `${big.blurb} Prizes ×${big.prize}, a trophy, and a win counts double toward moving up. Entry ħ${big.fee.toLocaleString("en-US")}.`;
+    $('big-blurb').textContent = `${big.blurb} Prizes ×${big.prize}, a trophy, and a win counts double toward moving up. Entry ħ${num(big.fee)}.`;
     $('big-rivals').innerHTML = rivalsFor(0, true).map((r) => `<li><b>${r.name}</b> · ${r.tagline}</li>`).join('');
     $('big-enter').textContent = bigEntered ? 'Entered ✓ (tap to skip it)' : `Enter the ${big.name}`;
     $('big-card').classList.toggle('on', bigEntered);
@@ -2707,7 +2707,7 @@ function renderRaceOffice(): void {
   $('up-card').hidden = !up;
   if (up) {
     const next = CLASSES[(career.cls ?? 0) + 1];
-    $('up-blurb').textContent = `Race against ${next.name} horses for ×${next.prize} prizes and more career points. A win counts double toward moving up. Entry ħ${next.fee.toLocaleString("en-US")}.`;
+    $('up-blurb').textContent = `Race against ${next.name} horses for ×${next.prize} prizes and more career points. A win counts double toward moving up. Entry ħ${num(next.fee)}.`;
     $('up-enter').textContent = upEntered ? 'Entered up ✓ (tap to undo)' : `Enter up to ${next.name}`;
     $('up-card').classList.toggle('on', upEntered);
   }
@@ -2960,7 +2960,7 @@ function heraldFor(): Herald | null {
   if (big) {
     const t = termsFor(career, { big });
     return { kind: '🏆 Big race this week', name: tr(big.name), blurb: big.blurb, big: true,
-      facts: [`🏁 ${DIST_INFO[big.dist].label} · ${DISTANCES[big.dist].toLocaleString()} m`, `🏆 1st prize ${hd(Math.round(prizeFor(1) * t.prize))}`, `🎟 Entry ${t.fee ? hd(t.fee) : 'free'}`, `⭐ Every named rival turns up`] };
+      facts: [`🏁 ${DIST_INFO[big.dist].label} · ${num(DISTANCES[big.dist])} m`, `🏆 1st prize ${hd(Math.round(prizeFor(1) * t.prize))}`, `🎟 Entry ${t.fee ? hd(t.fee) : 'free'}`, `⭐ Every named rival turns up`] };
   }
   const ev = eventToday();
   if (ev) {
@@ -3063,7 +3063,7 @@ function dugUp(): void {
   } else if (r < 0.55 || (r < 0.75 && !left.length)) {
     const n = 1000 * (1 + Math.floor(Math.random() * 5));
     earn(n); coinSound();
-    ranchToast(`Dug up a little pouch of Horse Dollars: ${n.toLocaleString('en-US')}!`);
+    ranchToast(`Dug up a little pouch of Horse Dollars: ${num(n)}!`);
   } else if (r < 0.75) {
     const k = left[Math.floor(Math.random() * left.length)];
     try { localStorage.setItem(KEEPSAKE_KEY, JSON.stringify([...have, k])); } catch { /* ignore */ }

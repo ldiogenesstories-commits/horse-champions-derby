@@ -1441,3 +1441,8 @@ html:not([lang='en']) #stage .ctl.lane.lane { font-size: 18px; letter-spacing: 0
 /* Buttons at the top right leave room for the sound button. */
 .lb-top, .drill-top { padding-right: 50px; }
 html:not([lang='en']) .rt-name b { font-size: 15px; }
+html[lang='pt'] #stage .ctl.ctl { font-size: 15.5px; }
+html[lang='pt'] .plan-mini { grid-template-columns: 50px minmax(0, 1fr); }
+html:not([lang='en']) .hm-two { flex-direction: column; }
+html:not([lang='en']) .hm .small-btn { padding-inline: 9px; font-size: 13px; }
+html[lang='pt'] #infield .plan-mini select { font-size: 13px; padding-inline: 10px 4px; }

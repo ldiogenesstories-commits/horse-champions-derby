@@ -1,13 +1,14 @@
 // The game's language. English is written in the code; other languages live in one text file each
-// (es.json), keyed by the English sentence. scripts/langPlugin.ts wires the two together when the
+// (es.json, pt.json), keyed by the English sentence. scripts/langPlugin.ts wires the two together when the
 // game is built, so code keeps plain English strings and anything untranslated shows in English.
 import { segments, slot } from './segments';
 import es from './es.json';
+import pt from './pt.json';
 
-export type Lang = 'en' | 'es';
+export type Lang = 'en' | 'es' | 'pt';
 /** Languages on offer, each named in its own language. */
-export const LANGS: { id: Lang; name: string }[] = [{ id: 'en', name: 'English' }, { id: 'es', name: 'Español' }];
-const FILES: Partial<Record<Lang, Record<string, string>>> = { es };
+export const LANGS: { id: Lang; name: string }[] = [{ id: 'en', name: 'English' }, { id: 'es', name: 'Español' }, { id: 'pt', name: 'Português' }];
+const FILES: Partial<Record<Lang, Record<string, string>>> = { es, pt };
 const KEY = 'hcd-lang-v1';
 
 function pick(): Lang {
@@ -84,8 +85,11 @@ export function langFor(file: string): { t: (s: string) => string; tt: (s: Templ
 }
 const shown = (v: string): string => words?.[`saved:${v}`] ?? v;
 
+/** 10,000 written the way this language writes it (10.000 in Brazil). */
+export const num = (n: number): string => n.toLocaleString({ en: 'en-US', es: 'es-MX', pt: 'pt-BR' }[LANG]);
+
 /** "2nd" in this language. */
-export const ordinalWord = (n: number, english: string): string => (LANG === 'es' ? `${n}.º` : english);
+export const ordinalWord = (n: number, english: string): string => (LANG === 'es' ? `${n}.º` : LANG === 'pt' ? `${n}º` : english);
 
 /** Translate the text that is already in index.html. */
 function translatePage(): void {
