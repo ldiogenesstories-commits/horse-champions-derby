@@ -38,6 +38,7 @@ import { runLobby, setRejoin, takeRejoin, type Rejoin, type Lobby, type StartMsg
 import { deviceId, type Member, type Msg, type Room } from './net/room';
 import { applySnapshot, buildEntrants, horseIdFor, makeSnapshot, type Snapshot } from './net/netRace';
 import { cleanName } from './game/names';
+import { LANG, STOP, tr, num } from './i18n/i18n';
 import { RUDE_NOTE, rudeName } from './game/nameCheck';
 import { cardOk, cleanData, esc, snapOk } from './net/clean';
 import { CASH_FOODS, PAID_TEST } from './profile/paidFoods';
@@ -309,7 +310,7 @@ function renderDistance(): void {
     .map((k) => {
       const d = DIST_INFO[k];
       const best = player.distancePref === k ? `<span class="best">${player.name.split(' ')[0]}'s best</span>` : '';
-      return `<button role="radio" aria-checked="${k === distKey}" class="${k === distKey ? 'on' : ''}" data-d="${k}"><b>${d.label} · ${DISTANCES[k].toLocaleString()} m</b><span>${d.laps} · ${d.time}</span>${best}</button>`;
+      return `<button role="radio" aria-checked="${k === distKey}" class="${k === distKey ? 'on' : ''}" data-d="${k}"><b>${d.label} · ${num(DISTANCES[k])} m</b><span>${d.laps} · ${d.time}</span>${best}</button>`;
     })
     .join('');
   const info = DIST_INFO[distKey];
@@ -408,7 +409,7 @@ function startRace(): void {
   raceEvent = eventEntered ? eventToday() : null;
   eventEntered = false;
   $('race').classList.toggle('night', raceEvent?.id === 'night');
-  $('rt-race').textContent = ranBig ? `🏆 ${ranBig.name} · ${DIST_INFO[distKey].label}` : raceEvent ? `${raceEvent.name} · ${DIST_INFO[distKey].label}` : DIST_INFO[distKey].race;
+  $('rt-race').textContent = ranBig ? `🏆 ${tr(ranBig.name)} · ${DIST_INFO[distKey].label}` : raceEvent ? `${tr(raceEvent.name)} · ${DIST_INFO[distKey].label}` : DIST_INFO[distKey].race;
   launchRace(fieldSeed * 7 + raceCount);
   noteRaceStart(crypto.randomUUID(), ranBig ? 'big' : raceEvent ? 'event' : enteredUp ? 'up' : 'class', 1, rideAuto);
   // ?bcast previews the big-screen broadcast in a solo race.
@@ -860,7 +861,7 @@ function showResults(r: Race): void {
   if (p.whipCount > 14) tips.push('Lots of whipping today. Your horse lost some heart.');
   if (p.energy < 1 && p.place > 3) tips.push('Ran out of gas. Try a calmer track strategy or more Hold mid-race.');
   if (p.energy > 25) tips.push(`Finished with ${Math.round(p.energy)}% energy left: you could have pushed harder.`);
-  $('res-sub').textContent = `${ranBig ? `${ranBig.name} · ` : raceEvent ? `${raceEvent.name} · ` : ''}${DIST_INFO[distKey].race} (${DISTANCES[distKey].toLocaleString()} m) · time ${raceTime(p.finishTime)} · plan: ${START_LABEL[p.plan.start]} → ${TRACK_LABEL[p.plan.track]} → ${CLOSE_LABEL[p.plan.close]}. ${tips.join(' ')}`;
+  $('res-sub').textContent = `${ranBig ? `${tr(ranBig.name)} · ` : raceEvent ? `${tr(raceEvent.name)} · ` : ''}${DIST_INFO[distKey].race} (${num(DISTANCES[distKey])} m) · time ${raceTime(p.finishTime)} · plan: ${START_LABEL[p.plan.start]} → ${TRACK_LABEL[p.plan.track]} → ${CLOSE_LABEL[p.plan.close]}. ${tips.join(' ')}`;
   $('res-list').innerHTML = st
     .map((h) => {
       const gap = h.place === 1 ? `${h.finishTime.toFixed(2)}s` : `+${(h.finishTime - winT).toFixed(2)}s`;
@@ -1212,7 +1213,7 @@ function retire(): void {
   }
   const c = retiredCard;
   void refreshCards().then((changed) => { if (changed && retiredCard === c && document.body.dataset.screen === 'retire') { $('ret-card').innerHTML = cardHTML(c); void paintCardArt($('ret-card'), [c]); } });
-  $('ret-title').textContent = `${c.horse.name} retires a ${c.rank}!`;
+  $('ret-title').textContent = `${c.horse.name} retires a ${tr(c.rank)}!`;
   const winPct = Math.round((c.record.w / Math.max(1, c.races)) * 100);
   $('ret-sub').textContent = `${c.races} races · ${c.record.w} wins (${winPct}%) · ${c.record.p} seconds · ${c.record.s} thirds · ${c.points} career points.`;
   $('ret-card').innerHTML = cardHTML(c);
@@ -1393,7 +1394,7 @@ function foalLine(c: RetiredCard): string {
   if (c.guest) return `<p class="muted hall-foals">${c.codeUsed ? 'You\'ve used this code. Ask the owner for the new one to breed again.' : 'This code is good for one foal.'}</p>`;
   const left = homeFoalsLeft(c.horse, c.sharedFoals);
   const friends = sharedFoalsLeft(c.horse, c.sharedFoals);
-  return `<p class="muted hall-foals"><b>${left} of ${FOAL_LIMIT} foals left.</b> Friends can have ${friends ? `up to ${friends}` : 'no more'}${friends ? ', one per code. The code changes after each use.' : '.'}</p>${
+  return `<p class="muted hall-foals"><b>${left} of ${FOAL_LIMIT} foals left.</b> Friends can have ${friends ? `up to ${friends}` : 'no more'}${friends ? ', one per code. The code changes after each use.' : STOP}</p>${
     friends && c.published ? `<button class="ghost small hall-tree" data-newcode="${c.code}">Get a new code</button>` : ''}`;
 }
 
@@ -1488,12 +1489,12 @@ function openTrophyRoom(from: Screen = onRanch() ? 'ranch' : 'stable'): void {
   // Big-race trophies: gold if any of your horses has won it (×2 for repeats), an outline if not yet.
   const got = BIG_RACES.filter((b) => cups[b.name]).length;
   $('tr-cups-h').textContent = `Big race trophies · ${got} of ${BIG_RACES.length}`;
-  $('tr-cups').innerHTML = BIG_RACES.map((b) => `<div class="tr-item${cups[b.name] ? ' won' : ''}">${cupSVG(!!cups[b.name])}${(cups[b.name] ?? 0) > 1 ? `<i class="tr-x">×${cups[b.name]}</i>` : ''}<b>${b.name}</b><span>${cups[b.name] ? 'Won!' : `Week ${b.week}`}</span></div>`).join('');
+  $('tr-cups').innerHTML = BIG_RACES.map((b) => `<div class="tr-item${cups[b.name] ? ' won' : ''}">${cupSVG(!!cups[b.name])}${(cups[b.name] ?? 0) > 1 ? `<i class="tr-x">×${cups[b.name]}</i>` : ''}<b>${tr(b.name)}</b><span>${cups[b.name] ? 'Won!' : `Week ${b.week}`}</span></div>`).join('');
   // Personal bests: your fastest time at each distance, whichever horse ran it.
   const bests = getProfile().bests ?? {};
   $('tr-best').innerHTML = (Object.keys(DISTANCES) as DistanceKey[]).map((k) => {
     const b = bests[k];
-    return `<div class="tr-item${b ? ' won' : ''}">${watchSVG(!!b)}<b>${DIST_INFO[k].label}</b><em class="tr-time">${b ? raceTime(b.time) : '–:––'}</em><span>${b ? escapeHtml(b.horse) : `${DISTANCES[k].toLocaleString()} m`}</span></div>`;
+    return `<div class="tr-item${b ? ' won' : ''}">${watchSVG(!!b)}<b>${DIST_INFO[k].label}</b><em class="tr-time">${b ? raceTime(b.time) : '–:––'}</em><span>${b ? escapeHtml(b.horse) : `${num(DISTANCES[k])} m`}</span></div>`;
   }).join('');
   // Rosette rail: one per win; event wins in their colours with a star.
   const shown = Math.min(wins, 30);
@@ -1505,12 +1506,12 @@ function openTrophyRoom(from: Screen = onRanch() ? 'ranch' : 'stable'): void {
   const have = keepsakes();
   $('tr-keep-h').textContent = `Keepsakes · ${have.length} of ${KEEPSAKES.length}`;
   $('tr-keep').innerHTML = KEEPSAKES.map((k) => have.includes(k)
-    ? `<div class="tr-item won" title="${k}"><span class="tr-ico">${KEEPSAKE_ICON[k] ?? KS('<circle cx="24" cy="24" r="16" fill="#E2577A" stroke="#2B2118" stroke-width="2.5"/>')}</span><b>${k}</b></div>`
+    ? `<div class="tr-item won" title="${tr(k)}"><span class="tr-ico">${KEEPSAKE_ICON[k] ?? KS('<circle cx="24" cy="24" r="16" fill="#E2577A" stroke="#2B2118" stroke-width="2.5"/>')}</span><b>${tr(k)}</b></div>`
     : `<div class="tr-item"><span class="tr-ico empty">?</span><b>Still buried</b></div>`).join('');
   // Legends wall: a felt portrait of each retired horse (tap for its story).
   const wall = [...own, ...guests];
   $('tr-wall').innerHTML = wall.length
-    ? wall.map((c, i) => `${i === own.length && guests.length ? '<p class="tr-guests">Guests from other stables</p>' : ''}<button class="tr-frame${c.rank === 'Legend' || c.rank === 'Champion' ? ' gold' : ''}${c.guest ? ' guest' : ''}" data-legend="${esc(c.code)}"><div class="hcard-art"></div><b>${esc(c.horse.name)}</b><span>${c.record.w} win${c.record.w === 1 ? '' : 's'} · ${esc(c.rank)}</span></button>`).join('')
+    ? wall.map((c, i) => `${i === own.length && guests.length ? '<p class="tr-guests">Guests from other stables</p>' : ''}<button class="tr-frame${c.rank === 'Legend' || c.rank === 'Champion' ? ' gold' : ''}${c.guest ? ' guest' : ''}" data-legend="${esc(c.code)}"><div class="hcard-art"></div><b>${esc(c.horse.name)}</b><span>${c.record.w} win${c.record.w === 1 ? '' : 's'} · ${esc(tr(c.rank))}</span></button>`).join('')
     : `<p class="muted">Retired horses hang here. Finish a ${CAREER_RACES}-race career to add your first legend.</p>`;
   void paintCardArt($('tr-wall'), wall);
   $('tr-legend').hidden = true;
@@ -1549,7 +1550,7 @@ async function renderFamilyCup(post = false): Promise<void> {
     const rows = (await fetchFamily()).sort((a, b) => b.wins - a.wins || b.bigWins - a.bigWins);
     const medal = ['🥇', '🥈', '🥉'];
     box.innerHTML = `<div class="tr-plaque"><div class="tr-plaque-h">FAMILY CUP</div>
-      ${rows.length ? rows.map((m, i) => `<div class="tr-row${m.me ? ' me' : ''}"><span class="tr-medal">${medal[i] ?? `${i + 1}.`}</span><span class="tr-silk" style="background:${/^#[0-9a-f]{3,8}$/i.test(m.color) ? m.color : '#C8452D'}"></span><span class="tr-who"><b>${escapeHtml(m.name)}${m.me ? ' <i>(you)</i>' : ''}</b><small>${m.best ? `Best: ${escapeHtml(m.best.name)} · ${escapeHtml(m.best.note)}` : 'No races yet'}</small></span><span class="tr-wins"><b>${m.wins}</b><small>win${m.wins === 1 ? '' : 's'}${m.bigWins ? ` · ${m.bigWins}🏆` : ''}</small></span></div>`).join('') : '<p class="tr-cup-note">No one has posted yet.</p>'}
+      ${rows.length ? rows.map((m, i) => `<div class="tr-row${m.me ? ' me' : ''}"><span class="tr-medal">${medal[i] ?? `${i + 1}.`}</span><span class="tr-silk" style="background:${/^#[0-9a-f]{3,8}$/i.test(m.color) ? m.color : '#C8452D'}"></span><span class="tr-who"><b>${escapeHtml(m.name)}${m.me ? ' <i>(you)</i>' : ''}</b><small>${m.best ? `Best: ${escapeHtml(m.best.name)} · ${escapeHtml(tr(m.best.note))}` : 'No races yet'}</small></span><span class="tr-wins"><b>${m.wins}</b><small>win${m.wins === 1 ? '' : 's'}${m.bigWins ? ` · ${m.bigWins}🏆` : ''}</small></span></div>`).join('') : '<p class="tr-cup-note">No one has posted yet.</p>'}
       <p class="tr-plaque-foot">Counts wins from every horse, every career</p></div>
       <div class="tr-cup-code">Family code <b>${f.code}</b> · you're <b>${escapeHtml(f.name)}</b></div>
       <div class="tr-cup-btns"><button class="ghost small" id="fc-share">Share code</button><button class="ghost small" id="fc-refresh">Refresh</button><button class="ghost small" id="fc-leave">Leave</button></div>
@@ -1602,12 +1603,12 @@ function showLegend(code: string): void {
   const c = hall.find((x) => x.code === code);
   if (!c) return;
   const box = $('tr-legend');
-  const date = new Date(c.retiredOn).toLocaleDateString(undefined, { year: 'numeric', month: 'short' });
+  const date = new Date(c.retiredOn).toLocaleDateString(LANG, { year: 'numeric', month: 'short' });
   const best = (Object.keys(STAT_ABBR) as StatKey[]).map((k) => [k, c.horse.stats[k]] as const).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${STAT_ABBR[k]} ${Math.round(v)}`).join(' · ');
-  box.innerHTML = `<div class="tr-lh"><b>${esc(c.horse.name)}</b><span class="tr-rank">${esc(c.rank)}</span><button class="ghost small" data-close="1" aria-label="Close">✕</button></div>
+  box.innerHTML = `<div class="tr-lh"><b>${esc(c.horse.name)}</b><span class="tr-rank">${esc(tr(c.rank))}</span><button class="ghost small" data-close="1" aria-label="Close">✕</button></div>
     <p>${c.races} races · ${c.record.w}-${c.record.p}-${c.record.s}${c.earnings ? ` · won ${hd(c.earnings)}` : ''}</p>
     <p>Best: ${best}</p>
-    ${c.badges.length ? `<p class="tr-badges">${c.badges.map((b) => `<span>${esc(b)}</span>`).join('')}</p>` : ''}
+    ${c.badges.length ? `<p class="tr-badges">${c.badges.map((b) => `<span>${esc(tr(b))}</span>`).join('')}</p>` : ''}
     <p class="muted">${c.guest ? 'A guest card from another stable' : `Retired ${date}`}</p>
     <button class="big go" data-breedfrom="${esc(c.code)}">Use for breeding</button>`;
   box.hidden = false;
@@ -1634,7 +1635,7 @@ try { jockey = { ...DEFAULT_JOCKEY, ...JSON.parse(localStorage.getItem(JOCKEY_KE
 function applyJockey(): void {
   // Your silks colour is your horse's racing colour.
   player.color = jockey.primary;
-  scene.setYouLabel(jockey.name.toUpperCase());
+  scene.setYouLabel(tr(jockey.name).toUpperCase());
 }
 function openJockeyRoom(): void {
   show('jockey');
@@ -1925,12 +1926,12 @@ function renderStable(): void {
   $('st-fatigue').style.width = `${fatigue}%`;
   // Stretch the gradient across the whole track so the colour shows how tired, not just how full.
   $('st-fatigue').style.backgroundSize = `${(100 / Math.max(fatigue, 1)) * 100}% 100%`;
-  $('st-fatigue-num').textContent = fs;
+  $('st-fatigue-num').textContent = tr(fs);
   const n = treats.treatA + treats.treatB + treats.starfruit + bagCount();
   $('treat-count').textContent = n ? `${n} item${n > 1 ? 's' : ''}` : 'Empty';
   $('train-panel').hidden = true;
   $('treat-panel').hidden = true;
-  $('jockey-status').innerHTML = `${silksBadge(jockey, 16)} ${esc(jockey.name)}`;
+  $('jockey-status').innerHTML = `${silksBadge(jockey, 16)} ${esc(tr(jockey.name))}`;
   renderPaddock();
   renderBarn();
 }
@@ -1980,7 +1981,7 @@ function renderStatRows(): string {
     const six = Math.round(trend[trend.length - 1]) - Math.round(trend[0]);
     const color = six > 0 ? '#3E6B48' : six < 0 ? '#C8452D' : '#9A8A74';
     const open = statOpen === k;
-    return `<button type="button" class="stat trend${open ? ' open' : ''}" data-stat="${k}" aria-expanded="${open}" aria-label="${STAT_LABEL[k]} ${now}${d ? `, ${d > 0 ? 'up' : 'down'} ${Math.abs(d)} since the last race` : ''}"><span class="abbr">${STAT_ABBR[k]}</span><div class="bar"><i style="width:${lo}%"></i>${seg}</div><span class="num">${now}</span>${chip}${sparkSVG(trend, color)}</button>${open ? statBreakdown(k, trend) : ''}`;
+    return `<button type="button" class="stat trend${open ? ' open' : ''}" data-stat="${k}" aria-expanded="${open}" aria-label="${STAT_LABEL[k]} ${now}${d ? (d > 0 ? `, up ${d} since the last race` : `, down ${-d} since the last race`) : ''}"><span class="abbr">${STAT_ABBR[k]}</span><div class="bar"><i style="width:${lo}%"></i>${seg}</div><span class="num">${now}</span>${chip}${sparkSVG(trend, color)}</button>${open ? statBreakdown(k, trend) : ''}`;
   }).join('');
 }
 function statBreakdown(k: StatKey, trend: number[]): string {
@@ -2162,7 +2163,7 @@ function hungerWeekEnd(): void {
 function buySpecial(): void {
   const bd = board();
   if (boughtDay === day) return;
-  if (wallet() < bd.price) { stableMsg(`Not enough Horse Dollars for ${FOODS[bd.special].name} (${bd.price.toLocaleString()}).`, true); return; }
+  if (wallet() < bd.price) { stableMsg(`Not enough Horse Dollars for ${FOODS[bd.special].name} (${num(bd.price)}).`, true); return; }
   spend(bd.price);
   coinSound();
   boughtDay = day;
@@ -2549,7 +2550,7 @@ $('go-race').addEventListener('click', () => {
 function alertFatigue(): void {
   const note = $('pc-buff');
   note.hidden = false;
-  note.textContent = `${hungry() ? 'Hungry' + (fatigue > 40 ? ` and ${fatigueState().toLowerCase()}` : '') : fatigueState()}: starts the race at ${startEnergy()}% energy.${pendingBuff ? ` In Form: ${IN_FORM_TEXT[player.need!]}.` : ''}`;
+  note.textContent = `${hungry() ? 'Hungry' + (fatigue > 40 ? ` and ${tr(fatigueState()).toLowerCase()}` : '') : tr(fatigueState())}: starts the race at ${startEnergy()}% energy.${pendingBuff ? ` In Form: ${IN_FORM_TEXT[player.need!]}.` : ''}`;
 }
 $('pre-back').addEventListener('click', () => show('stable'));
 
@@ -2695,8 +2696,8 @@ function renderRaceOffice(): void {
   const big = bigToday();
   $('big-card').hidden = !big;
   if (big) {
-    $('big-title').textContent = `${big.name} · ${DIST_INFO[big.dist].label}`;
-    $('big-blurb').textContent = `${big.blurb} Prizes ×${big.prize}, a trophy, and a win counts double toward moving up. Entry ħ${big.fee.toLocaleString("en-US")}.`;
+    $('big-title').textContent = `${tr(big.name)} · ${DIST_INFO[big.dist].label}`;
+    $('big-blurb').textContent = `${big.blurb} Prizes ×${big.prize}, a trophy, and a win counts double toward moving up. Entry ħ${num(big.fee)}.`;
     $('big-rivals').innerHTML = rivalsFor(0, true).map((r) => `<li><b>${r.name}</b> · ${r.tagline}</li>`).join('');
     $('big-enter').textContent = bigEntered ? 'Entered ✓ (tap to skip it)' : `Enter the ${big.name}`;
     $('big-card').classList.toggle('on', bigEntered);
@@ -2706,7 +2707,7 @@ function renderRaceOffice(): void {
   $('up-card').hidden = !up;
   if (up) {
     const next = CLASSES[(career.cls ?? 0) + 1];
-    $('up-blurb').textContent = `Race against ${next.name} horses for ×${next.prize} prizes and more career points. A win counts double toward moving up. Entry ħ${next.fee.toLocaleString("en-US")}.`;
+    $('up-blurb').textContent = `Race against ${next.name} horses for ×${next.prize} prizes and more career points. A win counts double toward moving up. Entry ħ${num(next.fee)}.`;
     $('up-enter').textContent = upEntered ? 'Entered up ✓ (tap to undo)' : `Enter up to ${next.name}`;
     $('up-card').classList.toggle('on', upEntered);
   }
@@ -2837,7 +2838,7 @@ function renderBackup(): void {
   $('backup-code').textContent = code;
   $('backup-qr').innerHTML = qrSVG(restoreUrl(code), 120);
   const at = lastBackup();
-  if (!$('backup-status').dataset.live) $('backup-status').textContent = at ? `Saved ${at.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : 'Not yet';
+  if (!$('backup-status').dataset.live) $('backup-status').textContent = at ? `Saved ${at.toLocaleDateString(LANG, { month: 'short', day: 'numeric' })}` : 'Not yet';
 }
 onBackupStatus((s) => {
   const el = $('backup-status');
@@ -2863,7 +2864,7 @@ async function findBackup(input: string): Promise<void> {
     const b = await peekBackup(code);
     if (!b) { msg.textContent = `No backup found for ${code}.`; return; }
     restoreCode = code;
-    const when = new Date(b.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const when = new Date(b.at).toLocaleString(LANG, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     msg.textContent = `Found a stable${b.horse ? ` with ${b.horse}` : ''}${b.hall ? ` and ${b.hall} Hall of Fame card${b.hall > 1 ? 's' : ''}` : ''}, saved ${when}. Restoring replaces everything on this phone, and from then on both phones share one stable (the latest save wins), so play on one at a time.`;
     $('restore-go').hidden = false;
   } catch {
@@ -2936,7 +2937,7 @@ function renderRanchHud(): void {
   ranch?.setEgg(friends.includes('hen') && hasEgg(hen));
   $('rn-name').textContent = player.name;
   const ev = eventToday();
-  $('rn-day').textContent = `Week ${Math.min(day, CAREER_WEEKS)} of ${CAREER_WEEKS}${ev ? ` · ${ev.name}!` : ''}${hungry() ? ' · Hungry' : ''}`;
+  $('rn-day').textContent = `Week ${Math.min(day, CAREER_WEEKS)} of ${CAREER_WEEKS}${ev ? ` · ${tr(ev.name)}!` : ''}${hungry() ? ' · Hungry' : ''}`;
   if (ranch) ranch.hungry = hungry();
   if (!$('rn-abil').hidden) renderAbilities();
   $('rn-actions').innerHTML = Array.from({ length: ACTIONS_PER_DAY }, (_, i) => `<i class="${i < actionsLeft ? 'on' : ''}"></i>`).join('');
@@ -2958,13 +2959,13 @@ function heraldFor(): Herald | null {
   const big = bigToday();
   if (big) {
     const t = termsFor(career, { big });
-    return { kind: '🏆 Big race this week', name: big.name, blurb: big.blurb, big: true,
-      facts: [`🏁 ${DIST_INFO[big.dist].label} · ${DISTANCES[big.dist].toLocaleString()} m`, `🏆 1st prize ${hd(Math.round(prizeFor(1) * t.prize))}`, `🎟 Entry ${t.fee ? hd(t.fee) : 'free'}`, `⭐ Every named rival turns up`] };
+    return { kind: '🏆 Big race this week', name: tr(big.name), blurb: big.blurb, big: true,
+      facts: [`🏁 ${DIST_INFO[big.dist].label} · ${num(DISTANCES[big.dist])} m`, `🏆 1st prize ${hd(Math.round(prizeFor(1) * t.prize))}`, `🎟 Entry ${t.fee ? hd(t.fee) : 'free'}`, `⭐ Every named rival turns up`] };
   }
   const ev = eventToday();
   if (ev) {
     const t = termsFor(career);
-    return { kind: '✉ Special event this week', name: ev.name, blurb: ev.blurb, big: false,
+    return { kind: '✉ Special event this week', name: tr(ev.name), blurb: ev.blurb, big: false,
       facts: [`🏅 ${currentClass(career).name} class`, `🏆 1st prize ${hd(Math.round(prizeFor(1, true) * t.prize))} + a prize meal`, `🎟 Entry ${t.fee ? hd(t.fee) : 'free'}`] };
   }
   return null;
@@ -3062,7 +3063,7 @@ function dugUp(): void {
   } else if (r < 0.55 || (r < 0.75 && !left.length)) {
     const n = 1000 * (1 + Math.floor(Math.random() * 5));
     earn(n); coinSound();
-    ranchToast(`Dug up a little pouch of Horse Dollars: ${n.toLocaleString('en-US')}!`);
+    ranchToast(`Dug up a little pouch of Horse Dollars: ${num(n)}!`);
   } else if (r < 0.75) {
     const k = left[Math.floor(Math.random() * left.length)];
     try { localStorage.setItem(KEEPSAKE_KEY, JSON.stringify([...have, k])); } catch { /* ignore */ }

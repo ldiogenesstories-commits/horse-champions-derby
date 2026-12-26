@@ -1,4 +1,5 @@
 // Family-tree view: a horse, its parents, grandparents and great-grandparents.
+import { tr } from '../i18n/i18n';
 import type { HorseDef } from '../sim/types';
 import { isChampionRank, type Ped } from '../sim/pedigree';
 import { COATS } from '../game/portrait';
@@ -10,7 +11,7 @@ function cell(p: Ped | undefined, role: string): string {
   if (!p) return `<div class="ped-cell empty"><small>${role}</small><b>Unknown</b></div>`;
   const body = COATS[p.coat ?? 'bay']?.body ?? '#8A5A36';
   const star = isChampionRank(p.rank);
-  return `<div class="ped-cell${star ? ' champ' : ''}" style="--coat:${body}"><i class="ped-dot"></i><small>${role}</small><b>${esc(p.name)}</b>${star ? `<em>★ ${p.rank}${p.best ? ` · ${STAT_SHORT[p.best]}` : ''}</em>` : ''}</div>`;
+  return `<div class="ped-cell${star ? ' champ' : ''}" style="--coat:${body}"><i class="ped-dot"></i><small>${role}</small><b>${esc(p.name)}</b>${star ? `<em>★ ${tr(p.rank ?? '')}${p.best ? ` · ${STAT_SHORT[p.best]}` : ''}</em>` : ''}</div>`;
 }
 
 /** A 4-column tree: horse | parents | grandparents | great-grandparents. */

@@ -1,3 +1,4 @@
+import { tr } from '../i18n/i18n';
 import { cleanName } from '../game/names';
 import { RUDE_NOTE, rudeName } from '../game/nameCheck';
 // Jockey room: name your jockey, pick silks, cap and rider looks.
@@ -26,7 +27,7 @@ export function runJockeyRoom(root: HTMLElement, horse: HorseDef, start: Jockey,
     <div class="gr-chips" id="jr-chips"></div>`;
   const $ = (id: string) => root.querySelector(`#${id}`) as HTMLElement;
   const name = $('jr-name') as HTMLInputElement;
-  name.value = j.name;
+  name.value = tr(j.name);
 
   // Your rider aboard the felt puppet of your horse; re-baked when the jockey changes.
   let drawn = '';

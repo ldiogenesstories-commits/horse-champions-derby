@@ -1,4 +1,5 @@
 // Horse Dollars: the stable's currency. Symbol: a lowercase h with two horizontal bars.
+import { num } from '../i18n/i18n';
 const INK = '#2B2118';
 
 /** The inline symbol, sized to sit beside text (1em tall). */
@@ -14,12 +15,12 @@ export function hdCoin(px = 40): string {
 /** Short form for tight spots: 950, 25K, 1.2M. */
 export function shortNum(n: number): string {
   const a = Math.abs(n);
-  if (a >= 1_000_000) return `${+(n / 1_000_000).toFixed(a >= 10_000_000 ? 0 : 1)}M`;
+  if (a >= 1_000_000) return `${num(+(n / 1_000_000).toFixed(a >= 10_000_000 ? 0 : 1))}M`;
   if (a >= 10_000) return `${Math.round(n / 1000)}K`;
-  return Math.round(n).toLocaleString('en-US');
+  return num(Math.round(n));
 }
 /** "ħ 1.2M" as HTML. */
 export const hdShort = (n: number) => `${hdSymbol()}&nbsp;${shortNum(n)}`;
 
 /** "ħ 1,250" as HTML. */
-export const hd = (n: number) => `${hdSymbol()}&nbsp;${Math.round(n).toLocaleString('en-US')}`;
+export const hd = (n: number) => `${hdSymbol()}&nbsp;${num(Math.round(n))}`;

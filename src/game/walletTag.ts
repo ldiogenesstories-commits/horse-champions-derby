@@ -1,14 +1,15 @@
 // The Horse Dollar count shown around the game: a coin and a number. Each one remembers what it last
 // showed, so money that changed while it was off screen ticks up (or down) the next time you see it.
+import { num } from '../i18n/i18n';
 import { onProfileChange, wallet } from '../profile/profile';
 import { hdCoin } from './money';
 
 type Style = 'short' | 'full';
 /** 950, 84.5K, 1.25M. Rounded down, so it never says you have more than you do. */
 export function tagNum(n: number, style: Style): string {
-  if (style === 'short' && n >= 1_000_000) return `${Math.floor(n / 10_000) / 100}M`;
-  if (style === 'short' && n >= 10_000) return `${Math.floor(n / 100) / 10}K`;
-  return Math.round(n).toLocaleString('en-US');
+  if (style === 'short' && n >= 1_000_000) return `${num(Math.floor(n / 10_000) / 100)}M`;
+  if (style === 'short' && n >= 10_000) return `${num(Math.floor(n / 100) / 10)}K`;
+  return num(Math.round(n));
 }
 
 /** A wallet tag as HTML. `shown`: the amount to start from (it ticks to the real one). `coins`: coins fly in from this element. */
@@ -27,7 +28,7 @@ function put(el: HTMLElement, n: number): void {
 
 function tickTo(el: HTMLElement, to: number): void {
   const from = Number(el.dataset.shown);
-  el.setAttribute('aria-label', `${to.toLocaleString('en-US')} Horse Dollars`);
+  el.setAttribute('aria-label', `${num(to)} Horse Dollars`);
   el.setAttribute('role', 'img');
   cancelAnimationFrame(running.get(el) ?? 0);
   if (from === to || calm()) { put(el, to); return; }

@@ -73,7 +73,7 @@ button.go { background: var(--turf); color: var(--paper); box-shadow: 0 5px 0 va
 
 /* ---------- Race ---------- */
 #race.active { display: flex; flex-direction: column; height: 100%; height: 100dvh; overflow: hidden; }
-.race-top { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; padding: 8px 12px 4px; padding-top: max(8px, env(safe-area-inset-top)); }
+.race-top { display: grid; grid-template-columns: minmax(0, auto) minmax(118px, 1fr) auto; gap: 12px; align-items: center; padding: 8px 12px 4px; padding-top: max(8px, env(safe-area-inset-top)); }
 .rt-name { display: flex; flex-direction: column; line-height: 1.1; }
 .rt-name b { font-family: var(--display); font-size: 17px; }
 .rt-name span { font-size: 11px; font-weight: 800; color: var(--ink-soft); }
@@ -449,7 +449,8 @@ button.small { height: 36px; font-size: 13px; padding: 0 12px; border-radius: 10
   radial-gradient(circle, var(--flash) 4px, transparent 5px), radial-gradient(circle, var(--red) 3px, transparent 4px), radial-gradient(circle, var(--blue) 3px, transparent 4px), radial-gradient(circle, var(--turf) 3px, transparent 4px);
   background-size: 70px 60px, 90px 80px, 110px 70px, 80px 100px; background-position: 10px 10px, 40px 30px, 70px 5px, 20px 50px; opacity: 0.45; z-index: 0; animation: drift 6s linear infinite; }
 @keyframes drift { to { background-position: 10px 70px, 40px 110px, 70px 75px, 20px 150px; } }
-.ret-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+.ret-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.ret-actions > button { flex: 1 1 150px; }
 .ret-note { font-size: 12px; margin-top: 12px; }
 .hall-btn { width: 100%; margin-top: 14px; background: linear-gradient(135deg, #FFF6DA, var(--paper)); border-color: var(--brass); }
 .hall-grid { display: grid; gap: 18px; margin-top: 12px; }
@@ -950,7 +951,7 @@ body[data-screen="race"] .snd-btn { top: auto; right: auto; left: 10px; bottom: 
 .hm-continue small { display: block; font: 700 14px var(--body); color: var(--ink-soft); margin-top: 3px; }
 .hm-face { display: inline-grid; place-items: center; flex: none; }
 .hm-face svg { border-radius: 50%; border: 3px solid var(--ink); background: var(--paper); }
-.hm-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.hm-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .hm-btn { display: grid; justify-items: center; gap: 2px; padding: 9px 4px; border: 3px solid var(--ink); border-radius: 14px; background: var(--paper); box-shadow: 0 4px 0 var(--ink); font: 800 14px var(--display); cursor: pointer; }
 .hm-btn i { font-style: normal; font-size: 24px; line-height: 1.1; }
 .hm-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
@@ -1202,8 +1203,8 @@ body[data-screen="menu"] #snd { display: none; }
 .tr-top h1 { margin: 0; font-size: 24px; }
 .tr-top .muted { color: var(--ink-soft); margin: 0; font-size: 13px; }
 .tr-h { font: 900 12px var(--body); letter-spacing: .12em; text-transform: uppercase; color: #FFE9A8; margin: 18px 2px 6px; }
-.tr-shelf { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 0 2px 8px; border-bottom: 10px solid #6E3F1C; box-shadow: 0 3px 0 #3B2412; }
-.tr-keep { grid-template-columns: repeat(5, 1fr); }
+.tr-shelf { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 0 2px 8px; border-bottom: 10px solid #6E3F1C; box-shadow: 0 3px 0 #3B2412; }
+.tr-keep { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .tr-item { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; opacity: .75; }
 .tr-item.won { opacity: 1; }
 .tr-item b { font-size: 11px; line-height: 1.15; }
@@ -1432,3 +1433,24 @@ body:has(.gs) .snd-btn { display: none; }
 .vet-lens[hidden] { display: none; }
 .vet-lens img { position: absolute; left: 0; top: 0; max-width: none; }
 .name-err { margin: 6px 2px 0; font-size: 13px; font-weight: 800; color: #A8321E; }
+.hm-langs { display: flex; flex-wrap: wrap; gap: 8px; }
+.hm-langs button { flex: 1 1 130px; }
+/* Other languages need more room on the big ride buttons. */
+html:not([lang='en']) #stage .ctl.ctl { font-size: 18px; letter-spacing: 0; }
+html:not([lang='en']) #stage .ctl.lane.lane { font-size: 18px; letter-spacing: 0; }
+/* Buttons at the top right leave room for the sound button. */
+.lb-top, .drill-top { padding-right: 50px; }
+html:not([lang='en']) .rt-name b { font-size: 15px; }
+html[lang='pt'] #stage .ctl.ctl { font-size: 15.5px; }
+html[lang='pt'] .plan-mini { grid-template-columns: 50px minmax(0, 1fr); }
+html:not([lang='en']) .hm-two { flex-direction: column; }
+html:not([lang='en']) .hm .small-btn { padding-inline: 9px; font-size: 13px; }
+html[lang='pt'] #infield .plan-mini select { font-size: 13px; padding-inline: 10px 4px; }
+/* Japanese: rounder letters where the phone has them, and lines that break between phrases. */
+html[lang='ja'] {
+  --display: ui-rounded, "Hiragino Maru Gothic ProN", "Arial Rounded MT Bold", "Hiragino Sans", "Noto Sans JP", "BIZ UDPGothic", system-ui, sans-serif;
+  word-break: auto-phrase; line-break: strict; overflow-wrap: anywhere;
+}
+html[lang='ja'] .rt-name b { font-size: 13px; word-break: normal; }
+html[lang='ja'] .tr-item b { word-break: normal; }
+#retire .eyebrow::after { content: '\A'; white-space: pre; }

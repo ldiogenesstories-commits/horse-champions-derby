@@ -1,4 +1,5 @@
 // Family race lobby: create or join a room, see who's in, get ready, host starts.
+import { tr } from '../i18n/i18n';
 import type { HorseDef } from '../sim/types';
 import { portraitSVG } from '../game/portrait';
 import { silksBadge, type Jockey } from '../game/jockey';
@@ -179,7 +180,7 @@ export function runLobby(root: HTMLElement, o: LobbyOpts): Lobby {
       const j = m.jockey as Jockey | undefined;
       return `<li class="${m.ready ? 'ready' : ''}">
         <span class="lb-face">${m.tv ? '📺' : h ? portraitSVG(h, 44) : ''}</span>
-        <span class="lb-who"><b>${m.tv ? 'TV screen' : esc(h?.name)}</b><small>${j ? silksBadge(j, 14) : ''} ${esc(m.name)}${i === 0 ? ' · host' : ''}${m.id === deviceId ? ' · you' : ''}</small></span>
+        <span class="lb-who"><b>${m.tv ? 'TV screen' : esc(h?.name)}</b><small>${j ? silksBadge(j, 14) : ''} ${esc(tr(m.name))}${i === 0 ? ' · host' : ''}${m.id === deviceId ? ' · you' : ''}</small></span>
         <span class="lb-state">${m.tv ? '' : barred(m) ? 'Picking a horse' : m.ready ? 'Ready ✓' : 'Not ready'}</span></li>`;
     }).join('');
     const ready = $('lb-ready');
