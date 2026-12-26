@@ -129,7 +129,7 @@ export async function runGrowingUp(o: GrowOpts): Promise<void> {
   const gifts = sparksOf(h);
   const lineLine = h.sire && h.dam ? `${esc(h.sire)} × ${esc(h.dam)}` : '';
   await say(`
-    <p class="grow-eyebrow">It's a ${h.sex === 'mare' ? 'filly' : 'colt'}!</p>
+    <p class="grow-eyebrow">${h.sex === 'mare' ? "It's a filly!" : "It's a colt!"}</p>
     <p class="grow-big">${esc(h.name)}</p>
     ${lineLine ? `<p class="grow-sub">${lineLine}</p>` : ''}
     ${rare ? `<p class="grow-gift">✨ A rare coat: ${PATTERN_NAME[rare]}! It's in your Coat Book.</p>` : ''}

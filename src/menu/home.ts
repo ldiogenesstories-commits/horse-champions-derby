@@ -19,6 +19,7 @@ import { decorPreview } from '../profile/decor';
 import { silksDefs } from '../game/jockey';
 import { bredCount } from '../profile/coatBook';
 import { PATTERN_IDS } from '../sim/coatGenes';
+import { LANG, LANGS, setLang, type Lang } from '../i18n/i18n';
 import { CAREER_RACES } from '../career/career';
 import { enterScreen, setSharing, sharingState } from '../stats/stats';
 import { askStats } from '../stats/ask';
@@ -115,6 +116,7 @@ export function runHome(root: HTMLElement, o: HomeOpts): { refresh: () => void; 
         </div>
         <div class="hm-foot">
           <button class="hm-link" data-go="options">⚙️ Options</button>
+          <button class="hm-link" data-go="options" aria-label="Language">🌐 ${LANGS.find((l) => l.id === LANG)!.name}</button>
           <button class="hm-link" data-go="intro">▶ Play intro</button>
         </div>
       </div>`;
@@ -282,16 +284,19 @@ export function runHome(root: HTMLElement, o: HomeOpts): { refresh: () => void; 
     front.innerHTML = `<div class="hm-page">${pageHead('Options', 'Settings')}
       <div class="card hm-opts">
         <button class="big ghost" id="hm-o-snd">${isMuted() ? '🔇 Sound is off' : '🔊 Sound is on'}</button>
-        <button class="big ghost" id="hm-o-stick">🕹 Joystick starts on the ${stickSide()}</button>
+        <button class="big ghost" id="hm-o-stick">${stickSide() === 'left' ? '🕹 Joystick starts on the left' : '🕹 Joystick starts on the right'}</button>
         <button class="big ghost" id="hm-o-intro">▶ Replay the intro</button>
         <button class="big ghost" id="hm-o-backup">☁️ Backup &amp; restore</button>
-        ${share ? `<button class="big ghost" id="hm-o-stats">📊 ${share === 'ask' ? 'Play stats: answer the age question' : `Play stats are ${share}`}</button>` : ''}
+        ${share ? `<button class="big ghost" id="hm-o-stats">📊 ${share === 'ask' ? 'Play stats: answer the age question' : share === 'on' ? 'Play stats are on' : 'Play stats are off'}</button>` : ''}
       </div>
+      <div class="card"><div class="card-title">🌐 Language</div>
+        <div class="hm-langs" role="group" aria-label="Language">${LANGS.map((l) => `<button class="big ${l.id === LANG ? 'go' : 'ghost'}" lang="${l.id}" data-lang="${l.id}" aria-pressed="${l.id === LANG}">${l.name}${l.id === LANG ? ' ✓' : ''}</button>`).join('')}</div></div>
       <div class="card"><div class="card-title">Credits</div>
         <p>Horse Champions Derby: a family game by J.O., inspired by the arcade horse-racing games he loves.</p>
         <p class="muted">Built with Claude. Most music and sound effects are made live in the browser. Recorded sounds, from Freesound.org:</p>
         <ul class="muted hm-credits">${audioCredits().map((c) => `<li>&ldquo;${esc(c.title)}&rdquo; by <a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.by)}</a> (${esc(c.license)})${c.note ? `, ${esc(c.note)}` : ''}</li>`).join('')}</ul></div></div>`;
     wireHome();
+    front.querySelectorAll<HTMLButtonElement>('[data-lang]').forEach((b) => b.addEventListener('click', () => { if (b.dataset.lang !== LANG) setLang(b.dataset.lang as Lang); }));
     front.querySelector('#hm-o-snd')!.addEventListener('click', () => { setMuted(!isMuted()); options(); });
     front.querySelector('#hm-o-stick')!.addEventListener('click', () => { setStickSide(stickSide() === 'right' ? 'left' : 'right'); options(); });
     front.querySelector('#hm-o-intro')!.addEventListener('click', o.onIntro);

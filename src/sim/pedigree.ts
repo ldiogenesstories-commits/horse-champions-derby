@@ -1,6 +1,7 @@
 // Family trees and bloodlines. A foal remembers its ancestors three generations
 // back (parents, grandparents, great-grandparents). Champion ancestors nudge the
 // foal's hidden peaks, and a Champion sire founds a named bloodline.
+import { tr } from '../i18n/i18n';
 import type { HorseDef } from './types';
 import { STAT_KEYS, type StatKey } from './growth';
 
@@ -67,7 +68,7 @@ export function lineageBonus(a: HorseDef, b: HorseDef, line?: Line): LineageBonu
     if (!p || depth > 3) return;
     if (isChampionRank(p.rank) && p.best) {
       const legend = p.rank === 'Legend';
-      add(p.best, depth === 2 ? (legend ? 3 : 2) : legend ? 2 : 1, `${p.name} (${depth === 2 ? 'grand' : 'great-grand'}parent, ${p.rank})`);
+      add(p.best, depth === 2 ? (legend ? 3 : 2) : legend ? 2 : 1, `${p.name} (${depth === 2 ? 'grand' : 'great-grand'}parent, ${tr(p.rank ?? '')})`);
     }
     walk(p.sire, depth + 1);
     walk(p.dam, depth + 1);

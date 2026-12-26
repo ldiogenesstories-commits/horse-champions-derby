@@ -1,3 +1,4 @@
+import { tr } from '../i18n/i18n';
 import { esc } from '../net/clean';
 import { cleanName } from '../game/names';
 import { RUDE_NOTE, rudeName } from '../game/nameCheck';
@@ -31,6 +32,8 @@ const abilityKey = `<details class="br-key"><summary>What do the abilities mean?
 /** Your own horses: foals left out of 6. Friends' horses: one foal per code. */
 const foalsNote = (c: RetiredCard) => (c.guest ? (c.codeUsed ? 'Code used. Ask for a new one' : c.sharedLeft === 0 ? 'No foals left to share' : '1 foal with this code')
   : `${homeFoalsLeft(c.horse, c.sharedFoals)} of ${FOAL_LIMIT} foals left`);
+/** "a mare" in one piece, since other languages change the "a" too. */
+const aSex = (s: 'mare' | 'stallion') => (s === 'mare' ? 'a mare' : 'a stallion');
 const sexIcon = (h: HorseDef) => (sexOf(h) === 'mare' ? '♀ Mare' : '♂ Stallion');
 
 export function runBreeding(root: HTMLElement, o: {
@@ -82,7 +85,7 @@ export function runBreeding(root: HTMLElement, o: {
     const sorted = [...cards].sort((a, b) => Number(spent(a)) - Number(spent(b)) || (b.points ?? 0) - (a.points ?? 0));
     const ready = cards.filter((c) => !spent(c)).length;
     return `<details class="br-drop"><summary><span><b>${label} (${cards.length})</b><small>${ready ? `${ready} ready to breed` : 'All have had their foals'}</small></span></summary>
-      <div class="br-list">${sorted.map((c) => row(c.horse, `${attr}="${esc(c.code)}"`, `${esc(c.rank)} · ${c.record.w}–${c.record.p}–${c.record.s} · ${foalsNote(c)}${c.guest ? ' · from another ranch' : ''}`, { off: spent(c) })).join('')}</div></details>`;
+      <div class="br-list">${sorted.map((c) => row(c.horse, `${attr}="${esc(c.code)}"`, `${esc(tr(c.rank))} · ${c.record.w}–${c.record.p}–${c.record.s} · ${foalsNote(c)}${c.guest ? ' · from another ranch' : ''}`, { off: spent(c) })).join('')}</div></details>`;
   };
 
   /** A Premier Partner's row: its price, and whether you can pay it (on top of a premier first parent). */
@@ -111,9 +114,9 @@ export function runBreeding(root: HTMLElement, o: {
       if (!r.card) return;
       const c = r.card;
       const wrong = !!want && sexOf(c.horse) !== want;
-      if (wrong) msg(`${c.horse.name} is a ${sexOf(c.horse)}. You need a ${want} here.`);
+      if (wrong) msg(`${c.horse.name} is ${aSex(sexOf(c.horse))}. You need ${aSex(want!)} here.`);
       else if (!spent(c)) msg(`${r.msg} Tap to breed with ${c.horse.name}.`);
-      $('br-found').innerHTML = row(c.horse, 'data-friend', `${esc(c.rank)} · ${c.record.w}–${c.record.p}–${c.record.s} · ${foalsNote(c)}`, { off: wrong || spent(c) });
+      $('br-found').innerHTML = row(c.horse, 'data-friend', `${esc(tr(c.rank))} · ${c.record.w}–${c.record.p}–${c.record.s} · ${foalsNote(c)}`, { off: wrong || spent(c) });
       root.querySelector<HTMLButtonElement>('[data-friend]:not([disabled])')?.addEventListener('click', () => pick(o.addGuest(c)));
     };
     $('br-find').addEventListener('click', () => void find(input.value));
@@ -153,11 +156,11 @@ export function runBreeding(root: HTMLElement, o: {
     const same = partners.find((v) => carriedPatterns(p).some((c) => carriedPatterns(v.horse).includes(c)));
     const shared = same && carriedPatterns(p).find((c) => carriedPatterns(same.horse).includes(c));
     const fromHall = o.hall.filter((c) => c.code !== parent!.code && sexOf(c.horse) === want);
-    root.innerHTML = top(`A partner for ${p.name}`, `${p.name} is a ${sexOf(p)}. Pick a ${want} to be the foal's other parent.`)
+    root.innerHTML = top(`A partner for ${p.name}`, `${p.name} is ${aSex(sexOf(p))}. Pick ${aSex(want)} to be the foal's other parent.`)
       + walletTag('full', 'pill corner') + abilityKey
       + (same && shared ? `<p class="br-match">✨ ${esc(same.horse.name)} carries the ${PATTERN_NAME[shared]} coat too. Together, their foal could wear it.</p>` : '')
-      + retiredDrop(fromHall, 'data-hall', `Your retired ${want === 'mare' ? 'mares' : 'stallions'}`) + friendBox
-      + '<div class="gr-sub">Visiting ' + (want === 'mare' ? 'mares' : 'stallions') + '</div>'
+      + retiredDrop(fromHall, 'data-hall', want === 'mare' ? 'Your retired mares' : 'Your retired stallions') + friendBox
+      + `<div class="gr-sub">${want === 'mare' ? 'Visiting mares' : 'Visiting stallions'}</div>`
       + `<div class="br-list">${partners.map((v, i) => (v.premier ? premierRow(v, `data-visit="${i}"`, premierParent ? SECOND_PREMIER_COST : PREMIER_COST, premierParent ? PREMIER_COST : 0) : row(v.horse, `data-visit="${i}"`, `${v.note} ${v.record}. Free.`))).join('')}</div>`;
     $('br-back').addEventListener('click', () => (o.preselect ? o.onBack() : stepParent()));
     root.querySelectorAll<HTMLButtonElement>('[data-visit]:not([disabled])').forEach((b) => b.addEventListener('click', () => {

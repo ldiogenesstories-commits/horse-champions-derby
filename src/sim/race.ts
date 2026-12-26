@@ -1,6 +1,7 @@
 // Horse Champions Derby — race engine.
 // Fixed-step, seeded, renderer-agnostic. One instance = one race.
 
+import { ordinalWord } from '../i18n/i18n';
 import { makeRng } from './rng';
 import { RACE_DISTANCE, MAX_LANE, LAP, railProgress, lapInfo } from './track';
 import {
@@ -545,7 +546,7 @@ function clamp(v: number, lo: number, hi: number): number {
 export function ordinal(n: number): string {
   const s = ['th', 'st', 'nd', 'rd'];
   const v = n % 100;
-  return n + (s[(v - 20) % 10] || s[v] || s[0]);
+  return ordinalWord(n, n + (s[(v - 20) % 10] || s[v] || s[0]));
 }
 
 function closeName(c: HorseState['plan']['close']): string {
