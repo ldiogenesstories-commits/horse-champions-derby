@@ -1431,3 +1431,4 @@ body:has(.gs) .snd-btn { display: none; }
 .vet-lens { position: absolute; left: 0; top: 0; width: 38%; aspect-ratio: 1; border-radius: 50%; border: 7px solid #C9A23B; outline: 3px solid var(--ink); background: #FFF6DC; overflow: hidden; box-shadow: 0 6px 0 rgba(43,33,24,.3); }
 .vet-lens[hidden] { display: none; }
 .vet-lens img { position: absolute; left: 0; top: 0; max-width: none; }
+.name-err { margin: 6px 2px 0; font-size: 13px; font-weight: 800; color: #A8321E; }

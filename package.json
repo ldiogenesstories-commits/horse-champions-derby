@@ -13,6 +13,7 @@
     "arc:test": "tsx scripts/arcTells.ts",
     "hen:test": "tsx scripts/henTest.ts",
     "coat:test": "tsx scripts/coatTest.ts",
+    "name:test": "tsx scripts/nameTest.ts",
     "clean:test": "tsx scripts/cleanTest.ts",
     "gate:test": "tsx scripts/gateTest.ts",
     "playthrough": "tsx scripts/playthrough.ts"

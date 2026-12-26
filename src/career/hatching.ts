@@ -1,6 +1,7 @@
 // The hatching moment: Clementine's egg wobbles, the player taps it three times to help,
 // the chick bursts out, and the player gives it a name. Skippable by simply tapping along;
 // if nobody taps, the egg helps itself after a few seconds.
+import { rudeName } from '../game/nameCheck';
 import { artUrl } from '../game/friendArt';
 import { critterSound, curtainSwish, eggCrack } from '../game/sfx';
 
@@ -113,7 +114,12 @@ export async function runHatching(henName: string): Promise<string> {
       <div class="grow-btns"><button type="button" class="big ht-go">Welcome to the barn</button></div>`);
     const input = panel.querySelector('.ht-name') as HTMLInputElement;
     panel.querySelectorAll<HTMLButtonElement>('.ht-chip').forEach((b) => b.addEventListener('click', () => { input.value = b.textContent ?? ''; critterSound('chick'); }));
-    const go = (): void => res(cleanChickName(input.value) || sug[0]);
+    const go = (): void => {
+      if (!rudeName(input.value)) { res(cleanChickName(input.value) || sug[0]); return; }
+      input.value = '';
+      input.placeholder = 'Try another name!';
+      input.focus();
+    };
     (panel.querySelector('.ht-go') as HTMLButtonElement).addEventListener('click', go);
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
   });
