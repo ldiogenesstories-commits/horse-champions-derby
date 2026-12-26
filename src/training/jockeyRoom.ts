@@ -1,4 +1,5 @@
 import { cleanName } from '../game/names';
+import { RUDE_NOTE, rudeName } from '../game/nameCheck';
 // Jockey room: name your jockey, pick silks, cap and rider looks.
 // Preview shows your jockey aboard your current horse.
 import type { HorseDef } from '../sim/types';
@@ -17,7 +18,7 @@ export function runJockeyRoom(root: HTMLElement, horse: HorseDef, start: Jockey,
       <button class="ghost small" id="jr-back">Back to stable</button>
     </div>
     <div class="gr-stage jr-stage" id="jr-stage"></div>
-    <label class="jr-name">Jockey name <input id="jr-name" maxlength="12" autocomplete="off" spellcheck="false"></label>
+    <label class="jr-name">Jockey name <input id="jr-name" maxlength="12" autocomplete="off" spellcheck="false"></label><p class="name-err" id="jr-name-err" aria-live="polite" hidden></p>
     <div class="gr-tabs" id="jr-tabs" role="tablist">
       <button role="tab" data-tab="silks">Silks</button><button role="tab" data-tab="colours">Colours</button>
       <button role="tab" data-tab="cap">Cap</button><button role="tab" data-tab="rider">Rider</button>
@@ -75,7 +76,10 @@ export function runJockeyRoom(root: HTMLElement, horse: HorseDef, start: Jockey,
     // Plain letters, numbers, spaces and a few marks only.
     const clean = cleanName(name.value, 12);
     if (clean !== name.value) name.value = clean;
-    j = { ...j, name: clean.trim() || 'You' };
+    const rude = rudeName(clean);
+    $('jr-name-err').hidden = !rude;
+    $('jr-name-err').textContent = rude ? RUDE_NOTE : '';
+    j = { ...j, name: (!rude && clean.trim()) || 'You' };
     onChange(j);
   });
   $('jr-back').addEventListener('click', onBack);

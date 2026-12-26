@@ -38,6 +38,7 @@ import { runLobby, setRejoin, takeRejoin, type Rejoin, type Lobby, type StartMsg
 import { deviceId, type Member, type Msg, type Room } from './net/room';
 import { applySnapshot, buildEntrants, horseIdFor, makeSnapshot, type Snapshot } from './net/netRace';
 import { cleanName } from './game/names';
+import { RUDE_NOTE, rudeName } from './game/nameCheck';
 import { cardOk, cleanData, esc, snapOk } from './net/clean';
 import { CASH_FOODS, PAID_TEST } from './profile/paidFoods';
 import { potentialOf, sparksOf } from './sim/growth';
@@ -1565,6 +1566,7 @@ $('tr-cup').addEventListener('click', async (e) => {
   if (id === 'fc-start') {
     const name = nameIn();
     if (!name) { msg('Type your name for the Cup first.'); return; }
+    if (rudeName(name)) { msg(RUDE_NOTE); return; }
     setFamilyLink({ code: newFamilyCode(), name });
     scheduleBackup();
     await renderFamilyCup(true);
@@ -1573,6 +1575,7 @@ $('tr-cup').addEventListener('click', async (e) => {
     const name = nameIn();
     const code = cleanFamilyCode((document.getElementById('fc-code') as HTMLInputElement).value);
     if (!name) { msg('Type your name for the Cup first.'); return; }
+    if (rudeName(name)) { msg(RUDE_NOTE); return; }
     if (!code) { msg('That doesn\'t look like a family code (FAM- and 6 letters or numbers).'); return; }
     setFamilyLink({ code, name });
     scheduleBackup();
@@ -2744,6 +2747,7 @@ $('ret-name-input').addEventListener('input', (e) => { const i = e.target as HTM
 $('ret-name-go').addEventListener('click', () => {
   if (!pendingFoal) return;
   const n = cleanName(($('ret-name-input') as HTMLInputElement).value).trim();
+  if (rudeName(n)) { $('ret-name-note').textContent = RUDE_NOTE; $('ret-name-input').focus(); return; }
   const err = newHorse({ ...pendingFoal, name: n || pendingFoal.name });
   if (err) $('ret-name-note').textContent = err;
 });
@@ -2766,6 +2770,7 @@ function openRename(): void {
 function saveRename(): void {
   if (!canRename()) return;
   const n = cleanName(($('rename-input') as HTMLInputElement).value).trim();
+  if (n !== player.name && rudeName(n)) { $('rename-note').textContent = RUDE_NOTE; $('rename-input').focus(); return; }
   if (n && n !== player.name) {
     const old = player.name;
     player.name = n;

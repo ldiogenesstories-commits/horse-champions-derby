@@ -1,5 +1,6 @@
 import { esc } from '../net/clean';
 import { cleanName } from '../game/names';
+import { RUDE_NOTE, rudeName } from '../game/nameCheck';
 // Breeding barn: pick a parent (retired or visiting), choose a partner, see the foal outlook, name the foal.
 import type { HorseDef } from '../sim/types';
 import { portraitSVG } from '../game/portrait';
@@ -244,13 +245,17 @@ export function runBreeding(root: HTMLElement, o: {
     $('br-go').addEventListener('click', async () => {
       const n = name.trim() || suggestName(a, b, o.seed);
       const go = $('br-go') as HTMLButtonElement;
+      const say = (text: string): void => {
+        let msg = root.querySelector('.br-err') as HTMLElement | null;
+        if (!msg) { msg = document.createElement('p'); msg.className = 'br-err muted'; msg.setAttribute('aria-live', 'polite'); go.after(msg); }
+        msg.textContent = text;
+      };
+      if (rudeName(n)) { say(RUDE_NOTE); input.focus(); return; }
       go.disabled = true;
       const err = await o.onDone(breedFoal(a, b, n, o.seed + 7, { a: premierParent, b: premier }, { a: parent!.rank, b: partnerRank }, o.coats.misses()), { parent: parent!, partnerCard, premierCost: premierTotal({ a: premierParent, b: premier }), couldWear: patternOdds(a, b, o.coats.misses()).map((x) => x.id) });
       if (typeof err === 'string') {
         go.disabled = false;
-        let msg = root.querySelector('.br-err') as HTMLElement | null;
-        if (!msg) { msg = document.createElement('p'); msg.className = 'br-err muted'; go.after(msg); }
-        msg.textContent = err;
+        say(err);
       }
     });
   }

@@ -6,12 +6,16 @@
 //   cardOk / memberOk / startOk / snapOk  turn away data that isn't shaped like the real thing
 //   esc        for putting text into HTML (a second lock on the same door)
 
+import { friendlyName } from '../game/nameCheck';
+
 /** Text made safe to place inside HTML, including inside an attribute. */
 export const esc = (t: unknown): string => String(t ?? '').replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 const MAX_TEXT = 300;
 const MAX_ITEMS = 500;
 const MAX_DEPTH = 14;
+/** Fields that hold a name someone typed. Rude ones are swapped out. */
+const NAME_KEYS = ['name', 'sire', 'dam', 'bloodline'];
 const BAD_KEYS = ['__proto__', 'constructor', 'prototype'];
 
 /** One piece of outside text: no tags, quotes, style rules or web addresses that load by themselves. */
@@ -32,7 +36,8 @@ export function cleanData<T>(v: T, depth = 0): T {
   const out: Record<string, unknown> = {};
   for (const [k, x] of Object.entries(v).slice(0, MAX_ITEMS)) {
     if (BAD_KEYS.includes(k)) continue;
-    out[cleanText(k)] = cleanData(x, depth + 1);
+    const c = cleanData(x, depth + 1);
+    out[cleanText(k)] = typeof c === 'string' && NAME_KEYS.includes(k) ? friendlyName(c) : c;
   }
   return out as T;
 }
