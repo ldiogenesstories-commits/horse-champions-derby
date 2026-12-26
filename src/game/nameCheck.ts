@@ -1,4 +1,4 @@
-// A light check for rude names in English, Spanish, Portuguese, French, German and Japanese. It catches the common words, simple disguises (sh1t, f.u.c.k,
+// A light check for rude names in English, Spanish, Portuguese, French, German, Japanese and Korean. It catches the common words, simple disguises (sh1t, f.u.c.k,
 // shiiit, f**k) and leaves innocent names alone (Peacock, Grape Swank, Push It). Mild words such
 // as "hell" and "crap" are allowed. It is a speed bump, not a wall: someone determined can beat it.
 //
@@ -53,9 +53,23 @@ function rudeJapanese(name: string): boolean {
   return JA.test(t);
 }
 
+// Korean. Dots, digits and marks slipped between letters are ignored, and so are spaces between
+// single letters. Words that hide inside everyday ones are only caught as a word of their own.
+const KO_FINE = /시발점/g;
+const KO = /씨발|시발|ㅅㅂ|개새끼|병신|ㅂㅅ|지랄|좆|섹스|강간|창녀/;
+const KO_WHOLE = /^(보지|자지|죽어)$/;
+function rudeKorean(name: string): boolean {
+  // NFC only: NFKC would turn the typed shorthand letters into different ones.
+  const words = name.normalize('NFC').replace(/[\p{P}\p{S}\p{N}\u200b-\u200f\u2060\ufeff]/gu, '').replace(KO_FINE, ' ').split(/\s+/).filter(Boolean);
+  const bad = (w: string): boolean => KO.test(w) || KO_WHOLE.test(w);
+  // Each word, letters typed one at a time, and a word cut in two.
+  const spelled = words.map((w) => (w.length === 1 ? w : ' ')).join('').split(' ');
+  return words.some(bad) || spelled.some(bad) || words.some((w, i) => i > 0 && bad(words[i - 1] + w) && (words[i - 1].length === 1 || w.length === 1 || words[i - 1] === '개'));
+}
+
 /** True if a name has a rude word in it. */
 export function rudeName(name: string): boolean {
-  if (rudeJapanese(name)) return true;
+  if (rudeJapanese(name) || rudeKorean(name)) return true;
   // French "n\u00e9gro" is a slur; "negro" without the accent is Spanish for black.
   if (new RegExp(rot('a\u00e9teb'), 'iu').test(name.normalize('NFC'))) return true;
   // "ñ" is a letter of its own: without this, a rude word would look like the Spanish for "cone".

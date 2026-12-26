@@ -20,6 +20,9 @@ for (const f of ['Frost Bite', 'Sound Bite', 'Snake Bite', 'Café con Leche', 'C
 // Japanese, in both alphabets.
 for (const r of ['ちんこ', 'チンコ', 'まんこ', 'マンコ', 'セックス', 'ﾚｲﾌﾟ', '死ね', 'しね', 'シネ！', 'くそうま', 'クソ', 'へんたい', 'おっ ぱい', 'キチガイ']) check(rudeName(r), `should be caught: ${r}`);
 for (const f of ['パチンコ', 'ぱちんこ', 'グレイプ', 'プレイプレイ', 'やくそく', 'ぼくそう', 'シネマ', 'たいへんたいへん', 'こころすなお', 'いきちがい', 'バイタリティ', 'うんこ', 'ばか', 'サクラ', 'はやて']) check(!rudeName(f), `should be fine: ${f}`);
+// Korean. The four mild words stay allowed.
+for (const r of ['씨발', '시발', '씨.발', '씨1발', '씨 발', 'ㅅㅂ', 'ㅅ ㅂ', '개새끼', '개 새끼', '병신말', 'ㅂㅅ', '지랄', '좆', '섹스', '강간', '창녀', '보지', '자 지', '죽어!']) check(rudeName(r), `should be caught: ${r}`);
+for (const f of ['시발점', '다시 발견', '보지마', '자지러진', '새끼', '미친', '똥', '바보', '질주', '번개', '바람의 아들', '색소폰']) check(!rudeName(f), `should be fine: ${f}`);
 
 // Every name the game itself gives out.
 const src = ['src/sim/field.ts', 'src/career/breeding.ts', 'src/career/rivals.ts', 'src/career/hatching.ts'].map((f) => readFileSync(f, 'utf8')).join('\n');
