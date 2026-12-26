@@ -358,6 +358,8 @@ button.small { height: 36px; font-size: 13px; padding: 0 12px; border-radius: 10
 .cw-go.hint { font-size: 22px; }
 
 /* ---------- Feed bin ---------- */
+.train-boost { width: fit-content; margin: 0 0 10px; padding: 4px 12px; border: 2.5px solid var(--ink); border-radius: 999px; background: #1F6B45; color: #FFF6DC; font-size: 14px; font-weight: 800; }
+.train-boost[hidden] { display: none; }
 .panel-note { margin: 0 0 8px; font-size: 13px; font-weight: 700; color: var(--ink-soft); }
 .drills .fav { color: var(--red); }
 .feed-ico { font-size: 22px; margin-right: 6px; vertical-align: -3px; }
