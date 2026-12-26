@@ -64,6 +64,38 @@ async function playIt(kind: TransitionKind, swap: () => void): Promise<void> {
   }
 }
 
+/** Drop the curtain and leave it shut, for a page reload (a new language). */
+export async function shutCurtain(): Promise<void> {
+  busy = true;
+  const root = mk(document.body, 'tx tx-curtain tx-drop');
+  const panel = mk(root, 'tx-panel tx-full');
+  if (reduced()) { panel.style.transform = 'none'; await run(root, [{ opacity: 0 }, { opacity: 1 }], { duration: 180 }); return; }
+  curtainSwish();
+  await run(panel, [{ transform: 'translateY(calc(-100% - 40px))' }, { transform: 'translateY(0)' }], { duration: 420, easing: 'cubic-bezier(.55,0,.35,1)' });
+}
+
+/** After that reload: start with the curtain shut, show the logo, then raise it. */
+export function raiseCurtain(): Promise<void> {
+  busy = true;
+  const root = mk(document.body, 'tx tx-curtain tx-drop');
+  const panel = mk(root, 'tx-panel tx-full');
+  panel.style.transform = 'none';
+  root.insertAdjacentHTML('beforeend', LOGO);
+  document.documentElement.classList.remove('lang-swap');
+  current = (async () => {
+    try {
+      if (reduced()) { await wait(150); await run(root, [{ opacity: 1 }, { opacity: 0 }], { duration: 180 }); return; }
+      const logo = root.querySelector('.tx-logo')!;
+      await run(logo, [{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 260, easing: 'ease-out' });
+      await wait(420);
+      await run(logo, [{ opacity: 1 }, { opacity: 0, transform: 'scale(.9)' }], { duration: 160 });
+      curtainSwish(true);
+      await run(panel, [{ transform: 'translateY(0)' }, { transform: 'translateY(calc(-100% - 40px))' }], { duration: 600, easing: 'cubic-bezier(.55,0,.35,1)' });
+    } finally { root.remove(); busy = false; }
+  })();
+  return current;
+}
+
 async function curtain(root: HTMLElement, style: (typeof CURTAINS)[number], swap: () => void): Promise<void> {
   root.classList.add('tx-curtain', `tx-${style}`);
   const panels = style === 'split'
@@ -175,7 +207,7 @@ export async function playFinishSplash(o: { place: number; ord: string; name: st
   root.className = `fx-finish${big ? ' win' : top3 ? ' top3' : ''}`;
   root.style.setProperty('--silk', o.color);
   root.innerHTML = `<div class="fx-flash"></div><div class="fx-burst"></div><div class="fx-lines"></div>
-    <div class="fx-band"><div class="fx-place">${ord.toUpperCase()}${top3 ? '!' : ''}</div><div class="fx-line">${line}</div><div class="fx-name">${o.name.replace(/[<>&]/g, '')}</div></div>`;
+    <div class="fx-band"><div class="fx-place">${ord.toUpperCase()}${top3 && !ord.endsWith('.') ? '!' : ''}</div><div class="fx-line">${line}</div><div class="fx-name">${o.name.replace(/[<>&]/g, '')}</div></div>`;
   document.body.append(root);
   const race = document.getElementById('race');
   race?.classList.add('fx-frozen');
