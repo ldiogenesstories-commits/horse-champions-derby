@@ -1,4 +1,4 @@
-import { tr } from '../i18n/i18n';
+import { STOP, tr } from '../i18n/i18n';
 import { esc } from '../net/clean';
 import { cleanName } from '../game/names';
 import { RUDE_NOTE, rudeName } from '../game/nameCheck';
@@ -28,7 +28,7 @@ const tierChips = (h: HorseDef) => `<span class="tiers">${STAT_LABEL.map(([k, l]
   return `<span class="tier ${t.cls}" title="${l}: ${t.name}"><em>${SHORT[k]}</em>${t.name}</span>`;
 }).join('')}</span>`;
 /** What the short names on the horse rows stand for. (Tapping a row picks that horse, so the key sits above the list.) */
-const abilityKey = `<details class="br-key"><summary>What do the abilities mean?</summary><dl>${STAT_LABEL.map(([k, l]) => `<dt>${SHORT[k]}</dt><dd><b>${l}.</b> ${ABILITY_TIP[k]}</dd>`).join('')}</dl></details>`;
+const abilityKey = `<details class="br-key"><summary>What do the abilities mean?</summary><dl>${STAT_LABEL.map(([k, l]) => `<dt>${SHORT[k]}</dt><dd><b>${l}${STOP}</b> ${ABILITY_TIP[k]}</dd>`).join('')}</dl></details>`;
 /** Your own horses: foals left out of 6. Friends' horses: one foal per code. */
 const foalsNote = (c: RetiredCard) => (c.guest ? (c.codeUsed ? 'Code used. Ask for a new one' : c.sharedLeft === 0 ? 'No foals left to share' : '1 foal with this code')
   : `${homeFoalsLeft(c.horse, c.sharedFoals)} of ${FOAL_LIMIT} foals left`);
@@ -93,7 +93,7 @@ export function runBreeding(root: HTMLElement, o: {
     const have = o.wallet?.() ?? 0;
     const ok = have >= already + cost;
     const why = ok ? 'Paid when you name the foal.' : `You have ${hd(have)}${already ? `, and ${hd(already)} is for ${esc(parent!.horse.name)}` : ''}. Win more races to afford it.`;
-    return row(v.horse, data, `${v.note} ${v.record}. <b class="br-cost">${hd(cost)}</b> <small>${already ? 'A second premier parent costs more. ' : ''}${why}</small>`, { premier: true, off: !ok });
+    return row(v.horse, data, `${v.note} ${v.record}${STOP} <b class="br-cost">${hd(cost)}</b> <small>${already ? 'A second premier parent costs more. ' : ''}${why}</small>`, { premier: true, off: !ok });
   };
 
   const coatBookBtn = '<button class="big ghost br-coats" id="br-coats">📖 Coat Book: rare coats to breed for</button>';
@@ -187,7 +187,7 @@ export function runBreeding(root: HTMLElement, o: {
       return `<div class="card-title">Rare coat</div><div class="coat-chips">${odds.map((x) => `<span class="coat-chip rare">✨ ${PATTERN_NAME[x.id]} ${x.p >= 1 ? 'certain!' : `${Math.round(x.p * 100)}%`}</span>`).join('')}</div>${next ? `<p class="muted br-note">Both parents carry it. ${next}</p>` : ''}`;
     }
     const alone = [a, b].flatMap((h) => carriedPatterns(h).map((p) => `${esc(h.name)} ${patternOf(h) ? 'wears' : 'carries'} the ${PATTERN_NAME[p]} coat. It shows on a foal only when both parents carry it.`));
-    return alone.length ? `<div class="card-title">Rare coat</div><p class="muted br-note">✨ ${alone[0]}${alone[1] ? ` ${alone[1].split('. ')[0]}.` : ''} The foal has a chance to carry it on.</p>` : '';
+    return alone.length ? `<div class="card-title">Rare coat</div><p class="muted br-note">✨ ${alone[0]}${alone[1] ? ` ${alone[1].split(/\. |。/)[0]}${STOP}` : ''} The foal has a chance to carry it on.</p>` : '';
   }
 
   /** Coat odds, plus a hint when a parent hides a gene that could show up in the foal. */

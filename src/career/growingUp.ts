@@ -6,6 +6,7 @@
 //   4. Ready       - it grows up, gets groomed and walks out with its rider: career begins.
 // The first foal is guided with short notes; later foals play the same beats without the
 // explaining, and every beat can be skipped. No career weeks are used up.
+import { STOP } from '../i18n/i18n';
 import type { HorseDef, Need } from '../sim/types';
 import type { Look } from '../game/horseBody';
 import type { Jockey } from '../game/jockey';
@@ -164,7 +165,7 @@ export async function runGrowingUp(o: GrowOpts): Promise<void> {
   if (picked === 'lazy') fx.insertAdjacentHTML('beforeend', '<b class="grow-zzz">💤</b>');
   sparkle(12);
   await say(`
-    <p class="grow-big">${esc(h.name)} ${CARE[picked].after}.</p>
+    <p class="grow-big">${esc(h.name)} ${CARE[picked].after}${STOP}</p>
     ${note(nudged ? `That day left a mark. ${esc(h.name)}'s personality shifted a little. What you do with a young horse shapes it for good.` : 'Some days just confirm who a horse already is. Trust grows with every kind moment, and trust is what reveals the hidden personality.')}`,
   [['go', 'Next ›']]);
   o.onChange({ stage: 'yearling' });

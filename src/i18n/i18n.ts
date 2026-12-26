@@ -1,14 +1,15 @@
 // The game's language. English is written in the code; other languages live in one text file each
-// (es.json, pt.json), keyed by the English sentence. scripts/langPlugin.ts wires the two together when the
+// (es.json, pt.json, ja.json), keyed by the English sentence. scripts/langPlugin.ts wires the two together when the
 // game is built, so code keeps plain English strings and anything untranslated shows in English.
 import { segments, slot } from './segments';
 import es from './es.json';
 import pt from './pt.json';
+import ja from './ja.json';
 
-export type Lang = 'en' | 'es' | 'pt';
+export type Lang = 'en' | 'es' | 'pt' | 'ja';
 /** Languages on offer, each named in its own language. */
-export const LANGS: { id: Lang; name: string }[] = [{ id: 'en', name: 'English' }, { id: 'es', name: 'Español' }, { id: 'pt', name: 'Português' }];
-const FILES: Partial<Record<Lang, Record<string, string>>> = { es, pt };
+export const LANGS: { id: Lang; name: string }[] = [{ id: 'en', name: 'English' }, { id: 'es', name: 'Español' }, { id: 'pt', name: 'Português' }, { id: 'ja', name: '日本語' }];
+const FILES: Partial<Record<Lang, Record<string, string>>> = { es, pt, ja };
 const KEY = 'hcd-lang-v1';
 
 function pick(): Lang {
@@ -86,10 +87,13 @@ export function langFor(file: string): { t: (s: string) => string; tt: (s: Templ
 const shown = (v: string): string => words?.[`saved:${v}`] ?? v;
 
 /** 10,000 written the way this language writes it (10.000 in Brazil). */
-export const num = (n: number): string => n.toLocaleString({ en: 'en-US', es: 'es-MX', pt: 'pt-BR' }[LANG]);
+export const num = (n: number): string => n.toLocaleString({ en: 'en-US', es: 'es-MX', pt: 'pt-BR', ja: 'ja-JP' }[LANG]);
+
+/** The full stop, for sentences put together from pieces. */
+export const STOP = LANG === 'ja' ? '。' : '.';
 
 /** "2nd" in this language. */
-export const ordinalWord = (n: number, english: string): string => (LANG === 'es' ? `${n}.º` : LANG === 'pt' ? `${n}º` : english);
+export const ordinalWord = (n: number, english: string): string => ({ en: english, es: `${n}.º`, pt: `${n}º`, ja: `${n}位` }[LANG]);
 
 /** Translate the text that is already in index.html. */
 function translatePage(): void {
@@ -103,4 +107,8 @@ function translatePage(): void {
   for (const el of document.querySelectorAll<HTMLElement>('[data-lang-key]')) el.textContent = words[`index:${el.dataset.langKey}`] ?? el.textContent;
   for (const a of ['aria-label', 'title', 'placeholder', 'alt']) for (const el of document.querySelectorAll(`[${a}]`)) el.setAttribute(a, swap(el.getAttribute(a)!));
 }
-if (typeof document !== 'undefined') translatePage();
+if (typeof document !== 'undefined') {
+  translatePage();
+  // Typing Japanese uses Enter to pick characters. That Enter must not also save the name.
+  addEventListener('keydown', (e) => { if (e.isComposing || e.keyCode === 229) e.stopImmediatePropagation(); }, true);
+}

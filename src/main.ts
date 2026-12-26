@@ -38,7 +38,7 @@ import { runLobby, setRejoin, takeRejoin, type Rejoin, type Lobby, type StartMsg
 import { deviceId, type Member, type Msg, type Room } from './net/room';
 import { applySnapshot, buildEntrants, horseIdFor, makeSnapshot, type Snapshot } from './net/netRace';
 import { cleanName } from './game/names';
-import { LANG, tr, num } from './i18n/i18n';
+import { LANG, STOP, tr, num } from './i18n/i18n';
 import { RUDE_NOTE, rudeName } from './game/nameCheck';
 import { cardOk, cleanData, esc, snapOk } from './net/clean';
 import { CASH_FOODS, PAID_TEST } from './profile/paidFoods';
@@ -1394,7 +1394,7 @@ function foalLine(c: RetiredCard): string {
   if (c.guest) return `<p class="muted hall-foals">${c.codeUsed ? 'You\'ve used this code. Ask the owner for the new one to breed again.' : 'This code is good for one foal.'}</p>`;
   const left = homeFoalsLeft(c.horse, c.sharedFoals);
   const friends = sharedFoalsLeft(c.horse, c.sharedFoals);
-  return `<p class="muted hall-foals"><b>${left} of ${FOAL_LIMIT} foals left.</b> Friends can have ${friends ? `up to ${friends}` : 'no more'}${friends ? ', one per code. The code changes after each use.' : '.'}</p>${
+  return `<p class="muted hall-foals"><b>${left} of ${FOAL_LIMIT} foals left.</b> Friends can have ${friends ? `up to ${friends}` : 'no more'}${friends ? ', one per code. The code changes after each use.' : STOP}</p>${
     friends && c.published ? `<button class="ghost small hall-tree" data-newcode="${c.code}">Get a new code</button>` : ''}`;
 }
 

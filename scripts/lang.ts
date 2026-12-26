@@ -39,7 +39,10 @@ for (const f of readdirSync('src/i18n').filter((n) => n.endsWith('.json'))) {
   const dict: Record<string, string> = JSON.parse(readFileSync(`src/i18n/${f}`, 'utf8'));
   const missing = all.filter(([k, file]) => !dict[k] && !dict[`${file}:${k}`]);
   const slots = (s: string): string => [...new Set(s.match(/\{\w+\}/g) ?? [])].sort().join();
-  const wrong = Object.entries(dict).filter(([k, v]) => slots(k) !== slots(v) || (k.match(/<\/?\w+>/g) ?? []).sort().join() !== (v.match(/<\/?\w+>/g) ?? []).sort().join());
+  // Japanese has no plural "s", so the slot stuck to the end of a word ("win{1}") may be dropped.
+  const noPlural = f === 'ja.json';
+  const same = (k: string, v: string): boolean => slots(k) === slots(v) || (noPlural && slots(k.replace(/([a-z])\{\d\}/g, (m, c: string) => (v.includes(m.slice(1)) ? m : c))) === slots(v));
+  const wrong = Object.entries(dict).filter(([k, v]) => !same(k, v) || (k.match(/<\/?\w+>/g) ?? []).sort().join() !== (v.match(/<\/?\w+>/g) ?? []).sort().join());
   const bare = (k: string): string => k.replace(/^[\w/]+:(?=\S)/, '');
   const unused = Object.keys(dict).filter((k) => !k.startsWith('saved:') && !seen.has(k) && !seen.has(bare(k)) && !words.has(bare(k)));
   console.log(`${f}: ${all.length - missing.length} of ${all.length} sentences translated`);

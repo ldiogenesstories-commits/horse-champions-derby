@@ -1803,5 +1803,7 @@
  "Brushes": "Cepillos",
  "Masks": "Máscaras",
  "Trunk": "Baúl",
- "Wash": "Tina"
+ "Wash": "Tina",
+ "with {0}": "con {0}",
+ "training/stretchDuel:lengths": "varios cuerpos"
 }
