@@ -10,7 +10,7 @@ const list = (s: string): string[] => rot(s).split(' ');
 /** Rude wherever they appear, even inside a longer word. */
 const ANYWHERE = list('shpx fuvg ovgpu phag avttre avttn snttbg juber chffl nffubyr onfgneq qvpxurnq cravf intvan cbea fyhg ergneq wvmm qvyqb oybjwbo ohyyfuvg zbgureshpx craqrwb zvreqn puvatn');
 /** Rude only as a word of their own (many innocent words contain them). */
-const WHOLE = list('nff nefr wnpxnff qhzonff snggnff qvpx pbpx gjng jnax jnaxre encr encvfg encre nany nahf phz frzra frk frkl gvg gvggl obbo obbovr obbol cvff cvffrq snt fcvp puvax xvxr qlxr genaal pbba tbbx jrgonpx cnxv avt anmv uvgyre xxx chgn chgb creiref jgs fgsh');
+const WHOLE = list('nff nefr wnpxnff qhzonff snggnff qvpx pbpx gjng jnax jnaxre encr encvfg encre nany nahf phz frzra frk frkl gvg gvggl obbo obbovr obbol cvff cvffrq snt fcvp puvax xvxr qlxr genaal pbba tbbx jrgonpx cnxv avt anmv uvgyre xxx chgn chgb jgs fgsh');
 /** Innocent words that hold a rude one. */
 const FINE = /scunthorpe|pussy ?cat|pussy ?willow|moby dick|booby trap|shiitake|shitake|poorness|snigger/g;
 
