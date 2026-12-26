@@ -2019,6 +2019,7 @@ function openTraining(): void {
   $('treat-panel').hidden = true;
   $('feed-panel').hidden = true;
   $('drill-list').innerHTML = DRILLS.map((d) => `<li><button data-drill="${d.id}" ${d.ready ? '' : 'disabled'}><b>${d.name}${best[d.id] ? ` <span class="best">· best ${best[d.id]}</span>` : ''}</b><span>${d.ready ? `Trains ${d.trains} · ${(d.fatigue ?? DRILL_FATIGUE) < 0 ? '' : '+'}${d.fatigue ?? DRILL_FATIGUE} fatigue` : `Coming soon · ${d.trains}`}</span></button></li>`).join('');
+  $('train-boost').hidden = !owns('facility:track');
   $('train-panel').hidden = false;
   $('train-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -2328,6 +2329,7 @@ function finishDrill(d: DrillDef, r: DrillResult & { margin?: string; overWhips?
     if (fDelta < 0) log.push(`The water eased tired legs: Fatigue −${-fDelta}.`);
     if (company !== 1) log.push(company > 1 ? `${player.name} loves having company: gains +20%.` : `${player.name} would rather work alone: gains −20%.`);
     if (fueled) log.push(`Fuelled by a good meal: gains +${Math.round(fueled * 100)}%.`);
+    if (owns('facility:track')) log.push('🏟️ Training Stadium: gains +10%.');
     log.push(`${STAT_LABEL[main]} ${m0} → ${Math.round(player.stats[main])} (+${mainGot.toFixed(1)})`);
     peakHint(main, log);
     if (side) {
@@ -3182,7 +3184,8 @@ function enterRanch(): void {
   }
   portalActions = -1;
   togglePop(null);
-  if (returnAtGate) { returnAtGate = false; ranch.place(2230, 480, 'left'); }
+  ranch.setGrounds(owns('facility:track'));
+  if (returnAtGate) { returnAtGate = false; ranch.homeFromDrill(); }
   renderRanchHud();
   ranch.setTimeOfDay((ACTIONS_PER_DAY - actionsLeft) / ACTIONS_PER_DAY, true);
   ranch.setDigSpot(digDay === day ? null : hashSeed(`${player.id}:dig:${day}`));

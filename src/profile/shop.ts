@@ -41,7 +41,7 @@ export const SHOP: ShopItem[] = [
   { id: 'decor:lantern', kind: 'decor', label: 'Lantern', value: 'lantern', price: 20_000, blurb: 'A warm brass lantern.' },
   { id: 'decor:trophy', kind: 'decor', label: 'Trophy shelf', value: 'trophy', price: 40_000, blurb: 'Shows off a gold cup.' },
   { id: 'decor:sign', kind: 'decor', label: 'Lucky horseshoe', value: 'sign', price: 30_000, blurb: 'Hung over the door for luck.' },
-  { id: 'facility:track', kind: 'facility', label: 'Training track', value: 'track', price: 300_000, blurb: 'Drills gain 10% more.' },
+  { id: 'facility:track', kind: 'facility', label: 'Training Stadium', value: 'track', price: 300_000, blurb: 'Drills gain 10% more.' },
   { id: 'facility:spa', kind: 'facility', label: 'Stable spa', value: 'spa', price: 200_000, blurb: 'Rest clears 65 fatigue instead of 50.' },
   { id: 'decor:rug', kind: 'decor', label: 'Woven rug', value: 'rug', price: 30_000, blurb: 'A cozy rug for the aisle.' },
 ];

@@ -10,6 +10,7 @@ import { RanchLife, type Perch } from './ranchLife';
 import { critterSound, knock, splash } from './sfx';
 import { drawArt, drawSway, ranchImg, ready, type RanchArt } from './ranchArt';
 import type { FriendId } from './critters';
+import { ARCH_POST, drawGroundsFloor, glimpseX, GROUNDS_X, groundsItems, groundsPath, PATH_ARCH, PATH_HOME, PATH_WIPE, preloadGrounds } from './trainingGrounds';
 
 const INK = '#2B2118';
 const PAPER = '#FFFBF2';
@@ -25,6 +26,8 @@ const NEAR_HILL = [TOP - 30, 50, 0.007, 2] as const;
 const hillY = (x: number, base: number, amp: number, f: number, ph: number): number => base - Math.sin(x * f + ph) * amp * 0.5 - Math.sin(x * f * 2.3 + ph) * amp * 0.2;
 const FENCE = { x0: 50, x1: 2350, y0: 70, y1: 870 };
 const HORSE_R = 34;
+/** The gate sign's word without its arrow, for the arch. */
+const ARCH_WORD = 'TRAINING →'.replace(/\s*→/, '');
 
 const SIDE_FRAMES = 8;
 const FB_FRAMES = 6;
@@ -43,7 +46,7 @@ export const STATIONS: Station[] = [
 ];
 
 type Facing = 'right' | 'left' | 'front' | 'back';
-export type Cutscene = 'rest' | 'gate' | 'feed' | 'greet' | 'trough' | 'refuse' | 'quirk' | 'dig';
+export type Cutscene = 'rest' | 'gate' | 'feed' | 'greet' | 'trough' | 'refuse' | 'quirk' | 'dig' | 'home';
 /** A personality quirk the horse shows when you double-tap it (DOC's "check temperament"). */
 export type Quirk = 'kick' | 'rear' | 'shiver' | 'nod' | 'lie' | 'prance';
 const QUIRK_EMOTE: Record<Quirk, string> = { kick: '💥', rear: '‼', shiver: '💦', nod: '♪', lie: '💤', prance: '★' };
@@ -52,7 +55,7 @@ export type FeedTaste = 'hates' | 'dislikes' | 'neutral' | 'likes' | 'favourite'
 /** Post-race moods (see sim/personality) and how each shows on the ranch. */
 export type RanchMood = 'proud' | 'dejected' | 'rattled' | 'frustrated' | 'coasted' | 'overraced';
 const MOOD_EMOTE: Record<RanchMood, string> = { proud: '♪', dejected: '💧', rattled: '‼', frustrated: '💢', coasted: '💤', overraced: '💦' };
-interface Scene { kind: Cutscene; stage: 'walk' | 'act' | 'exit' | 'mood' | 'react'; t: number; goal: { x: number; y: number; face: Facing } | null; done: () => void; fired: boolean; minD?: number }
+interface Scene { kind: Cutscene; stage: 'walk' | 'act' | 'exit' | 'mood' | 'react'; t: number; goal: { x: number; y: number; face: Facing } | null; done: () => void; fired: boolean; minD?: number; d?: number }
 type Gait = 'stand' | 'walk' | 'trot' | 'canter';
 const GAIT_SPEED: Record<Exclude<Gait, 'stand'>, number> = { walk: 95, trot: 185, canter: 300 };
 const STRIDE: Record<Gait, number> = { stand: 1, walk: 80, trot: 105, canter: 140 };
@@ -167,6 +170,7 @@ export class Ranch {
   hungry = false; // shows a bobbing hay bubble over the trough
   private feedTaste: FeedTaste = 'neutral';
   private quirk: Quirk = 'nod';
+  private hurry = false; // tapped on the way out to a drill: skip ahead
   private pickups: Pickup[] = [];
   private nextPickup = 6;
   private hopT = 0; // a happy little hop (s left)
@@ -222,6 +226,7 @@ export class Ranch {
     for (let i = 0; i < 9; i++) this.clouds.push({ x: r() * W, y: 30 + r() * 90, s: 0.7 + r() * 0.7 });
     // Pointer: tap-to-go on the canvas.
     this.canvas.addEventListener('pointerdown', (e) => {
+      if (this.scene?.kind === 'gate') { this.hurry = this.scene.stage === 'exit'; return; }
       if (!this.tapMode) return;
       if (this.tapAt(e.clientX, e.clientY)) return; // tapped a critter: go play
       const rect = this.canvas.getBoundingClientRect();
@@ -283,6 +288,32 @@ export class Ranch {
   /** 0 = sunrise … 1 = golden evening. Eases there over a few seconds. */
   setTimeOfDay(v: number, instant = false): void { this.todTarget = Math.max(0, Math.min(1, v)); if (instant) this.tod = this.todTarget; }
 
+  /** The Training Stadium upgrade: its grounds lie past the training gate, under a grand arch. */
+  private grounds = false;
+  setGrounds(on: boolean): void { this.grounds = on; if (on) preloadGrounds(); }
+  /** Back from a drill: trots home through the arch (or is simply at the gate, without the grounds). */
+  homeFromDrill(): void {
+    this.place(2230, 480, 'left');
+    if (!this.grounds) return;
+    Object.assign(this, groundsPath(PATH_HOME));
+    this.scene = { kind: 'home', stage: 'act', t: 0, goal: null, done: () => {}, fired: false, d: PATH_HOME };
+    this.hooks.onNear(null); this.near = null;
+  }
+  /** Moves the horse along the way through the arch: out (1) or home (-1). */
+  private alongGrounds(sc: Scene, dir: 1 | -1, dt: number): void {
+    const want = (sc.d ?? 0) > PATH_ARCH ? GAIT_SPEED.canter : GAIT_SPEED.trot;
+    this.speed += Math.sign(want - this.speed) * Math.min(Math.abs(want - this.speed), 420 * dt);
+    const gait: Gait = this.speed > 240 ? 'canter' : 'trot';
+    if (gait !== this.gait) { this.gait = gait; this.hooks.onGait?.(gait); }
+    sc.d = Math.max(0, (sc.d ?? 0) + dir * this.speed * dt);
+    Object.assign(this, groundsPath(sc.d));
+    this.facing = dir > 0 ? 'right' : 'left'; this.heading = dir > 0 ? 0 : Math.PI;
+    const beat = Math.floor(this.phase * 2);
+    this.phase = (this.phase + (this.speed * dt) / STRIDE[gait]) % 1;
+    if (Math.floor(this.phase * 2) !== beat) this.hooks.onHoof?.(gait);
+    if (Math.random() < dt * (gait === 'canter' ? 14 : 6)) this.dust.push({ x: this.x - dir * 50, y: this.y + 2, r: 6, life: 0.5 });
+  }
+
   /** Analogue input from the thumb stick: x, y in -1..1 (y down = toward the camera). */
   setStick(x: number, y: number): void { this.stick = { x, y }; if (x || y) this.target = null; }
 
@@ -332,6 +363,7 @@ export class Ranch {
       : kind === 'dig' && this.digSpot ? { x: this.digSpot.x - 60, y: this.digSpot.y, face: 'right' as Facing }
       : { x: 2210, y: 480, face: 'right' as Facing };
     this.scene = { kind, stage: 'walk', t: 0, goal, done, fired: false };
+    this.hurry = false;
     this.target = null; this.stick = { x: 0, y: 0 }; this.keys.clear();
     this.hooks.onNear(null); this.near = null;
   }
@@ -722,11 +754,13 @@ export class Ranch {
     g.restore();
   }
 
+  /** Things the horse walks around. */
+  private get solids(): Circle[] { return this.grounds ? [...OBSTACLES, ARCH_POST] : OBSTACLES; }
   private blockedSolid(x: number, y: number): boolean {
     if (x < FENCE.x0 + HORSE_R || x > FENCE.x1 - HORSE_R || y < FENCE.y0 + HORSE_R * 0.6 || y > FENCE.y1 - HORSE_R * 0.4) return true;
     if (x > BARN.x0 - HORSE_R && x < BARN.x1 + HORSE_R && y < BARN.y1 + HORSE_R * 0.5) return true;
     if (x > HALL.x0 - HORSE_R && x < HALL.x1 + HORSE_R && y < HALL.y1 + HORSE_R * 0.5) return true;
-    return OBSTACLES.some((o) => Math.hypot(x - o.x, y - o.y) < o.r + HORSE_R);
+    return this.solids.some((o) => Math.hypot(x - o.x, y - o.y) < o.r + HORSE_R);
   }
 
   /** Cantering into a bale or the pond: leap if there's a clear landing within reach. */
@@ -817,6 +851,20 @@ export class Ranch {
       if (sc.stage === 'react' && sc.t > 2.6) { const done = sc.done; this.scene = null; this.react = null; this.still = 0; done(); }
       return true;
     }
+    if (sc.kind === 'home') {
+      this.alongGrounds(sc, -1, dt);
+      // Once it's back in the pasture, steering takes over (or it pulls up by the gate).
+      const steering = Math.hypot(this.stick.x, this.stick.y) > 0.12 || this.keys.size > 0 || !!this.target;
+      if (sc.d! <= 20 || (steering && this.x < FENCE.x1 - HORSE_R - 20)) { this.scene = null; this.still = 0; }
+      return true;
+    }
+    if (sc.kind === 'gate' && this.grounds) {
+      // Out under the arch and onto the track, the camera following; a tap skips ahead.
+      this.alongGrounds(sc, 1, dt);
+      if (sc.d! > PATH_WIPE || this.hurry) this.fade = Math.min(1, this.fade + dt * 1.8);
+      if (this.fade >= 1 && !sc.fired) { sc.fired = true; sc.done(); }
+      return true;
+    }
     if (sc.kind === 'gate') {
       // Trot out through the open gate, then a paper wipe.
       this.x += this.speed * dt; this.phase = (this.phase + (this.speed * dt) / STRIDE.trot) % 1;
@@ -891,7 +939,7 @@ export class Ranch {
     // Barn footprint.
     if (nx > BARN.x0 - pad && nx < BARN.x1 + pad && ny < BARN.y1 + pad * 0.5) { ny = BARN.y1 + pad * 0.5; vy = Math.max(0, vy); }
     if (this.speed >= JUMP_SPEED && mag >= 0.12 && this.inJumpable(nx, ny) && this.tryJump()) return;
-    for (const o of [...OBSTACLES, ...BALES.map((b) => ({ ...b, r: BALE_R }))]) {
+    for (const o of [...this.solids, ...BALES.map((b) => ({ ...b, r: BALE_R }))]) {
       const dx = nx - o.x; const dy = ny - o.y; const d = Math.hypot(dx, dy); const min = o.r + pad;
       if (d < min && d > 0.01) { nx = o.x + (dx / d) * min; ny = o.y + (dy / d) * min; }
     }
@@ -972,7 +1020,10 @@ export class Ranch {
     this.k = cw / viewW;
     const viewH = ch / this.k;
     const worldH = TOP + D * TILT + 40;
-    const tx = Math.max(0, Math.min(W - viewW, this.x - viewW / 2));
+    // Roaming, only the near edge of the training grounds shows; heading out to a drill, the view follows.
+    const out = this.scene?.kind === 'home' || (this.scene?.kind === 'gate' && this.scene.stage === 'exit');
+    const right = !this.grounds ? W : out ? GROUNDS_X : glimpseX(viewW);
+    const tx = Math.max(0, Math.min(right - viewW, this.x - viewW / 2));
     const ty = viewH >= worldH ? (worldH - viewH) / 2 : Math.max(0, Math.min(worldH - viewH, this.sy(this.y) - viewH * (this.scene?.kind === 'greet' || this.moment ? 0.42 : 0.55)));
     const ease = this.camInit ? Math.min(1, dt * 4) : 1;
     this.camInit = true;
@@ -1037,7 +1088,7 @@ export class Ranch {
     this.herd.drawVisitors(g, t, x0, x1);
     this.hills(g, x0, x1, NEAR_HILL, '#9CC48C');
     // Distant tree line.
-    for (let x = 30; x < W; x += 140) if (x > x0 - 80 && x < x1 + 80 && (x / 140) % 3 !== 1) this.paperTree(g, x + ((x * 7) % 50), TOP - 6, 0.45, '#6FA46A');
+    for (let x = 30; x < (this.grounds ? GROUNDS_X : W); x += 140) if (x > x0 - 80 && x < x1 + 80 && (x / 140) % 3 !== 1) this.paperTree(g, x + ((x * 7) % 50), TOP - 6, 0.45, '#6FA46A');
     // Pasture.
     g.fillStyle = '#7FB069'; g.fillRect(x0, TOP - 8, x1 - x0, 4000);
     // Worn dirt path from the barn past the trough to the training gate.
@@ -1061,6 +1112,7 @@ export class Ranch {
     // Shadows on the ground (tree shade, under the horse).
     drawArt(g, 'shade', 1300, this.sy(300) + 58, 380, 1, 0.34);
     this.herd.drawPaddock(g, t, x0, x1);
+    if (this.grounds) drawGroundsFloor(g, (y) => this.sy(y), x1);
     // Back fence.
     this.fenceRun(g, FENCE.x0, FENCE.x1, FENCE.y0, x0, x1, null);
     // Side fences (the right one has the training gate).
@@ -1075,11 +1127,9 @@ export class Ranch {
       ...BALES.map((b) => ({ y: b.y, draw: () => this.hay(g, b) })),
       ...this.decor(g, t),
       { y: 245, draw: () => this.bigTree(g, 1290, 245, t) },
-      { y: 470, draw: () => this.gateSign(g, 2290, 470) },
+      ...(this.grounds ? groundsItems(g, (y) => this.sy(y), x0, x1, ARCH_WORD) : this.gateTrees(g)),
       { y: 470, draw: () => this.gateSign(g, 110, 470, '← GROOMING', '#E2577A') },
       { y: 820, draw: () => this.paperTree(g, 430, this.sy(830), 1.9, '#5E9B5A') },
-      { y: 760, draw: () => this.paperTree(g, 2210, this.sy(760), 1.7, '#4F8A5B') },
-      { y: 290, draw: () => this.paperTree(g, 2235, this.sy(290), 1.5, '#5E9B5A') },
       { y: this.y, draw: () => this.drawHorse(g) },
       ...this.life.items(g, (y) => this.sy(y), this.y),
     ];
@@ -1362,6 +1412,15 @@ export class Ranch {
     drawArt(g, 'frog', cx + 56, cy + 14 + bob - jh, 24);
     // The little dock.
     drawArt(g, 'dock', cx - POND.rx - 70, cy + 30, 190, 0.9);
+  }
+
+  /** The plain signpost and the trees by the training gate (the Training Stadium's arch takes their place). */
+  private gateTrees(g: CanvasRenderingContext2D): { y: number; draw: () => void }[] {
+    return [
+      { y: 470, draw: () => this.gateSign(g, 2290, 470) },
+      { y: 760, draw: () => this.paperTree(g, 2210, this.sy(760), 1.7, '#4F8A5B') },
+      { y: 290, draw: () => this.paperTree(g, 2235, this.sy(290), 1.5, '#5E9B5A') },
+    ];
   }
 
   private gateSign(g: CanvasRenderingContext2D, x: number, y: number, text = 'TRAINING →', fill = PAPER): void {
