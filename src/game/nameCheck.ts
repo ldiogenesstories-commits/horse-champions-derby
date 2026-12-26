@@ -1,6 +1,6 @@
 // A light check for rude names. It catches the common words, simple disguises (sh1t, f.u.c.k,
 // shiiit, f**k) and leaves innocent names alone (Peacock, Grape Swank, Push It). Mild words such
-// as "damn" and "hell" are allowed. It is a speed bump, not a wall: someone determined can beat it.
+// as "hell" and "crap" are allowed. It is a speed bump, not a wall: someone determined can beat it.
 //
 // The lists are scrambled with ROT13 (each letter moved 13 places) so the words aren't sitting in
 // plain sight. To add one, scramble it the same way and add it to a list.
@@ -8,9 +8,9 @@ const rot = (s: string): string => s.replace(/[a-z]/g, (c) => String.fromCharCod
 const list = (s: string): string[] => rot(s).split(' ');
 
 /** Rude wherever they appear, even inside a longer word. */
-const ANYWHERE = list('shpx fuvg ovgpu phag avttre avttn snttbg juber chffl nffubyr onfgneq qvpxurnq cravf intvan cbea fyhg ergneq wvmm qvyqb oybjwbo ohyyfuvg zbgureshpx craqrwb zvreqn puvatn');
+const ANYWHERE = list('qnza shpx fuvg ovgpu phag avttre avttn snttbg juber chffl nffubyr onfgneq qvpxurnq cravf intvan cbea fyhg ergneq wvmm qvyqb oybjwbo ohyyfuvg zbgureshpx craqrwb zvreqn puvatn');
 /** Rude only as a word of their own (many innocent words contain them). */
-const WHOLE = list('nff nefr wnpxnff qhzonff snggnff qvpx pbpx gjng jnax jnaxre encr encvfg encre nany nahf phz frzra frk frkl gvg gvggl obbo obbovr obbol cvff cvffrq snt fcvp puvax xvxr qlxr genaal pbba tbbx jrgonpx cnxv avt anmv uvgyre xxx chgn chgb jgs fgsh');
+const WHOLE = list('qnzzvg nff nefr wnpxnff qhzonff snggnff qvpx pbpx gjng jnax jnaxre encr encvfg encre nany nahf phz frzra frk frkl gvg gvggl obbo obbovr obbol cvff cvffrq snt fcvp puvax xvxr qlxr genaal pbba tbbx jrgonpx cnxv avt anmv uvgyre xxx chgn chgb jgs fgsh');
 /** Innocent words that hold a rude one. */
 const FINE = /scunthorpe|pussy ?cat|pussy ?willow|moby dick|booby trap|shiitake|shitake|poorness|snigger/g;
 
