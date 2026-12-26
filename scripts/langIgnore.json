@@ -166,5 +166,11 @@
  "🏆 Spring Classic winner",
  "🏆 {0} winner",
  "NFC",
- "NH"
+ "NH",
+ "qr fnp",
+ "^ *(?:{0}|{1}|{2}|{3})s? *$|\\b(?:{4}) {5}s?\\b|\\b(?:{6}) {7}s?\\b|\\b{8}s?\\b(?! {9})",
+ "yr|ha|tebf|fnyr|crgvg|dhry",
+ "yn|har|zn|gn|fn|tebffr|crgvgr",
+ "NFKC",
+ "aéteb"
 ]
