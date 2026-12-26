@@ -1433,8 +1433,8 @@ body:has(.gs) .snd-btn { display: none; }
 .vet-lens[hidden] { display: none; }
 .vet-lens img { position: absolute; left: 0; top: 0; max-width: none; }
 .name-err { margin: 6px 2px 0; font-size: 13px; font-weight: 800; color: #A8321E; }
-.hm-langs { display: flex; flex-wrap: wrap; gap: 8px; }
-.hm-langs button { flex: 1 1 130px; }
+.hm-langs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.hm-langs button { width: 100%; font-size: 16px; }
 /* Other languages need more room on the big ride buttons. */
 html:not([lang='en']) #stage .ctl.ctl { font-size: 18px; letter-spacing: 0; }
 html:not([lang='en']) #stage .ctl.lane.lane { font-size: 18px; letter-spacing: 0; }
@@ -1442,10 +1442,13 @@ html:not([lang='en']) #stage .ctl.lane.lane { font-size: 18px; letter-spacing: 0
 .lb-top, .drill-top { padding-right: 50px; }
 html:not([lang='en']) .rt-name b { font-size: 15px; }
 html[lang='pt'] #stage .ctl.ctl { font-size: 15.5px; }
-html[lang='pt'] .plan-mini { grid-template-columns: 50px minmax(0, 1fr); }
+html[lang='fr'] #stage .ctl.ctl { font-size: 14px; }
+html[lang='fr'] .tr-top h1 { font-size: 21px; }
+#retire h1 { line-height: 1.2; }
+html:is([lang='pt'], [lang='fr']) .plan-mini { grid-template-columns: 50px minmax(0, 1fr); }
 html:not([lang='en']) .hm-two { flex-direction: column; }
 html:not([lang='en']) .hm .small-btn { padding-inline: 9px; font-size: 13px; }
-html[lang='pt'] #infield .plan-mini select { font-size: 13px; padding-inline: 10px 4px; }
+html:is([lang='pt'], [lang='fr']) #infield .plan-mini select { font-size: 13px; padding-inline: 10px 4px; }
 /* Japanese: rounder letters where the phone has them, and lines that break between phrases. */
 html[lang='ja'] {
   --display: ui-rounded, "Hiragino Maru Gothic ProN", "Arial Rounded MT Bold", "Hiragino Sans", "Noto Sans JP", "BIZ UDPGothic", system-ui, sans-serif;

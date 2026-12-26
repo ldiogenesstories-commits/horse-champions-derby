@@ -71,11 +71,11 @@ export function runPacePartner(root: HTMLElement, horse: HorseDef, opts: { exhau
     const gap = you - mate;
     const a = Math.abs(gap);
     credit += dt * (a <= LEVEL ? 1 : a <= NEAR ? 0.5 : 0);
-    const word = a <= LEVEL ? 'level' : gap > 0 ? 'ahead' : 'behind';
+    const word = a <= LEVEL ? 'level' : gap > 0 ? 'over' : 'under';
     if (word !== lastWord) {
       lastWord = word;
       if (word === 'level') msg('<b>Side by side.</b> <small>Nice and steady.</small>', 'ok');
-      else if (word === 'ahead') msg('<b>Too far ahead!</b> <small>Hold to rein in.</small>', 'bad');
+      else if (word === 'over') msg('<b>Too far ahead!</b> <small>Hold to rein in.</small>', 'bad');
       else msg('<b>Falling behind.</b> <small>Let go to move up.</small>');
     }
     $('pp-you').style.setProperty('--dx', `${Math.max(-90, Math.min(90, gap * 60))}px`);

@@ -39,9 +39,8 @@ for (const f of readdirSync('src/i18n').filter((n) => n.endsWith('.json'))) {
   const dict: Record<string, string> = JSON.parse(readFileSync(`src/i18n/${f}`, 'utf8'));
   const missing = all.filter(([k, file]) => !dict[k] && !dict[`${file}:${k}`]);
   const slots = (s: string): string => [...new Set(s.match(/\{\w+\}/g) ?? [])].sort().join();
-  // Japanese has no plural "s", so the slot stuck to the end of a word ("win{1}") may be dropped.
-  const noPlural = f === 'ja.json';
-  const same = (k: string, v: string): boolean => slots(k) === slots(v) || (noPlural && slots(k.replace(/([a-z])\{\d\}/g, (m, c: string) => (v.includes(m.slice(1)) ? m : c))) === slots(v));
+  // The slot stuck to the end of an English word ("win{1}") is a plural "s", so a translation may drop it.
+  const same = (k: string, v: string): boolean => slots(k) === slots(v) || (slots(k.replace(/([a-z])\{\d\}/g, (m, c: string) => (v.includes(m.slice(1)) ? m : c))) === slots(v));
   const wrong = Object.entries(dict).filter(([k, v]) => !same(k, v) || (k.match(/<\/?\w+>/g) ?? []).sort().join() !== (v.match(/<\/?\w+>/g) ?? []).sort().join());
   const bare = (k: string): string => k.replace(/^[\w/]+:(?=\S)/, '');
   const unused = Object.keys(dict).filter((k) => !k.startsWith('saved:') && !seen.has(k) && !seen.has(bare(k)) && !words.has(bare(k)));
@@ -49,6 +48,11 @@ for (const f of readdirSync('src/i18n').filter((n) => n.endsWith('.json'))) {
   for (const [k, file] of missing) console.log(`  not translated  ${file}: ${k}`);
   for (const [k, v] of wrong) console.log(`  slots or bold differ  ${k}  →  ${v}`);
   for (const k of unused) console.log(`  no longer in the game  ${k}`);
+  // A translated word must not also be compared in the code: `word === 'ahead'` would never match again.
+  const compared = Object.keys(dict).map((k) => /^([\w/]+):([a-z][\w-]*)$/.exec(k)).filter((m) => m && m[1] !== 'saved' && m[1] !== 'index'
+    && new RegExp(`(===|!==|case) '${m[2]}'`).test(readFileSync(`src/${m[1]}.ts`, 'utf8'))).map((m) => m![0]);
+  for (const k of compared) console.log(`  also compared in the code  ${k}`);
+  bad += compared.length;
   bad += missing.length + wrong.length + unused.length;
 }
 process.exit(bad ? 1 : 0);
