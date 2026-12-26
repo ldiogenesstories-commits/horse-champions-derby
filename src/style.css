@@ -1460,4 +1460,9 @@ html[lang='ja'] {
 }
 html[lang='ja'] .rt-name b { font-size: 13px; word-break: normal; }
 html[lang='ja'] .tr-item b { word-break: normal; }
+/* Korean: Korean fonts, and lines that break between words, never inside one. */
+html[lang='ko'] {
+  --display: ui-rounded, "Arial Rounded MT Bold", "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR", "Malgun Gothic", system-ui, sans-serif;
+  word-break: keep-all; overflow-wrap: anywhere;
+}
 #retire .eyebrow::after { content: '\A'; white-space: pre; }
