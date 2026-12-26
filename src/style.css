@@ -1411,3 +1411,23 @@ body:has(.gs) .snd-btn { display: none; }
 .horse-details .card-head { flex-wrap: wrap; }
 .horse-details .card-head > div:nth-child(2) { flex: 1; min-width: 0; }
 .horse-details .record { flex-basis: 100%; margin-left: 0; text-align: center; white-space: normal; }
+
+/* ---------- Rare coats: Coat Book, vet visit, breeding hints ---------- */
+.br-info .br-carry { color: #6A3FA0; font-weight: 800; }
+.br-match { margin: 8px 0; padding: 10px 12px; border: 3px solid var(--ink); border-radius: 14px; background: #E6D9F7; font-weight: 800; font-size: 14px; }
+.br-coats, .hm-coats { width: 100%; margin: 8px 0; }
+.cb-how { margin: 4px 0 12px; }
+.cb-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.cb-page { display: grid; gap: 2px; padding: 8px; border: 3px solid var(--ink); border-radius: 14px; background: #fff; text-align: center; }
+.cb-page b { font-size: 15px; }
+.cb-page small { font-size: 12px; font-weight: 700; color: var(--ink-soft); overflow-wrap: anywhere; }
+.cb-page.bred { background: #FFF4C9; border-color: #B8962F; }
+.cb-page.unmet { background: #EFE4CF; border-style: dashed; }
+.cb-art { min-height: 110px; display: grid; place-items: center; }
+.cb-art canvas { display: block; width: 100%; height: auto; }
+.cb-page.unmet .cb-art canvas { filter: brightness(0) opacity(.28); }
+.vet-horse { position: relative; width: min(86vw, 520px); max-height: 100%; }
+.vet-plain { display: block; width: 100%; filter: drop-shadow(0 6px 0 rgba(43,33,24,.18)); }
+.vet-lens { position: absolute; left: 0; top: 0; width: 38%; aspect-ratio: 1; border-radius: 50%; border: 7px solid #C9A23B; outline: 3px solid var(--ink); background: #FFF6DC; overflow: hidden; box-shadow: 0 6px 0 rgba(43,33,24,.3); }
+.vet-lens[hidden] { display: none; }
+.vet-lens img { position: absolute; left: 0; top: 0; max-width: none; }

@@ -8,6 +8,7 @@ import { COATS } from './portrait';
 import { makeRng } from '../sim/rng';
 import { DEFAULT_LOOK, type Look } from './horseBody';
 import type { HairStyle, SilksPattern } from './jockey';
+import { BOX, wornPattern, patternCloth, type PuppetView } from './coatPatterns';
 import { MASKS, paintMaskBack, paintMaskFront, paintMaskSide } from './masks';
 
 const URLS = import.meta.glob('./puppet/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
@@ -305,7 +306,7 @@ const lum = (r: number, g: number, b: number) => 0.299 * r + 0.587 * g + 0.114 *
  */
 type Kind = 'coat' | 'mane' | 'silks' | 'cap' | 'accent' | 'skin' | 'hair';
 const DEEP_L = 74;
-function recolour(img: HTMLImageElement, target: string, kind: Kind, dark = 1, alt?: { target: string; mask: Uint8ClampedArray; deep?: string }): HTMLCanvasElement {
+function recolour(img: HTMLImageElement, target: string, kind: Kind, dark = 1, alt?: { target: string; mask: Uint8ClampedArray; deep?: string }, cloth?: Uint8ClampedArray): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = img.naturalWidth; c.height = img.naturalHeight;
   const g = c.getContext('2d', { willReadFrequently: true })!;
@@ -339,8 +340,10 @@ function recolour(img: HTMLImageElement, target: string, kind: Kind, dark = 1, a
       r = deep[0] * k; gg = deep[1] * k; b = deep[2] * k;
     } else if (!keep && dyed) {
       const k = Math.min(2.2, L / baseL);
+      if (cloth) { r = cloth[i] * k; gg = cloth[i + 1] * k; b = cloth[i + 2] * k; } else {
       const useAlt = alt && alt.mask[i + 3] > 128;
       r = (useAlt ? ar : tr) * k; gg = (useAlt ? ag : tg) * k; b = (useAlt ? ab : tb) * k;
+      }
     }
     p[i] = Math.min(255, r * dark); p[i + 1] = Math.min(255, gg * dark); p[i + 2] = Math.min(255, b * dark);
   }
@@ -415,9 +418,12 @@ type Src = HTMLImageElement | HTMLCanvasElement;
 /** The images for one horse + rider, recoloured. Chestnut coats keep the original felt. */
 async function partsFor(def: HorseDef, j: Jockey | null, order: Part[], look: Look = DEFAULT_LOOK, breathe?: () => Promise<unknown>): Promise<Map<string, Src>> {
   const imgs = await loadBase();
-  const coat = def.speckled ?? COATS[def.coat ?? 'bay'];
-  const natural = !def.speckled && (def.coat ?? 'bay') === 'chestnut';
+  const pat = wornPattern(def);
+  const under = def.speckled ?? COATS[def.coat ?? 'bay'];
+  const coat = pat ? pat.base(under) : under;
+  const natural = !def.speckled && !pat && (def.coat ?? 'bay') === 'chestnut';
   const out = new Map<string, Src>();
+  const shares = pat ? clothShares(patternCloth(pat.id, coat, viewOf(order)), order) : null;
   for (const p of order) {
     const key = p.id;
     if (!p.src) continue;
@@ -427,6 +433,7 @@ async function partsFor(def: HorseDef, j: Jockey | null, order: Part[], look: Lo
     if (breathe && p.tint) await breathe();
     let src: Src = img;
     if (p.tint === 'coat') src = def.speckled ? recolour(img, coat.body, 'coat', dark, { target: def.speckled.dot, mask: spotMask(p.src, img.naturalWidth, img.naturalHeight), deep: coat.mane })
+      : shares ? recolour(img, coat.body, 'coat', dark, undefined, shares(p, img.naturalWidth, img.naturalHeight))
       : natural && !p.far ? img : recolour(img, natural ? '' : coat.body, 'coat', dark);
     else if (p.tint === 'mane') src = natural ? img : recolour(img, coat.mane, 'mane');
     else if (p.tint === 'silks') src = recolour(img, j?.primary ?? '#D96C2C', 'silks', 1, j && j.pattern !== 'solid' ? { target: j.secondary, mask: patternMask(j.pattern, img.naturalWidth, img.naturalHeight) } : undefined);
@@ -438,6 +445,26 @@ async function partsFor(def: HorseDef, j: Jockey | null, order: Part[], look: Lo
     out.set(key, src);
   }
   return out;
+}
+
+const viewOf = (order: Part[]): PuppetView => (order.some((p) => p.id === 'chest') ? 'front' : order.some((p) => p.src === 'body') ? 'side' : 'back');
+/** Cuts each piece's share out of the pattern, lined up as the horse stands at rest, so it runs on across the joints. */
+function clothShares(cloth: HTMLCanvasElement, order: Part[]): (p: Part, w: number, h: number) => Uint8ClampedArray {
+  const view = viewOf(order);
+  const rig: Rig = view === 'back' && order.some((p) => /^j[A-Z]/.test(p.id)) ? RIGS.backRide : RIGS[view];
+  const world = poseWorld({ ...rig, flip: false }, 0, 'stand', 1, [0, 0]);
+  return (p, w, h) => {
+    const m = world.get(p.id)!;
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const g = c.getContext('2d', { willReadFrequently: true })!;
+    const det = m[0] * m[3] - m[1] * m[2];
+    // Piece pixels (half size) <- piece units <- horse units.
+    g.setTransform(HALF, 0, 0, HALF, 0, 0);
+    g.transform(m[3] / det, -m[1] / det, -m[2] / det, m[0] / det, (m[2] * m[5] - m[3] * m[4]) / det, (m[1] * m[4] - m[0] * m[5]) / det);
+    g.drawImage(cloth, BOX.x, BOX.y, BOX.w, BOX.h);
+    return g.getImageData(0, 0, w, h).data;
+  };
 }
 
 /** World matrix of every part for one pose. */

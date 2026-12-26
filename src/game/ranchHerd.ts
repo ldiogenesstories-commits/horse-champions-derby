@@ -43,7 +43,7 @@ export class RanchHerd {
   // ---------- Your other horses ----------
   async setStable(list: HerdHorse[]): Promise<void> {
     const pick = list.slice(0, SPOTS.length);
-    const key = JSON.stringify(pick.map((h) => [h.id, h.def.coat, h.def.marking, h.def.color, h.look, h.foal]));
+    const key = JSON.stringify(pick.map((h) => [h.id, h.def.coat, h.def.pattern, h.def.marking, h.def.color, h.look, h.foal]));
     if (key === this.mateKey) return;
     this.mateKey = key;
     const runner = Math.min(3, pick.length - 1);

@@ -3,6 +3,7 @@
 // layered portrait the final art will use; same inputs, so it swaps in cleanly.
 import { esc } from '../net/clean';
 import type { HorseDef } from '../sim/types';
+import { wornPattern } from './coatPatterns';
 
 export const COATS = {
   bay: { body: '#8A5A36', shade: '#6B4329', mane: '#2B2118' },
@@ -15,8 +16,38 @@ export const COATS = {
   roan: { body: '#A8676B', shade: '#864C50', mane: '#4A2B2D' },
 } as const;
 
+const BUST = '22,140 38,72 50,44 60,30 57,13 68,25 78,29 104,61 109,70 104,79 88,81 78,77 70,80 66,98 78,140';
+let clipN = 0;
+/** The rare coat on the bust: the same idea as the full horse, simple enough to read when tiny. */
+function patternBust(def: HorseDef, c: { body: string; shade: string; mane: string }): string {
+  const id = wornPattern(def)?.id;
+  if (!id) return '';
+  const light = parseInt(c.body.slice(1, 3), 16) > 150;
+  let art = '';
+  if (id === 'patchwork') {
+    const thread = light ? '#7A4A28' : '#FFF6E0';
+    art = `<path d="M20 112 L48 104 L52 140 L20 140Z" fill="#6E8F8C"/><path d="M48 104 L70 96 L80 140 L52 140Z" fill="#EADBC0" opacity=".55"/><path d="M36 76 L62 70 L70 96 L48 104 L30 108Z" fill="${light ? '#B5654A' : '#D9B36A'}"/><path d="M42 56 L64 48 L62 70 L36 76Z" fill="#FFF6E0" opacity=".28"/>
+      <path d="M20 112 L48 104 L70 96 M48 104 L52 140 M36 76 L62 70 L70 96 M62 70 L64 48 M42 56 L64 48" fill="none" stroke="${thread}" stroke-width="1.6" stroke-dasharray="4 2.5"/>`;
+  } else if (id === 'snowcap') {
+    art = `<path d="M16 100 Q34 92 44 104 T66 108 T90 112 L90 144 L16 144Z" fill="#FFFDF6"/>${[[34, 112, 3.4], [47, 118, 2.6], [58, 114, 3], [40, 128, 3.2], [55, 130, 3.4], [68, 122, 2.4], [30, 134, 2.4]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c.shade}"/>`).join('')}`;
+  } else if (id === 'starry') {
+    art = [[52, 62, 3.6], [60, 88, 4.2], [42, 98, 3.4], [54, 116, 4], [36, 124, 3.2], [68, 60, 2.8], [84, 66, 2.2]].map(([x, y, r]) => `<path d="M${x} ${y - r} L${x + r * 0.3} ${y - r * 0.3} L${x + r} ${y} L${x + r * 0.3} ${y + r * 0.3} L${x} ${y + r} L${x - r * 0.3} ${y + r * 0.3} L${x - r} ${y} L${x - r * 0.3} ${y - r * 0.3}Z" fill="#FFD76A"/>`).join('')
+      + [[58, 74], [46, 82], [50, 104], [62, 104], [40, 112], [62, 128], [74, 70], [66, 44]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.1" fill="#E8ECFF"/>`).join('');
+  } else if (id === 'marble') {
+    art = [64, 78, 92, 106, 120, 134].map((y, i) => `<path d="M14 ${y} q12 -8 24 0 t24 0 t24 -${2 + i}" fill="none" stroke="${i % 2 ? c.shade : '#FFFFFF'}" stroke-width="${i % 2 ? 3 : 4}" opacity=".7"/>`).join('');
+  } else if (id === 'goldstitch') {
+    art = '<path d="M24 118 L44 106 L58 112 L76 104 M44 106 L48 82 L62 74 L60 52 M58 112 L62 140 M48 82 L34 90" fill="none" stroke="#E3B04B" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>';
+  } else {
+    const petal = light ? '#D9688A' : '#FFF6E0';
+    art = [[54, 64, 3.6], [50, 92, 5], [38, 114, 4], [60, 118, 5], [44, 132, 3.6]].map(([x, y, r]) => `<g transform="translate(${x} ${y})">${[0, 72, 144, 216, 288].map((a) => `<ellipse cy="${-r * 0.7}" rx="${r * 0.5}" ry="${r * 0.62}" transform="rotate(${a})" fill="${petal}"/>`).join('')}<circle r="${r * 0.42}" fill="#F2B632"/></g>`).join('');
+  }
+  const clip = `pc${++clipN}`;
+  return `<clipPath id="${clip}"><polygon points="${BUST}"/></clipPath><g clip-path="url(#${clip})">${art}</g>`;
+}
+
 export function portraitSVG(def: HorseDef, size = 96): string {
-  const c = def.speckled ?? COATS[def.coat ?? 'bay'];
+  const plain = def.speckled ?? COATS[def.coat ?? 'bay'];
+  const c = wornPattern(def)?.base(plain) ?? plain;
   const m = def.marking ?? 'none';
   const marking =
     m === 'blaze' ? '<polygon points="73,33 79,31 103,63 98,68" fill="#FFFBF2"/>'
@@ -29,7 +60,7 @@ export function portraitSVG(def: HorseDef, size = 96): string {
   <g transform="translate(-4 8) scale(0.88)" style="filter: drop-shadow(2px 3px 0 rgba(43,33,24,.3))">
     <polygon points="22,140 38,72 50,44 60,30 57,13 68,25 78,29 104,61 109,70 104,79 88,81 78,77 70,80 66,98 78,140" fill="${c.body}"/>
     <polygon points="66,98 70,80 78,77 88,81 78,140" fill="${c.shade}"/>
-    ${spotsBust(def)}
+    ${spotsBust(def)}${patternBust(def, c)}
     ${maneBust(def, c)}
     <polygon points="57,13 68,25 62,27" fill="${c.shade}"/>
     ${marking}

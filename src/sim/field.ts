@@ -1,3 +1,4 @@
+import { rollCarrier } from './coatGenes';
 import { BAND_HI, BAND_LO, POT_HI, POT_LO, STAT_KEYS, rollIn, rollSparks, settlePotential } from './growth';
 // Builds race fields: the player's horse plus CPU rivals.
 import { makeRng } from './rng';
@@ -122,7 +123,7 @@ export function makeFoal(seed: number, avoid: string[] = []): HorseDef {
   const potential = Object.fromEntries(STAT_KEYS.map((k) => [k, rollIn([POT_LO, POT_HI], rng)])) as unknown as HorseDef['stats'];
   const sparks = rollSparks(stats, potential, rng);
   settlePotential(stats, potential);
-  return {
+  const foal: HorseDef = {
     id: 'player',
     number: 7,
     name,
@@ -139,4 +140,6 @@ export function makeFoal(seed: number, avoid: string[] = []): HorseDef {
     distancePref: (['sprint', 'mile', 'classic', 'endurance'] as const)[dIdx],
     sex: rng() < 0.5 ? 'mare' : 'stallion',
   };
+  rollCarrier(foal, makeRng(seed * 17 + 3));
+  return foal;
 }

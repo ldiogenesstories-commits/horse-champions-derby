@@ -6,6 +6,7 @@ import { portraitSVG } from '../game/portrait';
 import type { RetiredCard } from './career';
 import { tierOf } from '../sim/growth';
 import { breedFoal, coatChances, FOAL_LIMIT, homeFoalsLeft, lineagePerks, outlook, PREMIER_COST, premierTotal, SECOND_PREMIER_COST, sexOf, suggestName, visitingPartners, type Partner } from './breeding';
+import { hiddenPatterns, matchingVisitor, PATTERN_NAME, patternOdds, patternOf, carriedPatterns, type PatternId, type PatternMisses } from '../sim/coatGenes';
 import { carriedCoat } from '../sim/genetics';
 import { arcHint } from '../sim/arc';
 import { hd } from '../game/money';
@@ -38,7 +39,9 @@ export function runBreeding(root: HTMLElement, o: {
   /** Called with the new foal. Return an error message to stay on this screen (e.g. a shared-limit refusal). */
   /** Horse Dollars on hand, for the Premier Partner's price. */
   wallet?: () => number;
-  onDone: (foal: HorseDef, used: { parent: RetiredCard; partnerCard?: RetiredCard; premierCost: number }) => void | string | Promise<void | string>;
+  /** Rare coats: misses so far, races run (visitors change after a race), and the Coat Book. */
+  coats: { misses: () => PatternMisses; races: () => number; met: (id: PatternId, who: string) => void; open: () => void };
+  onDone: (foal: HorseDef, used: { parent: RetiredCard; partnerCard?: RetiredCard; premierCost: number; couldWear: PatternId[] }) => void | string | Promise<void | string>;
   onBack: () => void;
   /** Look up a friend's horse by code or QR link. Returns the card, or a message to show. */
   findFriend: (input: string) => Promise<{ card?: RetiredCard; msg: string }>;
@@ -62,12 +65,15 @@ export function runBreeding(root: HTMLElement, o: {
     <button class="ghost small back" id="br-back">← Back</button>
     <div class="eyebrow">Breeding barn</div><h1>${esc(title)}</h1><p class="sub">${esc(sub)}</p>`;
 
-  const row = (h: HorseDef, data: string, extra: string, opts: { off?: boolean; premier?: boolean } = {}) => `
+  const row = (h: HorseDef, data: string, extra: string, opts: { off?: boolean; premier?: boolean } = {}) => {
+    for (const c of carriedPatterns(h)) o.coats.met(c, h.name);
+    return `
     <button class="br-row${opts.premier ? ' br-premier' : ''}${opts.off ? ' br-off' : ''}" ${data}${opts.off ? ' disabled' : ''}>
       ${opts.premier ? '<span class="br-ribbon">PREMIER</span>' : ''}
       <span class="br-face">${portraitSVG(h, 56)}</span>
-      <span class="br-info"><b>${esc(h.name)}</b><small>${sexIcon(h)} · ${COAT_LABEL[h.coat ?? 'bay']}${h.generation && h.generation > 1 ? ` · Gen ${h.generation}` : ''}</small>${sparksOf(h).length ? `<small class="br-kin">★ ${sparksOf(h).map((k) => STAT_LABEL.find(([x]) => x === k)![1]).join(', ')}</small>` : ''}<span>${extra}</span>${tierChips(h)}</span>
+      <span class="br-info"><b>${esc(h.name)}</b><small>${sexIcon(h)} · ${COAT_LABEL[h.coat ?? 'bay']}${patternOf(h) ? ` ${PATTERN_NAME[patternOf(h)!]}` : ''}${h.generation && h.generation > 1 ? ` · Gen ${h.generation}` : ''}</small>${sparksOf(h).length ? `<small class="br-kin">★ ${sparksOf(h).map((k) => STAT_LABEL.find(([x]) => x === k)![1]).join(', ')}</small>` : ''}${hiddenPatterns(h).length ? `<small class="br-carry">✨ Carries ${hiddenPatterns(h).map((p) => PATTERN_NAME[p]).join(' and ')}</small>` : ''}<span>${extra}</span>${tierChips(h)}</span>
     </button>`;
+  };
 
   /** Retired horses fold into a dropdown, so a big Hall never buries the visiting horses. Ready ones first, best career on top. */
   const retiredDrop = (cards: RetiredCard[], attr: string, label: string): string => {
@@ -86,6 +92,7 @@ export function runBreeding(root: HTMLElement, o: {
     return row(v.horse, data, `${v.note} ${v.record}. <b class="br-cost">${hd(cost)}</b> <small>${already ? 'A second premier parent costs more. ' : ''}${why}</small>`, { premier: true, off: !ok });
   };
 
+  const coatBookBtn = '<button class="big ghost br-coats" id="br-coats">📖 Coat Book: rare coats to breed for</button>';
   /** Type or scan a friend's code without leaving the barn. */
   const friendBox = `<details class="br-drop br-friend"><summary><span><b>Use a friend's horse</b><small>Type its code or scan its QR</small></span></summary>
     <div class="br-friend-in"><div class="rename-row"><input id="br-code" placeholder="HCD-XXXX-XXXX" maxlength="80" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Friend's horse code"><button class="big go" id="br-find">Find</button></div>
@@ -124,9 +131,10 @@ export function runBreeding(root: HTMLElement, o: {
     root.innerHTML = (own
       ? top('Choose a parent', 'Retired horses can pass their talents on to a foal. Or start fresh with a visiting mare.')
       : top('Breed your horse', 'Pick a visiting mother, then a father. Once a horse of yours retires, you can breed from it here too.'))
-      + walletTag('full', 'pill corner') + abilityKey + own + friendBox + '<div class="gr-sub">Visiting mares</div>'
+      + walletTag('full', 'pill corner') + abilityKey + coatBookBtn + own + friendBox + '<div class="gr-sub">Visiting mares</div>'
       + `<div class="br-list">${visitors.map((c, i) => (mares[i].premier ? premierRow(mares[i], `data-code="${c.code}"`, PREMIER_COST) : row(c.horse, `data-code="${c.code}"`, `${c.note} Free.`))).join('')}</div>`;
     $('br-back').addEventListener('click', o.onBack);
+    $('br-coats').addEventListener('click', o.coats.open);
     root.querySelectorAll<HTMLButtonElement>('[data-code]:not([disabled])').forEach((b) => b.addEventListener('click', () => {
       parent = [...o.hall, ...visitors].find((c) => c.code === b.dataset.code);
       premierParent = visitors.some((c, i) => c === parent && mares[i].premier);
@@ -138,10 +146,15 @@ export function runBreeding(root: HTMLElement, o: {
   function stepPartner(): void {
     const p = parent!.horse;
     const want = sexOf(p) === 'mare' ? 'stallion' : 'mare';
-    partners = visitingPartners(o.seed, want);
+    // One of your own carriers may draw a visitor that carries the same rare coat.
+    const own = o.hall.includes(parent!) && !parent!.guest;
+    partners = visitingPartners(o.seed, want, own ? matchingVisitor(p, parent!.code, o.coats.races()) : null);
+    const same = partners.find((v) => carriedPatterns(p).some((c) => carriedPatterns(v.horse).includes(c)));
+    const shared = same && carriedPatterns(p).find((c) => carriedPatterns(same.horse).includes(c));
     const fromHall = o.hall.filter((c) => c.code !== parent!.code && sexOf(c.horse) === want);
     root.innerHTML = top(`A partner for ${p.name}`, `${p.name} is a ${sexOf(p)}. Pick a ${want} to be the foal's other parent.`)
       + walletTag('full', 'pill corner') + abilityKey
+      + (same && shared ? `<p class="br-match">✨ ${esc(same.horse.name)} carries the ${PATTERN_NAME[shared]} coat too. Together, their foal could wear it.</p>` : '')
       + retiredDrop(fromHall, 'data-hall', `Your retired ${want === 'mare' ? 'mares' : 'stallions'}`) + friendBox
       + '<div class="gr-sub">Visiting ' + (want === 'mare' ? 'mares' : 'stallions') + '</div>'
       + `<div class="br-list">${partners.map((v, i) => (v.premier ? premierRow(v, `data-visit="${i}"`, premierParent ? SECOND_PREMIER_COST : PREMIER_COST, premierParent ? PREMIER_COST : 0) : row(v.horse, `data-visit="${i}"`, `${v.note} ${v.record}. Free.`))).join('')}</div>`;
@@ -160,6 +173,19 @@ export function runBreeding(root: HTMLElement, o: {
     partnerCard = c; partner = c.horse; premier = false; partnerRank = c.rank; stepOutlook();
   }
 
+  /** Rare coats: the odds when both parents carry the same one, or what's missing when only one does. */
+  function rareBlock(a: HorseDef, b: HorseDef): string {
+    const misses = o.coats.misses();
+    const odds = patternOdds(a, b, misses);
+    if (odds.length) {
+      const sure = odds.some((x) => x.p >= 1);
+      const next = odds.length === 1 && !sure ? (odds[0].p >= 0.5 ? 'If this foal misses, the next one is certain.' : 'If this foal misses, the next one has a 50% chance, and the one after that is certain.') : '';
+      return `<div class="card-title">Rare coat</div><div class="coat-chips">${odds.map((x) => `<span class="coat-chip rare">✨ ${PATTERN_NAME[x.id]} ${x.p >= 1 ? 'certain!' : `${Math.round(x.p * 100)}%`}</span>`).join('')}</div>${next ? `<p class="muted br-note">Both parents carry it. ${next}</p>` : ''}`;
+    }
+    const alone = [a, b].flatMap((h) => carriedPatterns(h).map((p) => `${esc(h.name)} ${patternOf(h) ? 'wears' : 'carries'} the ${PATTERN_NAME[p]} coat. It shows on a foal only when both parents carry it.`));
+    return alone.length ? `<div class="card-title">Rare coat</div><p class="muted br-note">✨ ${alone[0]}${alone[1] ? ` ${alone[1].split('. ')[0]}.` : ''} The foal has a chance to carry it on.</p>` : '';
+  }
+
   /** Coat odds, plus a hint when a parent hides a gene that could show up in the foal. */
   function coatBlock(a: HorseDef, b: HorseDef): string {
     const odds = coatChances(a, b);
@@ -173,7 +199,7 @@ export function runBreeding(root: HTMLElement, o: {
     const stars = kin.length ? `<div class="br-star">★ ${sure ? `Star trait guaranteed, ${pct(star.two)} chance of two` : `${pct(star.any)} chance of a star trait`} (${kin.map((k) => STAT_LABEL.find(([x]) => x === k)![1]).join(', ')} ${kin.length > 1 ? 'run' : 'runs'} in the family)</div>` : '';
     const perks = lineagePerks(a, b, { a: parent!.rank, b: partnerRank });
     const perkHTML = perks.length ? `<div class="card-title">Family perks</div><ul class="br-perks">${perks.map((n) => `<li>${esc(n)} lifts a hidden peak</li>`).join('')}</ul>` : '';
-    return `${stars}${perkHTML}<div class="card-title">Coat chances</div><div class="coat-chips">${chips}</div><p class="muted br-note">${hints ? hints + ' ' : ''}A very rare surprise coat (dapple or roan) can appear out of nowhere, then be bred on.</p>`;
+    return `${stars}${perkHTML}${rareBlock(a, b)}<div class="card-title">Coat chances</div><div class="coat-chips">${chips}</div><p class="muted br-note">${hints ? hints + ' ' : ''}A very rare surprise coat (dapple or roan) can appear out of nowhere, then be bred on.</p>`;
   }
 
   function stepOutlook(): void {
@@ -219,7 +245,7 @@ export function runBreeding(root: HTMLElement, o: {
       const n = name.trim() || suggestName(a, b, o.seed);
       const go = $('br-go') as HTMLButtonElement;
       go.disabled = true;
-      const err = await o.onDone(breedFoal(a, b, n, o.seed + 7, { a: premierParent, b: premier }, { a: parent!.rank, b: partnerRank }), { parent: parent!, partnerCard, premierCost: premierTotal({ a: premierParent, b: premier }) });
+      const err = await o.onDone(breedFoal(a, b, n, o.seed + 7, { a: premierParent, b: premier }, { a: parent!.rank, b: partnerRank }, o.coats.misses()), { parent: parent!, partnerCard, premierCost: premierTotal({ a: premierParent, b: premier }), couldWear: patternOdds(a, b, o.coats.misses()).map((x) => x.id) });
       if (typeof err === 'string') {
         go.disabled = false;
         let msg = root.querySelector('.br-err') as HTMLElement | null;

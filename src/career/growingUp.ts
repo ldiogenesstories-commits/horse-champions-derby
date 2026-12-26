@@ -10,6 +10,7 @@ import type { HorseDef, Need } from '../sim/types';
 import type { Look } from '../game/horseBody';
 import type { Jockey } from '../game/jockey';
 import { puppetFrames } from '../game/puppet';
+import { PATTERN_NAME, patternOf } from '../sim/coatGenes';
 import { sparksOf } from '../sim/growth';
 import { NEED_INFO } from '../sim/personality';
 import { curtainSwish, gateBell, victoryFanfare } from '../game/sfx';
@@ -123,12 +124,15 @@ export async function runGrowingUp(o: GrowOpts): Promise<void> {
   playSample('whinny', 0.7);
   sparkle(30);
   await wait(900);
+  const rare = patternOf(h);
+  if (rare) { victoryFanfare('big'); sparkle(46); await wait(700); sparkle(30); }
   const gifts = sparksOf(h);
   const lineLine = h.sire && h.dam ? `${esc(h.sire)} × ${esc(h.dam)}` : '';
   await say(`
     <p class="grow-eyebrow">It's a ${h.sex === 'mare' ? 'filly' : 'colt'}!</p>
     <p class="grow-big">${esc(h.name)}</p>
     ${lineLine ? `<p class="grow-sub">${lineLine}</p>` : ''}
+    ${rare ? `<p class="grow-gift">✨ A rare coat: ${PATTERN_NAME[rare]}! It's in your Coat Book.</p>` : ''}
     ${gifts.length ? `<p class="grow-gift">✨ Born gifted: ${gifts.map((g) => ({ speed: 'Speed', stamina: 'Stamina', accel: 'Acceleration', guts: 'Guts', gate: 'Gate Skill', agility: 'Agility' })[g]).join(' & ')}</p>` : ''}
     ${note(`${esc(h.name)} can't race yet. Raise it through two quick stages first. It costs no weeks on your career clock.`)}`,
   [['go', first ? 'Raise ' + esc(h.name) : 'Next ›']]);

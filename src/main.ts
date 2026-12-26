@@ -31,7 +31,7 @@ import { runPacePartner } from './training/pacePartner';
 import { runGrooming, type CareKind } from './training/grooming';
 import { DEFAULT_LOOK, type Look } from './game/horseBody';
 import { puppetFrames, type PuppetMode } from './game/puppet';
-import { shareCodeOf, CAREER_RACES, NEW_CAREER, badgesFor, cardHTML, paintCardArt, careerPoints, makeCode, rankFor, type CareerLog, type RetiredCard } from './career/career';
+import { coatLine, shareCodeOf, CAREER_RACES, NEW_CAREER, badgesFor, cardHTML, paintCardArt, careerPoints, makeCode, rankFor, type CareerLog, type RetiredCard } from './career/career';
 import { makeFoal } from './sim/field';
 import { runBreeding } from './career/breedingScreen';
 import { runLobby, setRejoin, takeRejoin, type Rejoin, type Lobby, type StartMsg } from './net/lobby';
@@ -45,6 +45,10 @@ import { critterHTML, FRIENDS, rosetteSVG, setChickName, webSVG, type FriendId }
 import { artImg } from './game/friendArt';
 import { NEW_HEN, eggReady, hasEgg, hatch as hatchEgg, henWeek, type HenState } from './sim/hen';
 import { runHatching } from './career/hatching';
+import { runVetVisit } from './career/vetVisit';
+import { showCoatBook } from './career/coatBookView';
+import { coatLog, foalBorn, markVet, rivalCoat, sawCoat, spottedNow, vetDone } from './profile/coatBook';
+import { giveHiddenPattern, hiddenPatterns, PATTERN_IDS, PATTERN_NAME, patternOf } from './sim/coatGenes';
 import { DEFAULT_JOCKEY, silksBadge, type Jockey } from './game/jockey';
 import { runJockeyRoom } from './training/jockeyRoom';
 import { Broadcast } from './game/broadcast';
@@ -231,7 +235,7 @@ function showNow(id: Screen): void {
   sceneAmb.set(id === 'ranch' ? 'ranch' : id === 'stable' ? 'barn' : null);
   if (id === 'ranch') enterRanch(); else ranch?.stop();
   window.scrollTo(0, 0);
-  if (id === 'stable' || id === 'ranch') { maybeGrowUp(); maybeHatch(); }
+  if (id === 'stable' || id === 'ranch') { maybeGrowUp(); maybeHatch(); maybeVet(); }
 }
 
 /** A newly bred foal grows up (birth, care, gate school, ready) before its career starts. */
@@ -261,7 +265,7 @@ function renderPaddock(): void {
   $('pc-silk').innerHTML = portraitSVG(player, 72);
   $('pc-name').innerHTML = `${player.name.replace(/[<>&]/g, '')}${canRename() ? PENCIL : ''}`;
   $('pc-name').classList.toggle('editable', canRename());
-  $('pc-meta').textContent = `${sparksOf(player).length ? `✨ Gifted: ${sparksOf(player).map((k) => STAT_LABEL[k]).join(' & ')} · ` : ''}${player.sire ? `By ${player.sire} out of ${player.dam} · ` : ''}${player.sex === 'mare' ? 'Mare' : 'Stallion'} · ${TEMPERAMENT_INFO[temperamentOf(player)].label} · ${STYLE_LABEL[player.style]} · Best at the ${DIST_INFO[(player.distancePref ?? 'mile') as DistanceKey].label}`;
+  $('pc-meta').textContent = `${sparksOf(player).length ? `✨ Gifted: ${sparksOf(player).map((k) => STAT_LABEL[k]).join(' & ')} · ` : ''}${(vetSeen || patternOf(player)) && coatLine(player) ? `${coatLine(player)} · ` : ''}${player.sire ? `By ${player.sire} out of ${player.dam} · ` : ''}${player.sex === 'mare' ? 'Mare' : 'Stallion'} · ${TEMPERAMENT_INFO[temperamentOf(player)].label} · ${STYLE_LABEL[player.style]} · Best at the ${DIST_INFO[(player.distancePref ?? 'mile') as DistanceKey].label}`;
   $('pc-style').textContent = STYLE_LABEL[player.style];
   $('pc-dist').textContent = DIST_INFO[(player.distancePref ?? 'mile') as DistanceKey].label;
   renderDistance();
@@ -876,6 +880,12 @@ function showResults(r: Race): void {
   }
   if (bigLine) growthLog.push({ text: bigLine, cls: 'big' });
   for (const l of rivalLines) growthLog.push({ text: l, cls: l.startsWith('⚔️') ? 'big' : '' });
+  for (const h of st) {
+    const p2 = h.isPlayer ? null : patternOf(h.def);
+    if (!p2) continue;
+    if (!net) spottedNow();
+    if (sawCoat(p2, h.def.name)) growthLog.push({ text: `✨ Did you see ${escapeHtml(h.def.name)}? That's the rare ${PATTERN_NAME[p2]} coat! It's in your Coat Book now.`, cls: 'big' });
+  }
   if (promoted) growthLog.push({ text: `🏅 Promoted! ${player.name} moves up to ${promoted} races: tougher rivals, bigger prizes.`, cls: 'big' });
   if (earnedShoe) growthLog.push({ text: `🍀 Earned a Lucky Horseshoe! Every stat can now grow a little higher.`, cls: 'big' });
   checkFriends();
@@ -884,6 +894,10 @@ function showResults(r: Race): void {
   const done = careerOver();
   // Solo: the greeting happens on the ranch after the results (family races keep it here).
   $('praise-card').hidden = !net;
+  // The full log sits in that card, so solo races show the headlines here instead.
+  const news = growthLog.filter((g) => g.cls === 'big');
+  $('race-news').hidden = !!net || !news.length;
+  $('race-news-list').innerHTML = news.map((g) => `<li class="big">${g.text}</li>`).join('');
   pendingGreet = !net && !done;
   if (!net) postFamily();
   $('race-again').hidden = true;
@@ -1139,7 +1153,40 @@ function weeklyTell(): string | null {
 }
 const PRIME_MSG = () => `${player.name} is a little past their prime. Stats will slowly slip, and training gains are smaller now.`;
 
+// ---------- The vet's visit: what rare coat is this horse hiding? ----------
+/** The visit comes when 90% of a career is done, by races or by weeks. */
+const VET_RACES = Math.ceil(CAREER_RACES * 0.9);
+const VET_WEEKS = Math.ceil(CAREER_WEEKS * 0.9);
+let vetSeen = false;
+let vetting = false;
+/** Time for the visit: always for a player's first horse to get this far, later only if there's something to find. */
+const vetDue = (): boolean => !vetSeen && !vetting && !retiredCard && hasHorse() && !patternOf(player) && (raceCount >= VET_RACES || day > VET_WEEKS)
+  && (!vetDone() || hiddenPatterns(player).length > 0);
+async function vetVisit(): Promise<void> {
+  vetting = true;
+  if (!hiddenPatterns(player).length) giveHiddenPattern(player, PATTERN_IDS[Math.floor(Math.random() * PATTERN_IDS.length)]);
+  const found = hiddenPatterns(player);
+  // Saved first, so closing the game halfway never loses the coat.
+  vetSeen = true;
+  markVet();
+  for (const p of found) sawCoat(p, player.name);
+  save();
+  try { await runVetVisit(player, look, found); } catch { /* the coat is saved either way */ }
+  vetting = false;
+}
+function maybeVet(): void {
+  if (!vetDue() || careerOver()) return; // a finished career gets its visit just before the ceremony
+  const scr = document.body.dataset.screen;
+  if (scr !== 'stable' && scr !== 'ranch') return;
+  // Let the after-race greeting, the trough and other scenes finish first.
+  if (growing || hatching || pendingScreen || pendingGreet || ranch?.busy || (ranch?.moment && scr === 'ranch') || !$('rn-greet').hidden || !$('rn-sheet').hidden) { clearTimeout(vetTimer); vetTimer = window.setTimeout(maybeVet, 1200); return; }
+  void vetVisit().then(renderStable);
+}
+let vetTimer = 0;
+
 function retire(): void {
+  if (vetting) return;
+  if (vetDue()) { void vetVisit().then(retire); return; }
   if (!retiredCard) {
     const points = careerPoints(record, career);
     retiredCard = {
@@ -1200,6 +1247,11 @@ function newHorse(bred?: HorseDef): string | void {
 const allNames = (): string[] => [...hall.map((h) => h.horse.name), ...summaries(liveSummary()).map((h) => h.name)];
 const liveSummary = () => ({ name: player.name, coat: player.coat, races: raceCount, wins: record.w, retired: activeRetired(), horse: player });
 
+/** The Coat Book, with what's hiding in your own retired horses. */
+function openCoatBook(): void {
+  showCoatBook(hall.filter((c) => !c.guest).flatMap((c) => hiddenPatterns(c.horse).map((id) => ({ id, horse: c.horse.name }))));
+}
+
 function openBreeding(preselect?: string): void {
   // A finished career needs its ceremony first: that makes the card the horse is bred from.
   if (careerOver() && !retiredCard) { retire(); return; }
@@ -1211,6 +1263,7 @@ function openBreeding(preselect?: string): void {
     preselect,
     seed: Date.now() % 100000,
     wallet,
+    coats: { misses: () => coatLog().misses ?? {}, races: () => getProfile().totalRaces, met: (p, who) => { sawCoat(p, who); }, open: openCoatBook },
     onDone: async (foal, used) => {
       if (!roomForHorse()) return STABLE_FULL;
       if (wallet() < used.premierCost) return 'Not enough Horse Dollars for the Premier Partner.';
@@ -1243,6 +1296,7 @@ function openBreeding(preselect?: string): void {
         for (const c of own) c.horse.foals = (c.horse.foals ?? 0) + 1;
       }
       if (used.premierCost && spend(used.premierCost)) coinSound();
+      foalBorn(patternOf(foal), foal.name, used.couldWear);
       saveHall();
       return newHorse(foal);
     },
@@ -1345,6 +1399,7 @@ function foalLine(c: RetiredCard): string {
 function renderHall(): void {
   void refreshCards().then((changed) => { if (changed && document.body.dataset.screen === 'hall') renderHall(); });
   $('hall-breed').hidden = !hall.length;
+  $('hall-coats').onclick = openCoatBook;
   $('hall-back').textContent = hallFromRanch ? '← Out to the ranch' : '← Back to stable';
   $('hall-grid').innerHTML = hall.length
     ? hall.map((c) => `<div class="hall-item">${cardHTML(c)}${foalLine(c)}<button class="ghost small hall-tree" data-tree="${esc(c.code)}">Family tree</button></div>`).join('')
@@ -1738,7 +1793,12 @@ function buildField(): Entrant[] {
   const f = makeField(fieldSeed, player, { ...plan }, rideAuto, startConf, 8, confCap, pendingBuff, t.rivals);
   const me = f.find((e) => e.isPlayer);
   if (me && help) me.maskHelp = help;
-  return addRivals(f, rivalsFor(fieldSeed, bigEntered), t.rivals, fieldSeed * 3 + day);
+  const all = addRivals(f, rivalsFor(fieldSeed, bigEntered), t.rivals, fieldSeed * 3 + day);
+  // Now and then a computer horse turns up in a rare coat, so players know they're out there.
+  const coat = rivalCoat(fieldSeed);
+  const wearer = coat && all.find((e) => !e.isPlayer && !rivalOf(e.def.id));
+  if (coat && wearer) wearer.def.pattern = coat;
+  return all;
 }
 /** The race that ran: kept for the results screen. */
 let ranTerms: RaceTerms | null = null;
@@ -2305,7 +2365,7 @@ function save(): void {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       horse: player, career, retiredCard, lastPlace, webWord, webPending, webFresh,
       stats: player.stats, confidence, confCap, trust, needRevealed, pendingBuff, raceCount, record,
-      fatigue, day, rustWeeks, rustApplied, declined, treats, pendingConfBoost, best, fedDay, drillBoost, favKnown, statBoost, weekBoostDay, boughtDay, tastesKnown, bag, paidBag, trainFoodDay, hungerStreak, hungerLoss, digDay, roamTrustDay, roamTrust, quirkSeen, statWeeks, statBase, statBaseDay, statNotes, heraldDay, heraldPassDay, washDay, washStreak, outfits, look, groomed, actionsLeft,
+      fatigue, day, rustWeeks, rustApplied, declined, treats, pendingConfBoost, best, fedDay, drillBoost, favKnown, statBoost, weekBoostDay, boughtDay, tastesKnown, bag, paidBag, trainFoodDay, hungerStreak, hungerLoss, digDay, roamTrustDay, roamTrust, quirkSeen, statWeeks, statBase, statBaseDay, statNotes, heraldDay, heraldPassDay, washDay, washStreak, outfits, look, groomed, actionsLeft, vetSeen,
     }));
     scheduleBackup();
   } catch { /* storage unavailable: play on without saving */ }
@@ -2321,6 +2381,7 @@ function load(): void {
     career = { ...NEW_CAREER(), ...(d.career ?? {}) };
     retiredCard = d.retiredCard ?? null;
     lastPlace = d.lastPlace ?? 0;
+    vetSeen = !!d.vetSeen;
     webWord = d.webWord ?? '';
     webPending = !!d.webPending;
     webFresh = !!d.webFresh;
@@ -2439,7 +2500,7 @@ function trainWeek(): void {
   stableMsg(hit > 0 ? `A week of training. ${player.name} is getting rusty (Confidence −${hit}). A race will shake it off.` : `A week of training. 3 fresh actions!`, hit > 0);
   renderStable();
 }
-$('go-week').addEventListener('click', trainWeek);
+$('go-week').addEventListener('click', () => { trainWeek(); maybeVet(); });
 $('go-feed').addEventListener('click', openFeed);
 $('go-groom').addEventListener('click', () => openGrooming());
 $('go-jockey').addEventListener('click', openJockeyRoom);
@@ -2568,7 +2629,7 @@ function startFamilyRace(room: Room, start: StartMsg, members: Member[]): void {
 // ---------- Stable portrait: the felt puppet, standing ----------
 let stableKey = '';
 async function stableHorse(def: HorseDef, lk: Look, shine: boolean): Promise<void> {
-  const key = JSON.stringify([def.coat, def.name, def.color, lk, shine]);
+  const key = JSON.stringify([def.coat, def.pattern, def.name, def.color, lk, shine]);
   if (key === stableKey) return;
   stableKey = key;
   const [pose] = await puppetFrames(def, null, 1, 580, { mode: 'stand', look: lk });
@@ -3287,6 +3348,7 @@ homeMenu = runHome($('menu-root'), {
   onFamily: () => { fromMenu = true; if (hasHorse()) openFamily('family'); else openBreeding(); },
   onBigScreen: () => { fromMenu = true; openFamily('big'); },
   onHall: () => { fromMenu = true; renderHall(); },
+  onCoats: openCoatBook,
   onIntro: () => { enterScreen('intro'); playIntro(() => show('menu')); },
   onBackup: () => {
     openBarn();

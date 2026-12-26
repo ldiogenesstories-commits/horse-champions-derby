@@ -288,7 +288,7 @@ export class Ranch {
 
   /** Render the horse's walking poses in its current grooming look. */
   async setHorse(def: HorseDef, look: Look): Promise<void> {
-    const key = JSON.stringify([def.coat, def.marking, def.color, look]);
+    const key = JSON.stringify([def.coat, def.pattern, def.marking, def.color, look]);
     this.horseName = def.name;
     this.def = def; this.look = look;
     if (key === this.spriteKey) return;
