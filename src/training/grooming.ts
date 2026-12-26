@@ -100,14 +100,15 @@ export function runGrooming(root: HTMLElement, o: Opts): () => void {
   let artKey = '';
   let artUrl = '';
   function art(): void {
-    const base = view === 'other' || view === 'face' ? 'side' : view;
+    // The face view is a close-up of the side view, so it is drawn bigger to stay sharp.
+    const base = view === 'other' ? 'side' : view;
     const key = `${base}|${JSON.stringify(look)}`;
     if (key === artKey) return;
     artKey = key;
     artUrl = '';
     const job = base === 'front' ? puppetFrontFrames(o.horse, null, 1, 360, PH * 360 / PW, { mode: 'stand', look })
       : base === 'back' ? puppetBackFrames(o.horse, 1, 360, PH * 360 / PW, { mode: 'stand', look })
-        : puppetFrames(o.horse, null, 1, PW, { mode: 'stand', look });
+        : puppetFrames(o.horse, null, 1, base === 'face' ? PW * 2.2 : PW, { mode: 'stand', look });
     void job.then(([c]) => {
       if (key !== artKey) return;
       artUrl = c.toDataURL('image/png');

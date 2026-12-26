@@ -36,9 +36,64 @@ interface Part {
   far?: boolean;
   /** Only drawn when the grooming look calls for it. */
   show?: (l: Look, j: Jockey | null) => boolean;
+  /** Hair that bends to follow the skull and the crest of the neck, in every pose. */
+  crest?: Crest;
+  /** Locs: single ropes hanging from a line on the horse. */
+  locs?: Locs;
+  /** Only this outline of the image is drawn (image px), e.g. just the near ear. */
+  clip?: Vec[];
   /** Drawn in code instead of from an image (e.g. hoof polish), in the parent's coordinates. */
   paint?: (g: CanvasRenderingContext2D) => void;
 }
+
+/** Hair art laid along a line on the horse, instead of pinned at one point. */
+interface Crest {
+  /** The line in the art where the hair is rooted (image px), from the poll to the withers. */
+  root: Vec[];
+  /** The same line on the horse: points on its pieces (parts-sheet px). */
+  line: { on: 'head' | 'neck' | 'body' | 'chest'; p: Vec }[];
+  /** How far the art reaches out from the root line, and back inside it (image px). */
+  out: number;
+  inn: number;
+  /** Size of the hair away from the line (1 = as drawn). */
+  tall: number;
+  /** Tips the hair back along the neck, so it lies closer (degrees). */
+  lean?: number;
+  /** Hangs down from the line rather than standing off it. */
+  hang?: boolean;
+  /** Single pieces (circles in the art) spaced along the line, instead of one strip. */
+  beads?: { at: Vec[]; r: number; n: number };
+}
+/** A set of locs. Each one hangs by its own weight and swings on its own beat. */
+interface Locs {
+  /** Where they are rooted, front to back. */
+  line: Crest['line'];
+  n: number;
+  /** Lengths along the line (parts-sheet px), evenly spaced; each loc varies a little. */
+  long: number[];
+  /** Width of one loc (parts-sheet px). */
+  wide: number;
+  /** How far the roots stand proud of the line. */
+  proud: number;
+  /** How far each loc turns with the head or neck rather than hanging straight down (0 to 1), front to back. */
+  follow: [number, number];
+  /** How far over the roots lie toward the ears before they fall (degrees). */
+  hook: number;
+  /** A steady slant (degrees, + is toward the tail), front to back. */
+  slant?: [number, number];
+  /** How much they stream back at a run (1 = side view). */
+  trail?: number;
+}
+// From just behind the ears, round the back of the skull and down the neck to the withers.
+const CREST: Crest['line'] = [
+  { on: 'head', p: [338, 98] }, { on: 'head', p: [384, 134] }, { on: 'head', p: [420, 188] },
+  { on: 'neck', p: [196, 62] }, { on: 'neck', p: [244, 118] }, { on: 'neck', p: [296, 178] }, { on: 'neck', p: [340, 228] },
+];
+// The body art ends in a stub of thigh; leave it off, so no flap shows behind the hind leg.
+const BARREL: Vec[] = [[-5, -5], [540, -5], [540, 155], [437, 160], [431, 172], [423, 184], [412, 195], [398, 205], [384, 212], [370, 216], [356, 215], [344, 212], [335, 207], [322, 200], [312, 230], [-5, 230]];
+const FRONT_MANE: Vec[] = [[78, 30], [84, -2], [130, -2], [240, 60], [256, 160], [256, 250], [214, 246], [180, 222], [168, 196], [160, 165], [150, 128], [137, 92], [122, 62], [106, 42], [90, 34]];
+const FRONT_CHEST: Vec[] = [[-5, -5], [79, -5], [79, 30], [90, 35], [106, 43], [122, 63], [137, 93], [150, 129], [160, 166], [168, 197], [180, 223], [214, 247], [260, 252], [260, 425], [-5, 425]];
+const NEAR_EAR: Vec[] = [[130, 62], [130, 20], [139, -2], [150, 0], [168, 26], [176, 52], [172, 74], [152, 72]];
 
 // Rider hair: one piece per style, placed on the bald head (head-image px). Hair recolours to the rider's hair colour.
 const SIDE_HAIR: Record<string, { at: Vec; s: number }> = {
@@ -63,7 +118,7 @@ function hairParts(parent: string, prefix: string, set: Record<string, { at: Vec
 // Side-on rig. Parts are listed parents-first. The horse is cut facing left; it is flipped at the root.
 const SIDE: Part[] = [
   { id: 'hips' },
-  { id: 'body', src: 'body', parent: 'hips', pivot: [534, 220], at: [0, 0], z: 10, tint: 'coat' },
+  { id: 'body', src: 'body', parent: 'hips', pivot: [534, 220], at: [0, 0], z: 10, tint: 'coat', clip: BARREL },
   { id: 'tail', src: 'tail', parent: 'body', pivot: [24, 70], at: [860, 118], z: 6, rot: 6, tint: 'mane', show: (l) => l.tail === 'loose' },
   { id: 'tailBraid', src: 'g_tail_braid', parent: 'body', pivot: [40, 95], at: [860, 112], z: 6, s: 0.62, rot: 18, tint: 'mane', show: (l) => l.tail === 'braid' },
   { id: 'tailBun', src: 'g_tail_bun', parent: 'body', pivot: [70, 230], at: [872, 128], z: 6, s: 0.42, tint: 'mane', show: (l) => l.tail === 'bun' },
@@ -74,15 +129,31 @@ const SIDE: Part[] = [
   { id: 'farFrontU', src: 'front_upper', parent: 'body', pivot: [216, 51], at: [168, 342], z: 3, tint: 'coat', far: true },
   { id: 'farFrontL', src: 'front_lower', parent: 'farFrontU', pivot: [78, 341], at: [78, 341], z: 4, tint: 'coat', far: true },
   { id: 'neck', src: 'neck', parent: 'body', pivot: [244, 310], at: [163, 89], z: 8, rot: -6, tint: 'coat' },
-  { id: 'mane', src: 'mane', parent: 'neck', pivot: [22, 58], at: [60, 20], z: 12, s: 0.8, rot: 20, tint: 'mane', show: (l) => l.mane === 'loose' },
-  { id: 'maneRun', src: 'g_mane_running', parent: 'neck', pivot: [40, 70], at: [78, 12], z: 12, s: 0.44, rot: 6, tint: 'mane', show: (l) => l.mane === 'running' },
-  { id: 'maneBtn', src: 'g_mane_buttons', parent: 'neck', pivot: [30, 70], at: [80, 8], z: 12, s: 0.52, rot: 14, tint: 'mane', show: (l) => l.mane === 'buttons' },
-  { id: 'maneLocs', src: 'g_mane_locs', parent: 'neck', pivot: [70, 50], at: [84, 10], z: 12, s: 0.5, rot: 4, tint: 'mane', show: (l) => l.mane === 'locs' },
-  { id: 'bowMane', src: 'g_bow', parent: 'neck', pivot: [181, 108], at: [300, 205], z: 13, s: 0.4, rot: 20, tint: 'accent', show: (l) => l.bow === 'mane' || l.bow === 'both' },
+  // Manes sit behind the head and in front of the neck, rooted along the crest.
+  { id: 'mane', src: 'mane', parent: 'neck', z: 10.5, tint: 'mane', show: (l) => l.mane === 'loose', crest: {
+    root: [[4, 62], [30, 60], [60, 62], [95, 76], [125, 99], [150, 128], [170, 153], [188, 168], [225, 184], [268, 196]],
+    line: [...CREST, { on: 'body', p: [300, 66] }], out: 128, inn: 7, tall: 0.95, lean: 14 } },
+  { id: 'maneRun', src: 'g_tail_braid', parent: 'neck', z: 10.5, tint: 'mane', show: (l) => l.mane === 'running', crest: {
+    root: [[8, 82], [50, 56], [95, 44], [140, 62], [180, 97], [207, 135], [243, 190], [285, 230], [335, 255], [400, 264], [460, 270], [535, 268]],
+    line: [...CREST, { on: 'body', p: [310, 92] }], out: 52, inn: 48, tall: 0.62 } },
+  { id: 'maneBtn', src: 'g_mane_buttons', parent: 'neck', z: 10.5, tint: 'mane', show: (l) => l.mane === 'buttons', crest: {
+    root: [[0, 0], [1, 0]], line: CREST, out: 0, inn: 0, tall: 0.86, beads: { at: [[154, 31], [200, 45], [247, 64], [291, 87], [333, 115]], r: 23.5, n: 9 } } },
+  // Locs fall over the near side: over the back of the jaw, the neck and the shoulder.
+  { id: 'maneLocs', src: 'g_locs', parent: 'neck', z: 15.6, tint: 'mane', show: (l) => l.mane === 'locs', locs: {
+    line: [{ on: 'head', p: [368, 120] }, { on: 'head', p: [402, 154] }, { on: 'neck', p: [172, 46] }, { on: 'neck', p: [230, 104] }, { on: 'neck', p: [286, 168] }, { on: 'neck', p: [350, 240] }],
+    n: 21, long: [340, 430, 450, 420, 350, 260], wide: 43, proud: 8, hook: 78, follow: [0.7, 0.4] } },
+  { id: 'bowMane', src: 'g_bow', parent: 'neck', pivot: [181, 108], at: [262, 128], z: 15.8, s: 0.4, rot: 38, tint: 'accent', show: (l) => l.bow === 'mane' || l.bow === 'both' },
   { id: 'head', src: 'head', parent: 'neck', pivot: [350, 300], at: [69, 91], z: 11, s: 0.92, rot: 6, tint: 'coat' },
-  { id: 'forelock', src: 'g_forelock', parent: 'head', pivot: [60, 40], at: [300, 70], z: 11.5, s: 0.62, rot: -10, flip: true, tint: 'mane', show: (l) => l.forelock === 'braid' },
+  { id: 'forelock', src: 'g_forelock', parent: 'head', pivot: [60, 40], at: [276, 92], z: 11.4, s: 0.5, rot: 14, flip: true, tint: 'mane', show: (l) => l.forelock === 'braid' },
   ...MASKS.map((m) => ({ id: `mask_${m.id}`, parent: 'head', z: 11.45, show: (l: Look) => l.mask === m.id, paint: (g: CanvasRenderingContext2D) => { g.scale(1 / HALF, 1 / HALF); paintMaskSide(g, m); } }) as Part),
-  { id: 'crown', src: 'g_crown', parent: 'head', pivot: [330, 330], at: [310, 150], z: 11.6, s: 0.36, rot: -14, show: (l) => l.crown },
+  { id: 'forelockLoose', src: 'g_forelock_loose', parent: 'head', pivot: [30, 126], at: [270, 92], z: 11.4, s: 0.8, rot: 186, tint: 'mane', show: (l) => l.forelock !== 'braid' && l.mane !== 'locs' },
+  { id: 'forelockLocs', src: 'g_locs', parent: 'head', z: 11.4, tint: 'mane', show: (l) => l.forelock !== 'braid' && l.mane === 'locs', locs: {
+    line: [{ on: 'head', p: [196, 128] }, { on: 'head', p: [232, 104] }, { on: 'head', p: [272, 88] }], n: 7, long: [150, 215, 225], wide: 35, proud: 4, hook: 20, follow: [1, 1], slant: [-24, -34] } },
+  // The near ear again, so the forelock tucks behind it.
+  { id: 'earNear', src: 'head', parent: 'neck', pivot: [350, 300], at: [69, 91], z: 11.42, s: 0.92, rot: 6, tint: 'coat', clip: NEAR_EAR },
+  // The flower crown is a ring round the ears: near half in front, far half behind the head.
+  { id: 'crownFar', src: 'g_crown_far', parent: 'head', at: [160, 60], z: 10.8, s: 0.5, show: (l) => l.crown },
+  { id: 'crown', src: 'g_crown_side', parent: 'head', at: [160, 60], z: 15.7, s: 0.5, show: (l) => l.crown },
   { id: 'shoulder', src: 'shoulder', parent: 'body', pivot: [128, 249], at: [147, 348], z: 12, tint: 'coat' },
   { id: 'hindU', src: 'hind_upper', parent: 'body', pivot: [59, 48], at: [743, 377], z: 14, tint: 'coat' },
   { id: 'hindL', src: 'hind_lower', parent: 'hindU', pivot: [301, 330], at: [301, 330], z: 15, tint: 'coat' },
@@ -119,7 +190,11 @@ const SIDE: Part[] = [
 // Head-on rig: the horse charging at the camera, rider crouched behind the head.
 const FRONT: Part[] = [
   { id: 'hips' },
-  { id: 'chest', src: 'f_chest', parent: 'hips', pivot: [205, 420], at: [0, 0], z: 10, tint: 'coat' },
+  { id: 'chest', src: 'f_chest', parent: 'hips', pivot: [205, 420], at: [0, 0], z: 10, tint: 'coat', clip: FRONT_CHEST },
+  // The mane is part of the chest art: cut off the chest, and drawn here in the mane's own colour.
+  { id: 'mane', src: 'f_chest', parent: 'hips', pivot: [205, 420], at: [0, 0], z: 10.1, tint: 'mane', clip: FRONT_MANE, show: (l) => l.mane !== 'locs' },
+  { id: 'maneLocs', src: 'g_locs', parent: 'chest', z: 10.2, tint: 'mane', show: (l) => l.mane === 'locs', locs: {
+    line: [{ on: 'chest', p: [290, 84] }, { on: 'chest', p: [326, 128] }, { on: 'chest', p: [354, 196] }, { on: 'chest', p: [376, 270] }], n: 12, long: [470, 480, 430, 350], wide: 43, proud: 4, hook: 34, follow: [0, 0], trail: 0.45 } },
   { id: 'hindL', src: 'f_leg_l', parent: 'chest', pivot: [62, 49], at: [118, 722], z: 1, s: 0.82, tint: 'coat', far: true },
   { id: 'hindR', src: 'f_leg_r', parent: 'chest', pivot: [105, 50], at: [292, 722], z: 1, s: 0.82, tint: 'coat', far: true },
   { id: 'bootL', src: 'fj_boot_l', parent: 'chest', pivot: [180, 52], at: [22, 420], z: 2, s: 0.45 },
@@ -134,7 +209,10 @@ const FRONT: Part[] = [
   ...hairParts('jHead', 'jf', FRONT_HAIR, 5.5, (h) => FRONT_STAND_IN[h] ?? h),
   { id: 'jCap', src: 'fj_cap', parent: 'jHead', pivot: [195, 270], at: [174, 125], z: 6, s: 0.85, tint: 'cap' },
   { id: 'head', src: 'f_head', parent: 'chest', pivot: [132, 300], at: [205, 260], z: 12, tint: 'coat' },
+  { id: 'forelockLocs', src: 'g_locs', parent: 'head', z: 12.4, tint: 'mane', show: (l) => l.forelock !== 'braid' && l.mane === 'locs', locs: {
+    line: [{ on: 'head', p: [92, 112] }, { on: 'head', p: [132, 98] }, { on: 'head', p: [174, 112] }], n: 7, long: [130, 200, 140], wide: 35, proud: 2, hook: 0, follow: [1, 1], slant: [-16, 18], trail: 0.1 } },
   ...MASKS.map((m) => ({ id: `mask_${m.id}`, parent: 'head', z: 12.5, show: (l: Look) => l.mask === m.id, paint: (g: CanvasRenderingContext2D) => { g.scale(1 / HALF, 1 / HALF); paintMaskFront(g, m); } }) as Part),
+  { id: 'crown', src: 'g_crown_front', parent: 'head', at: [-10, 0], z: 12.6, s: 0.5, show: (l) => l.crown },
   { id: 'legL', src: 'f_leg_l', parent: 'chest', pivot: [62, 49], at: [78, 690], z: 14, tint: 'coat' },
   { id: 'legR', src: 'f_leg_r', parent: 'chest', pivot: [105, 50], at: [335, 690], z: 14, tint: 'coat' },
 ];
@@ -144,6 +222,9 @@ const BACK: Part[] = [
   { id: 'rump', src: 'b_rump', parent: 'hips', pivot: [301, 300], at: [0, 0], z: 10, tint: 'coat' },
   { id: 'head', src: 'b_head', parent: 'rump', pivot: [158, 480], at: [301, 95], z: 2, s: 0.6, tint: 'coat' },
   ...MASKS.map((m) => ({ id: `mask_${m.id}`, parent: 'head', z: 2.5, show: (l: Look) => l.mask === m.id, paint: (g: CanvasRenderingContext2D) => { g.scale(1 / HALF, 1 / HALF); paintMaskBack(g, m); } }) as Part),
+  { id: 'maneLocs', src: 'g_locs', parent: 'head', z: 2.55, tint: 'mane', show: (l) => l.mane === 'locs', locs: {
+    line: [{ on: 'head', p: [104, 122] }, { on: 'head', p: [158, 106] }, { on: 'head', p: [212, 122] }], n: 9, long: [240, 280, 250], wide: 27, proud: 3, hook: 0, follow: [0, 0], slant: [-7, 7], trail: 0.1 } },
+  { id: 'crown', src: 'g_crown_back', parent: 'head', at: [0, 0], z: 2.6, s: 0.5, show: (l) => l.crown },
   { id: 'frontL', src: 'b_front', parent: 'rump', pivot: [68, 47], at: [205, 560], z: 1, s: 0.72, tint: 'coat', far: true },
   { id: 'frontR', src: 'b_front', parent: 'rump', pivot: [68, 47], at: [380, 560], z: 1, s: 0.72, tint: 'coat', far: true },
   { id: 'legL', src: 'b_leg_l', parent: 'rump', pivot: [137, 777], at: [137, 777], z: 12, tint: 'coat' },
@@ -326,6 +407,8 @@ function recolour(img: HTMLImageElement, target: string, kind: Kind, dark = 1, a
     const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b);
     const sat = mx === 0 ? 0 : (mx - mn) / mx;
     const warm = r >= gg && gg >= b * 0.85; // reds, oranges, browns
+    // The pink tongue keeps its colour on every coat.
+    const tongue = kind === 'coat' && r > 150 && b > gg * 0.82 && sat > 0.3;
     const brass = gg / (r || 1) > 0.7 && b / (r || 1) < 0.62 && r > 130;
     // Accents (bows, pads) are dyed red felt: any strongly coloured pixel takes the new colour.
     const L = lum(r, gg, b);
@@ -333,7 +416,7 @@ function recolour(img: HTMLImageElement, target: string, kind: Kind, dark = 1, a
     const dyed = kind === 'accent' ? sat > 0.45 && mx > 90
       : kind === 'hair' ? L < 140 && sat < 0.5
       : kind === 'skin' ? warm && sat > 0.2 && L > 45
-      : warm && !brass && sat > 0.28;
+      : warm && !brass && !tongue && sat > 0.28;
     if (deep && dyed && L < DEEP_L) {
       const k = Math.min(1.5, (L / 68) ** 2.2); // falls off fast, so outlines stay dark brown
       if (L < 42) { p[i] = r * dark; p[i + 1] = gg * dark; p[i + 2] = b * dark; continue; }
@@ -491,6 +574,172 @@ function poseWorld(rig: Rig, ph: number, mode: PuppetMode, k: number, root: Vec,
   return world;
 }
 
+// ---------- hair laid along the crest ----------
+/** `n + 1` evenly spaced points on a smooth line through `pts`, each with its unit direction, plus the length. */
+function smoothLine(pts: Vec[], n: number, span = 3): { p: Vec[]; t: Vec[]; len: number } {
+  const at = (i: number) => pts[Math.max(0, Math.min(pts.length - 1, i))];
+  const dense: Vec[] = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+    for (let j = 0; j < 12; j++) {
+      const u = j / 12;
+      const f = (q: 0 | 1) => 0.5 * (2 * b[q] + (c[q] - a[q]) * u + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * u * u + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * u * u * u);
+      dense.push([f(0), f(1)]);
+    }
+  }
+  dense.push(pts[pts.length - 1]);
+  const run = [0];
+  for (let i = 1; i < dense.length; i++) run.push(run[i - 1] + Math.hypot(dense[i][0] - dense[i - 1][0], dense[i][1] - dense[i - 1][1]));
+  const len = run[run.length - 1];
+  const p: Vec[] = [];
+  for (let i = 0, j = 0; i <= n; i++) {
+    const want = (len * i) / n;
+    while (j < dense.length - 2 && run[j + 1] < want) j++;
+    const u = (want - run[j]) / (run[j + 1] - run[j] || 1);
+    p.push([dense[j][0] + (dense[j + 1][0] - dense[j][0]) * u, dense[j][1] + (dense[j + 1][1] - dense[j][1]) * u]);
+  }
+  // Directions are taken over a wide span, so the hair fans out evenly round bends.
+  const t = p.map((_, i): Vec => { const a = p[Math.max(0, i - span)], b = p[Math.min(n, i + span)]; const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; });
+  return { p, t, len };
+}
+
+/** Draws one triangle of the art onto a triangle of the canvas. */
+function drawTri(g: CanvasRenderingContext2D, src: Src, s: [Vec, Vec, Vec], d: [Vec, Vec, Vec]): void {
+  const [[x0, y0], [x1, y1], [x2, y2]] = s;
+  const det = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
+  if (!det) return;
+  const f = (q: 0 | 1): Vec => [((d[1][q] - d[0][q]) * (y2 - y0) - (d[2][q] - d[0][q]) * (y1 - y0)) / det, ((d[2][q] - d[0][q]) * (x1 - x0) - (d[1][q] - d[0][q]) * (x2 - x0)) / det];
+  const [a, c] = f(0), [b, e] = f(1);
+  // Grown a little from its middle, evenly on every side, so no seams show between triangles.
+  const e0 = Math.hypot(d[1][0] - d[2][0], d[1][1] - d[2][1]), e1 = Math.hypot(d[0][0] - d[2][0], d[0][1] - d[2][1]), e2 = Math.hypot(d[0][0] - d[1][0], d[0][1] - d[1][1]);
+  const per = e0 + e1 + e2;
+  const area = Math.abs((d[1][0] - d[0][0]) * (d[2][1] - d[0][1]) - (d[2][0] - d[0][0]) * (d[1][1] - d[0][1])) / 2;
+  if (area < 0.05) return;
+  const cx = (e0 * d[0][0] + e1 * d[1][0] + e2 * d[2][0]) / per, cy = (e0 * d[0][1] + e1 * d[1][1] + e2 * d[2][1]) / per;
+  const up = Math.min(3, 1 + (1.1 * per) / (2 * area));
+  g.save();
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.beginPath();
+  for (const [x, y] of d) g.lineTo(cx + (x - cx) * up, cy + (y - cy) * up);
+  g.clip();
+  g.setTransform(a, b, c, e, d[0][0] - a * x0 - c * y0, d[0][1] - b * x0 - e * y0);
+  g.drawImage(src, 0, 0);
+  g.restore();
+}
+
+/** Lays hair art along its line on the horse. `sway` tips it back and forth (degrees), `k` is the canvas scale. */
+function layHair(g: CanvasRenderingContext2D, src: Src, h: Crest, world: Map<string, M>, sway: number, k: number): void {
+  const all = h.line.map(({ on, p }) => { const m = world.get(on)!; return { on, at: [m[0] * p[0] + m[2] * p[1] + m[4], m[1] * p[0] + m[3] * p[1] + m[5]] as Vec }; });
+  // A foal's big head covers the top of the neck: skip neck points the skull has already passed.
+  const nape = all.filter((q) => q.on === 'head').pop()!.at, end = all[all.length - 1].at;
+  const line = all.filter((q) => q.on === 'head' || (q.at[0] - nape[0]) * (end[0] - nape[0]) + (q.at[1] - nape[1]) * (end[1] - nape[1]) > 0.06 * ((end[0] - nape[0]) ** 2 + (end[1] - nape[1]) ** 2)).map((q) => q.at);
+  const m = world.get(h.line[0].on)!;
+  const side = m[0] * m[3] - m[1] * m[2] < 0 ? -1 : 1; // the horse is flipped to face right
+  const grow = (Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) / (0.92 * k)); // foals: bigger head, bigger hair
+  const size = (h.tall * k * grow) / HALF;
+  if (h.beads) {
+    const { at, r, n } = h.beads;
+    const L = smoothLine(line, n - 1);
+    for (let i = n - 1; i >= 0; i--) {
+      const [cx, cy] = at[i % at.length];
+      g.save();
+      g.setTransform(size * side, 0, 0, size, L.p[i][0], L.p[i][1]);
+      g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.clip();
+      g.drawImage(src, -cx, -cy);
+      g.restore();
+    }
+    return;
+  }
+  const N = 26, V = 3;
+  // Hanging hair falls straight down, but goes half way with the neck when the head drops, so it stays off the face.
+  const nk = world.get('neck')!;
+  const nl = Math.hypot(nk[2], nk[3]) || 1;
+  const ux = -nk[2] / nl + side * 0.12, uy = -nk[3] / nl - 1;
+  const up: Vec = [ux / Math.hypot(ux, uy), uy / Math.hypot(ux, uy)];
+  const A = smoothLine(h.root, N);
+  const B = smoothLine(line, N, 8);
+  const tip = ((sway + (h.lean ?? 0)) * Math.PI / 180) * side;
+  const s: Vec[][] = [], d: Vec[][] = [];
+  for (let i = 0; i <= N; i++) {
+    const [ax, ay] = A.t[i], [bx, by] = B.t[i];
+    // "Out" from the line: up and away from the horse, or for hanging hair straight up (so "inside" is down).
+    const ao: Vec = h.hang ? [0, -1] : [ay, -ax];
+    let bo: Vec = [by * side, -bx * side];
+    if (h.hang) { bo = up; }
+    const c = Math.cos(tip * (h.hang ? 0.5 : 1)), q = Math.sin(tip * (h.hang ? 0.5 : 1));
+    bo = [bo[0] * c - bo[1] * q, bo[0] * q + bo[1] * c];
+    s.push([]); d.push([]);
+    for (let j = 0; j <= V; j++) {
+      const v = -h.inn + ((h.out + h.inn) * j) / V;
+      s[i].push([A.p[i][0] + ao[0] * v, A.p[i][1] + ao[1] * v]);
+      d[i].push([B.p[i][0] + bo[0] * v * size, B.p[i][1] + bo[1] * v * size]);
+    }
+  }
+  for (let i = N - 1; i >= 0; i--) for (let j = 0; j < V; j++) {
+    drawTri(g, src, [s[i][j], s[i + 1][j], s[i][j + 1]], [d[i][j], d[i + 1][j], d[i][j + 1]]);
+    drawTri(g, src, [s[i + 1][j], s[i + 1][j + 1], s[i][j + 1]], [d[i + 1][j], d[i + 1][j + 1], d[i][j + 1]]);
+  }
+}
+
+const LOC_KINDS = 5; // ropes side by side on the sheet
+/** Hangs a set of locs. `ph` is the point in the stride, so they swing and trail at a run. */
+function hangLocs(g: CanvasRenderingContext2D, src: Src, h: Locs, world: Map<string, M>, k: number, sway: number, mode: PuppetMode, ph: number): void {
+  const place = (on: string, p: Vec): Vec => { const m = world.get(on)!; return [m[0] * p[0] + m[2] * p[1] + m[4], m[1] * p[0] + m[3] * p[1] + m[5]]; };
+  const L = smoothLine(h.line.map((q) => place(q.on, q.p)), h.n - 1, 2);
+  const m0 = world.get(h.line[0].on)!;
+  const side = m0[0] * m0[3] - m0[1] * m0[2] < 0 ? -1 : 1;
+  const w = src instanceof HTMLImageElement ? src.naturalWidth : src.width;
+  const H = src instanceof HTMLImageElement ? src.naturalHeight : src.height;
+  const cw = w / LOC_KINDS;
+  const lerp = (a: number[], t: number) => { const x = t * (a.length - 1); const i = Math.min(a.length - 2, Math.floor(x)); return a[i] + (a[i + 1] - a[i]) * (x - i); };
+  // Angle of a piece's own "down" from straight down, as it is turned (0 when standing).
+  const turned = (on: string, rest: number) => { const m = world.get(on); return !m ? 0 : Math.atan2(-m[2] * side, m[3]) - rest * Math.PI / 180; };
+  const turn = { head: turned('head', 0), neck: turned('neck', -6), body: 0, chest: 0 };
+  const trail = (mode === 'gallop' ? 26 : mode === 'walk' ? 5 : 0) * (h.trail ?? 1);
+  const rng = makeRng(41);
+  const all = L.p.map((p, i) => {
+    const t = i / (h.n - 1);
+    return { p, i, t, kind: (i * 2 + (i % 3 === 0 ? 1 : 0)) % LOC_KINDS, len: lerp(h.long, t) * (0.74 + rng() * 0.42), wide: h.wide * (0.8 + rng() * 0.34), off: (rng() - 0.5) * 9, beat: rng() * 1.6, up: rng() };
+  });
+  // Every other loc hangs behind, so they overlap like real ones.
+  for (const pass of [1, 0]) for (const q of all) {
+    if (q.i % 2 !== pass) continue;
+    const [tx, ty] = L.t[q.i];
+    const out: Vec = [ty * side, -tx * side];
+    const lift = (h.proud * (0.7 + 0.6 * q.up) + (pass ? 5 : 0)) * k;
+    const on = q.t < 0.25 && h.line[0].on === 'head' ? 'head' : h.line[Math.round(q.t * (h.line.length - 1))].on;
+    const lean = turn[on] * (h.follow[0] + (h.follow[1] - h.follow[0]) * q.t);
+    const slant = h.slant ? h.slant[0] + (h.slant[1] - h.slant[0]) * q.t : 0;
+    const S = 18;
+    const cut = (j: number) => (j / S) ** 1.45; // short pieces at the root, where it bends most
+    const hook = h.hook * Math.min(1, 0.25 + q.t * 5) * (0.75 + 0.5 * q.up);
+    const mid: Vec[] = [[q.p[0] + out[0] * lift, q.p[1] + out[1] * lift]];
+    const len = q.len * k;
+    const dir: Vec[] = [];
+    for (let j = 0; j <= S; j++) {
+      const f = cut(j);
+      // + swings toward the tail.
+      const deg = q.off * (1 - f * 0.6) + slant * (1 - f * 0.35) + trail * (0.25 + f) + sway * (0.3 + 1.4 * f) * Math.cos(q.beat * f) + (trail ? 5 * Math.sin(ph * Math.PI * 4 - f * 2.6 - q.beat) : 0) + 6.5 * Math.sin(f * (4.5 + q.up * 3) + q.beat * 4) * Math.min(1, f * 3) - hook * Math.exp(-((f / 0.085) ** 1.4));
+      const a = deg * Math.PI / 180 - lean;
+      dir.push([Math.sin(a) * side, Math.cos(a)]);
+      const step = j < S ? (cut(j + 1) - f) * len : 0;
+      if (j < S) mid.push([mid[j][0] + dir[j][0] * step, mid[j][1] + dir[j][1] * step]);
+    }
+    // Short slices, each turned to its own angle and overlapping a little, so bends stay smooth.
+    const x0 = q.kind * cw;
+    const sx = (q.wide * k) / cw, sy = len / H;
+    for (let j = 0; j < S; j++) {
+      const y0 = H * cut(j), y1 = H * cut(j + 1);
+      const [dx, dy] = dir[j];
+      const [nx, ny] = dir[j + 1];
+      const lap = Math.min(H * 0.03, 1.5 / sy + (0.3 * q.wide * k * Math.abs(dx * ny - dy * nx)) / sy);
+      const from = Math.max(0, y0 - (j ? lap / 2 : 0)), to = Math.min(H, y1 + lap);
+      g.setTransform(dy * sx, -dx * sx, dx * sy, dy * sy, mid[j][0], mid[j][1]);
+      g.drawImage(src, x0, from, cw, to - from, -cw / 2, from - y0, cw, to - from);
+    }
+  }
+}
+
 function bake(rig: Rig, parts: Map<string, Src>, order: Part[], frames: number, W: number, H: number, mode: PuppetMode, base: number, look: Look = DEFAULT_LOOK, j: Jockey | null = null, extra?: Pose, phase = 0): HTMLCanvasElement[] {
   const { k, root } = rig.fit(W, H, base);
   return Array.from({ length: frames }, (_, f) => {
@@ -498,14 +747,21 @@ function bake(rig: Rig, parts: Map<string, Src>, order: Part[], frames: number, 
     c.width = W; c.height = H;
     const g = c.getContext('2d')!;
     const world = poseWorld(rig, phase + f / frames, mode, k, root, extra);
+    const sway = rig.pose(phase + f / frames, mode).mane ?? 0;
     for (const p of order) {
       if (p.show && !p.show(look, j)) continue;
       const m = world.get(p.id)!;
       g.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
       if (p.paint) { g.save(); p.paint(g); g.restore(); continue; }
       const src = parts.get(p.id)!;
+      if (p.locs) { hangLocs(g, src, p.locs, world, k, sway, mode, phase + f / frames); continue; }
+      if (p.crest) { layHair(g, src, p.crest, world, sway, k); continue; }
       const w = src instanceof HTMLImageElement ? src.naturalWidth : src.width;
       const h = src instanceof HTMLImageElement ? src.naturalHeight : src.height;
+      if (p.clip) {
+        g.save(); g.beginPath(); for (const [x, y] of p.clip) g.lineTo(x / HALF, y / HALF); g.clip();
+        g.drawImage(src, 0, 0, w / HALF, h / HALF); g.restore(); continue;
+      }
       g.drawImage(src, 0, 0, w / HALF, h / HALF);
     }
     return c;
