@@ -15,7 +15,7 @@ const baking = new Set<string>();
 let queue: Promise<unknown> = Promise.resolve();
 
 const keyOf = (def: HorseDef): string => {
-  const s = JSON.stringify([def.coat, def.speckled, wornPattern(def)?.id, def.look, def.color]);
+  const s = JSON.stringify([def.coat, def.marking, def.speckled, wornPattern(def)?.id, def.look, def.color]);
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
   return `b${(h >>> 0).toString(36)}-${s.length}`;
