@@ -112,6 +112,8 @@ function place(): void {
   const centre = (r.l + r.r) / 2;
   // Below the lit thing if it fits, else above; walking keeps to the top, clear of the thumb.
   const y = step.id === 'walk' ? H * 0.22 : r.b + 48 + bh < H ? r.b + 44 : r.t - bh - 16;
+  // A small screen with no room either side of the lit thing: tighten the bubble, and stay that way.
+  if (found && r.b + 48 + bh >= H && r.t - bh - 16 < 40) root.classList.add('tight');
   bubble.style.left = `${Math.min(Math.max(10, centre - bw / 2), W - bw - 10)}px`;
   bubble.style.top = `${Math.min(Math.max(40, y), H - bh - 10)}px`;
   open.frame = requestAnimationFrame(place);

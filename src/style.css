@@ -1463,7 +1463,7 @@ html[lang='ko'] {
 .tour-ring[hidden] { display: none; }
 .tour-bubble { position: fixed; box-sizing: border-box; width: min(300px, calc(100vw - 20px)); padding: 14px 14px 12px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: 16px; box-shadow: 0 5px 0 var(--ink); pointer-events: auto; }
 .tour-bubble p, .tour-lobby p { margin: 0 0 10px; font-weight: 800; font-size: 16px; line-height: 1.35; }
-.tour-bubble p { padding-right: 46px; min-height: 30px; }
+.tour-bubble p { padding-right: 62px; min-height: 30px; }
 .tour-bird canvas { display: block; }
 .tour-bubble .tour-bird { position: absolute; right: -6px; top: -46px; }
 .tour-btns { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
@@ -1493,3 +1493,6 @@ html[lang='ko'] {
 .tour-letter { display: inline-block; animation: tour-wiggle 1.65s ease-in-out infinite; }
 @keyframes tour-wiggle { 0%, 100% { transform: none; } 25% { transform: translateY(-1.5px) rotate(-2.5deg); } 75% { transform: translateY(1px) rotate(2.5deg); } }
 @media (prefers-reduced-motion: reduce) { .tour-letter { animation: none; } }
+.tour.tight .tour-bubble { padding: 8px 12px 6px; }
+.tour.tight .tour-bubble p { margin-bottom: 4px; font-size: 14px; line-height: 1.25; }
+.tour.tight .tour-btns button { min-height: 36px; }
