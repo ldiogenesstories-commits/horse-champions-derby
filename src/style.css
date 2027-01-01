@@ -1486,3 +1486,10 @@ html[lang='ko'] {
 #stage:not(.landscape):has(.hstretch) #infield:has(.plan-mini:not([hidden])) :is(.seg, #tap-track, #tap-close) { display: none; }
 #stage:not(.landscape):has(.hstretch) #tap-lane { pointer-events: auto; translate: 0 calc(100% + 12px); } /* where RAIL and WIDE sat, below the horses */
 #stage:not(.landscape):has(.hstretch.over) #tap-lane { opacity: 0; pointer-events: none; transition: opacity .2s; }
+
+/* Sam's words wiggle (tour/wiggle.ts). */
+.tour-spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.tour-word { display: inline-block; white-space: nowrap; }
+.tour-letter { display: inline-block; animation: tour-wiggle 1.65s ease-in-out infinite; }
+@keyframes tour-wiggle { 0%, 100% { transform: none; } 25% { transform: translateY(-1.5px) rotate(-2.5deg); } 75% { transform: translateY(1px) rotate(2.5deg); } }
+@media (prefers-reduced-motion: reduce) { .tour-letter { animation: none; } }

@@ -3,6 +3,7 @@
 import { getProfile, setTour, type TourState } from '../profile/profile';
 import { track } from '../stats/stats';
 import { birdArt } from './bird';
+import { wiggle } from './wiggle';
 import { LOBBY_LINE, RACE_STEP, STEPS, WALK_BY_TAP, type Step, type StepId } from './steps';
 
 export interface TourHost {
@@ -79,7 +80,7 @@ function show(step: Step, done?: () => void): void {
     <div class="tour-bubble" role="dialog" aria-live="polite"><span class="tour-bird"></span><p></p>
       <div class="tour-btns"><button type="button" class="tour-skip">Skip</button>${step.button === 'Next' ? '<button type="button" class="tour-next">Next</button>' : step.button === 'Got it' ? '<button type="button" class="tour-next">Got it</button>' : ''}</div></div>`;
   root.querySelector('.tour-bird')!.append(birdArt());
-  root.querySelector('p')!.textContent = tapping ? WALK_BY_TAP : step.line;
+  wiggle(root.querySelector('p')!, tapping ? WALK_BY_TAP : step.line);
   root.querySelector('.tour-skip')!.addEventListener('click', () => { skip(step.id); close(); });
   root.querySelector('.tour-next')?.addEventListener('click', finish);
   open = { step, root, done, touched: false, frame: 0 };
@@ -128,7 +129,7 @@ function lobbyTip(): void {
   tip.className = 'card tour-lobby';
   tip.innerHTML = `<span class="tour-bird"></span><p></p><div class="tour-btns"><button type="button" class="tour-skip">Skip</button><button type="button" class="tour-next">Close</button></div>`;
   tip.querySelector('.tour-bird')!.append(birdArt());
-  tip.querySelector('p')!.textContent = LOBBY_LINE;
+  wiggle(tip.querySelector('p')!, LOBBY_LINE);
   tip.querySelector('.tour-skip')!.addEventListener('click', () => { skip('lobby'); tip.remove(); });
   tip.querySelector('.tour-next')!.addEventListener('click', () => { track('tour_step', { step: 'lobby', action: 'done' }); tip.remove(); });
   members.before(tip);
