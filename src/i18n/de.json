@@ -1818,5 +1818,15 @@
  "Got it": "Alles klar",
  "🐦 Replay bird tour": "🐦 Vogel-Rundgang wiederholen",
  "Your foal has to grow up before it can race. This device can still be the big screen.": "Dein Fohlen muss erst groß werden, bevor es Rennen läuft. Dieses Gerät kann trotzdem der große Bildschirm sein.",
- "Spend Horse Dollars on ribbon colors, saddle pads, silks patterns, barn decor and ranch upgrades.": "Gib Horse Dollars für Schleifenfarben, Satteldecken, Rennfarben und Stalldeko aus. Auch für Ausbauten der Ranch."
+ "Spend Horse Dollars on ribbon colors, saddle pads, silks patterns, barn decor and ranch upgrades.": "Gib Horse Dollars für Schleifenfarben, Satteldecken, Rennfarben und Stalldeko aus. Auch für Ausbauten der Ranch.",
+ "game/planTap:Lead": "Führen",
+ "game/planTap:Chase": "Jagen",
+ "game/planTap:Middle": "Mitte",
+ "game/planTap:Hang back": "Hinten",
+ "game/planTap:Early": "Früh",
+ "game/planTap:Late": "Spät",
+ "game/planTap:Protect": "Halten",
+ "game/planTap:Dig in": "Kämpfen",
+ "game/planTap:Rail": "Innen",
+ "game/planTap:Wide": "Außen"
 }

@@ -96,6 +96,7 @@ import { CAREER_WEEKS, DECLINE_EVERY, FORM_LABEL, MAX_DECLINE, PAST_PEAK_GAIN, P
 import { qrSVG } from './career/career';
 import { runGrowingUp, seenGrowingUp } from './career/growingUp';
 import { initTour, raceTip, tourOpen, tourPending } from './tour/tour';
+import { initPlanTap, renderPlanTap } from './game/planTap';
 import { GRADE_GAIN, TREATS, type TreatId } from './training/grades';
 import { FOODS, TASTE, tasteLine, tastesFor, TRAINING_FOODS, weeklyBoard, type FoodId, type Taste } from './career/feeds';
 
@@ -354,6 +355,7 @@ function setLaneButtons(lane: LanePref): void {
   $('btn-rail').setAttribute('aria-pressed', String(lane === 'rail'));
   $('btn-wide').classList.toggle('on', lane === 'wide');
   $('btn-wide').setAttribute('aria-pressed', String(lane === 'wide'));
+  renderPlanTap();
 }
 
 // ---------- Race ----------
@@ -750,6 +752,7 @@ const hooks = {
     $('rt-phase').textContent = laps > 1 ? `Lap ${lap} of ${laps} · ${phaseText}` : `${phaseText} · ${pct}%`;
     $('pm-track').classList.toggle('now', p.phase === 'track' || p.phase === 'start');
     $('pm-close').classList.toggle('now', p.phase === 'close');
+    renderPlanTap();
     if (!secret) tickNarration(r);
   },
   onFinish(r: Race) {
@@ -1018,6 +1021,7 @@ $('to-paddock').addEventListener('click', () => {
 });
 for (const b of document.querySelectorAll<HTMLButtonElement>('.greet[data-g]')) b.addEventListener('click', () => greet(b.dataset.g as Greeting));
 
+initPlanTap();
 $('pm-track').addEventListener('change', (e) => myInput({ track: (e.target as HTMLSelectElement).value as TrackPlan }));
 $('pm-close').addEventListener('change', (e) => myInput({ close: (e.target as HTMLSelectElement).value as ClosePlan }));
 $('btn-rail').addEventListener('click', () => { plan.lane = 'rail'; setLaneButtons('rail'); myInput({ lanePref: 'rail' }); });

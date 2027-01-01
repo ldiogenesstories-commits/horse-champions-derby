@@ -1818,5 +1818,15 @@
  "Got it": "わかった",
  "🐦 Replay bird tour": "🐦 鳥の案内をもう一度",
  "Your foal has to grow up before it can race. This device can still be the big screen.": "子馬は大きくなるまでレースに出られないよ。この端末は大画面として使えます。",
- "Spend Horse Dollars on ribbon colors, saddle pads, silks patterns, barn decor and ranch upgrades.": "Horse Dollarsで、リボンの色、鞍下ゼッケン、勝負服の柄、厩舎の飾りが買えます。牧場の設備も買えます。"
+ "Spend Horse Dollars on ribbon colors, saddle pads, silks patterns, barn decor and ranch upgrades.": "Horse Dollarsで、リボンの色、鞍下ゼッケン、勝負服の柄、厩舎の飾りが買えます。牧場の設備も買えます。",
+ "game/planTap:Lead": "先頭へ",
+ "game/planTap:Chase": "追走",
+ "game/planTap:Middle": "中団",
+ "game/planTap:Hang back": "後方",
+ "game/planTap:Early": "早め",
+ "game/planTap:Late": "遅め",
+ "game/planTap:Protect": "逃げ切り",
+ "game/planTap:Dig in": "根性",
+ "game/planTap:Rail": "内",
+ "game/planTap:Wide": "外"
 }

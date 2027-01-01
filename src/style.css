@@ -1471,3 +1471,18 @@ html[lang='ko'] {
 .tour-skip { background: none; border: 0; text-decoration: underline; }
 .tour-next { margin-left: auto; background: #FFD23F; border: 3px solid var(--ink); box-shadow: 0 3px 0 var(--ink); }
 .tour-lobby .tour-bird { float: right; margin: -4px -4px 0 8px; }
+
+/* Auto jockey, phone held upright (game/planTap.ts): three tap buttons stand in for the menus and RAIL / WIDE. */
+.plan-tap { display: none; gap: 8px; }
+.plan-tap button { font: inherit; font-weight: 900; font-size: 14px; line-height: 1.15; min-height: 44px; min-width: 0; padding: 4px 2px; border: 2px solid var(--paper); border-radius: 12px; background: var(--turf-dark); color: var(--paper); cursor: pointer; touch-action: manipulation; overflow-wrap: anywhere; }
+.plan-tap small { display: block; font-size: 10px; opacity: .75; text-transform: uppercase; }
+.plan-tap b { display: block; }
+.plan-tap button.now { background: var(--flash); border-color: var(--ink); color: var(--ink); }
+#stage:not(.landscape) .plan-mini, #stage:not(.landscape) #lane-controls { display: none; }
+#stage:not(.landscape) .plan-mini:not([hidden]) ~ .plan-tap { display: grid; }
+#stage:not(.landscape) .plan-mini:not([hidden]) ~ #lane-hint { display: none; }
+/* The home stretch is drawn over the middle of the track: only the lane button stays on top of it. */
+#stage:not(.landscape):has(.hstretch) #infield:has(.plan-mini:not([hidden])) { z-index: 9; justify-content: flex-end; pointer-events: none; }
+#stage:not(.landscape):has(.hstretch) #infield:has(.plan-mini:not([hidden])) :is(.seg, #tap-track, #tap-close) { display: none; }
+#stage:not(.landscape):has(.hstretch) #tap-lane { pointer-events: auto; translate: 0 calc(100% + 12px); } /* where RAIL and WIDE sat, below the horses */
+#stage:not(.landscape):has(.hstretch.over) #tap-lane { opacity: 0; pointer-events: none; transition: opacity .2s; }

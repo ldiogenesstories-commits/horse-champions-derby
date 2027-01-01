@@ -1868,5 +1868,15 @@
  "Got it": "알겠어요",
  "🐦 Replay bird tour": "🐦 새 안내 다시 보기",
  "Your foal has to grow up before it can race. This device can still be the big screen.": "망아지는 다 자라야 경주할 수 있어요. 이 기기는 큰 화면으로 쓸 수 있어요.",
- "Spend Horse Dollars on ribbon colors, saddle pads, silks patterns, barn decor and ranch upgrades.": "Horse Dollars로 리본 색, 안장 패드, 승부복 무늬, 헛간 장식을 사세요. 목장 시설도 살 수 있어요."
+ "Spend Horse Dollars on ribbon colors, saddle pads, silks patterns, barn decor and ranch upgrades.": "Horse Dollars로 리본 색, 안장 패드, 승부복 무늬, 헛간 장식을 사세요. 목장 시설도 살 수 있어요.",
+ "game/planTap:Lead": "선두",
+ "game/planTap:Chase": "추격",
+ "game/planTap:Middle": "중간",
+ "game/planTap:Hang back": "후방",
+ "game/planTap:Early": "일찍",
+ "game/planTap:Late": "늦게",
+ "game/planTap:Protect": "지키기",
+ "game/planTap:Dig in": "버티기",
+ "game/planTap:Rail": "안쪽",
+ "game/planTap:Wide": "바깥"
 }

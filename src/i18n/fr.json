@@ -1818,5 +1818,15 @@
  "Got it": "Compris",
  "🐦 Replay bird tour": "🐦 Revoir la visite de l'oiseau",
  "Your foal has to grow up before it can race. This device can still be the big screen.": "Ton poulain doit grandir avant de courir. Cet appareil peut quand même servir de grand écran.",
- "Spend Horse Dollars on ribbon colors, saddle pads, silks patterns, barn decor and ranch upgrades.": "Dépense tes Horse Dollars en couleurs de rubans, tapis de selle, motifs de casaque et décorations d'écurie. Et aussi pour améliorer le ranch."
+ "Spend Horse Dollars on ribbon colors, saddle pads, silks patterns, barn decor and ranch upgrades.": "Dépense tes Horse Dollars en couleurs de rubans, tapis de selle, motifs de casaque et décorations d'écurie. Et aussi pour améliorer le ranch.",
+ "game/planTap:Lead": "En tête",
+ "game/planTap:Chase": "Suivre",
+ "game/planTap:Middle": "Milieu",
+ "game/planTap:Hang back": "Attendre",
+ "game/planTap:Early": "Tôt",
+ "game/planTap:Late": "Tard",
+ "game/planTap:Protect": "Protéger",
+ "game/planTap:Dig in": "À fond",
+ "game/planTap:Rail": "Corde",
+ "game/planTap:Wide": "Large"
 }
