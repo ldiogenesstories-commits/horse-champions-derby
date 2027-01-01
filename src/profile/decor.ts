@@ -34,8 +34,13 @@ const PIECES: Record<string, string> = {
 const ORDER = ['rug', 'flowers', 'trophy', 'sign', 'lantern', 'bunting'];
 
 export function decorSVG(owned: string[]): string {
-  const parts = ORDER.filter((k) => owned.includes(k)).map((k) => PIECES[k]).join('');
-  return parts ? `<svg class="st-decor" viewBox="0 0 400 230" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${parts}</svg>` : '';
+  const layer = (keys: string[], align: string, left = 0): string => {
+    const parts = keys.filter((k) => owned.includes(k)).map((k) => PIECES[k]).join('');
+    return parts ? `<svg class="st-decor" viewBox="${left} 0 400 230" preserveAspectRatio="${align} slice" aria-hidden="true">${parts}</svg>` : '';
+  };
+  // The lantern and trophy shelf hang by the side edges, so each stays with its edge when a narrow screen crops the sides.
+  return layer(ORDER.filter((k) => k !== 'trophy' && k !== 'lantern' && k !== 'bunting'), 'xMidYMid')
+    + layer(['lantern'], 'xMinYMid', 36) + layer(['trophy'], 'xMaxYMid') + layer(['bunting'], 'xMidYMid');
 }
 
 /** A small preview tile for the Shop. */
