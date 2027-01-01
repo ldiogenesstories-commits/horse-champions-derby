@@ -1464,7 +1464,7 @@ html[lang='ko'] {
 .tour-bubble { position: fixed; box-sizing: border-box; width: min(300px, calc(100vw - 20px)); padding: 14px 14px 12px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: 16px; box-shadow: 0 5px 0 var(--ink); pointer-events: auto; }
 .tour-bubble p, .tour-lobby p { margin: 0 0 10px; font-weight: 800; font-size: 16px; line-height: 1.35; }
 .tour-bubble p { padding-right: 46px; min-height: 30px; }
-.tour-bird svg { display: block; width: 72px; height: 56px; }
+.tour-bird img { display: block; width: 80px; height: auto; }
 .tour-bubble .tour-bird { position: absolute; right: -4px; top: -34px; }
 .tour-btns { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .tour-btns button { font: inherit; font-weight: 900; min-height: 44px; padding: 6px 18px; border-radius: 999px; cursor: pointer; color: var(--ink); }
