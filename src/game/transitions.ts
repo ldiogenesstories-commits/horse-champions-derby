@@ -1,13 +1,16 @@
-// Scene transitions: a puppet-stage curtain (three styles that take turns) and a
+// Scene transitions: a felt puppet-stage curtain (see curtain/curtain.ts) and a
 // "nature springs up" wipe for walking out of the barn onto the ranch.
 // Each one covers the screen, calls `swap()` while fully covered, then uncovers.
 
+import { CLOSED, curtainReady, drawCurtain, END, hangCurtain, loadCurtain, OPENS, playCurtain } from './curtain/curtain';
+import logoSrc from './logo.webp';
 import { crowdRoar, curtainSwish, finishHit, logoChime, naturePops } from './sfx';
 
 export type TransitionKind = 'curtain' | 'nature';
 
-const CURTAINS = ['split', 'drop', 'swag'] as const;
-let nextCurtain = 0;
+// Get the curtain ready early, so the first one starts on time.
+void loadCurtain();
+
 let busy = false;
 let current: Promise<void> = Promise.resolve();
 /** Resolves when the transition that's playing (if any) has fully uncovered the screen. */
@@ -18,20 +21,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const run = (el: Element, frames: Keyframe[], opts: KeyframeAnimationOptions) =>
   el.animate(frames, { fill: 'forwards', ...opts }).finished.catch(() => undefined);
 
-export const LOGO = `
-<div class="tx-logo">
-  <svg viewBox="0 0 120 110" aria-hidden="true">
-    <path d="M24 96 C6 70 8 30 34 14 C48 5 72 5 86 14 C112 30 114 70 96 96"
-      fill="none" stroke="#2B2118" stroke-width="30" stroke-linecap="round"/>
-    <path d="M24 96 C6 70 8 30 34 14 C48 5 72 5 86 14 C112 30 114 70 96 96"
-      fill="none" stroke="#E2A93B" stroke-width="22" stroke-linecap="round"/>
-    <g fill="#2B2118">
-      <circle cx="20" cy="74" r="3"/><circle cx="17" cy="52" r="3"/><circle cx="26" cy="32" r="3"/><circle cx="44" cy="19" r="3"/>
-      <circle cx="100" cy="74" r="3"/><circle cx="103" cy="52" r="3"/><circle cx="94" cy="32" r="3"/><circle cx="76" cy="19" r="3"/>
-    </g>
-  </svg>
-  <b>Horse Champions</b><span>Derby</span>
-</div>`;
+export const LOGO = `<div class="tx-logo"><img src="${logoSrc}" alt="Horse Champions Derby" draggable="false"></div>`;
 
 /** Cover the screen, run `swap` while hidden, then reveal. Ignored if one is already playing. */
 export function playTransition(kind: TransitionKind, swap: () => void): Promise<void> {
@@ -54,9 +44,7 @@ async function playIt(kind: TransitionKind, swap: () => void): Promise<void> {
     } else if (kind === 'nature') {
       await nature(root, swap);
     } else {
-      const style = CURTAINS[nextCurtain];
-      nextCurtain = (nextCurtain + 1) % CURTAINS.length;
-      await curtain(root, style, swap);
+      await curtain(root, swap);
     }
   } finally {
     root.remove();
@@ -64,82 +52,80 @@ async function playIt(kind: TransitionKind, swap: () => void): Promise<void> {
   }
 }
 
-/** Drop the curtain and leave it shut, for a page reload (a new language). */
+/** Close the curtain and leave it shut, for a page reload (a new language). */
 export async function shutCurtain(): Promise<void> {
   busy = true;
-  const root = mk(document.body, 'tx tx-curtain tx-drop');
-  const panel = mk(root, 'tx-panel tx-full');
-  if (reduced()) { panel.style.transform = 'none'; await run(root, [{ opacity: 0 }, { opacity: 1 }], { duration: 180 }); return; }
-  curtainSwish();
-  await run(panel, [{ transform: 'translateY(calc(-100% - 40px))' }, { transform: 'translateY(0)' }], { duration: 420, easing: 'cubic-bezier(.55,0,.35,1)' });
+  const root = mk(document.body, 'tx');
+  if (reduced()) { root.classList.add('tx-fade'); await run(root, [{ opacity: 0 }, { opacity: 1 }], { duration: 180 }); return; }
+  await close(root);
 }
 
-/** After that reload: start with the curtain shut, show the logo, then raise it. */
+/** After that reload: start with the curtain shut, show the logo, then open it. */
 export function raiseCurtain(): Promise<void> {
   busy = true;
-  const root = mk(document.body, 'tx tx-curtain tx-drop');
-  const panel = mk(root, 'tx-panel tx-full');
-  panel.style.transform = 'none';
+  const root = mk(document.body, 'tx');
   root.insertAdjacentHTML('beforeend', LOGO);
-  document.documentElement.classList.remove('lang-swap');
   current = (async () => {
     try {
-      if (reduced()) { await wait(150); await run(root, [{ opacity: 1 }, { opacity: 0 }], { duration: 180 }); return; }
+      if (reduced()) {
+        root.classList.add('tx-fade');
+        document.documentElement.classList.remove('lang-swap');
+        await wait(150);
+        await run(root, [{ opacity: 1 }, { opacity: 0 }], { duration: 180 });
+        return;
+      }
+      // index.html keeps the screen covered until the curtain is hanging.
+      const felt = await curtainReady(1500);
+      if (felt) hangCurtain(root, OPENS); else mkPanels(root).forEach((p) => { p.style.transform = 'none'; });
       const logo = root.querySelector('.tx-logo')!;
+      root.append(logo); // in front of the cloth
+      document.documentElement.classList.remove('lang-swap');
       await run(logo, [{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 260, easing: 'ease-out' });
       await wait(420);
       await run(logo, [{ opacity: 1 }, { opacity: 0, transform: 'scale(.9)' }], { duration: 160 });
-      curtainSwish(true);
-      await run(panel, [{ transform: 'translateY(0)' }, { transform: 'translateY(calc(-100% - 40px))' }], { duration: 600, easing: 'cubic-bezier(.55,0,.35,1)' });
-    } finally { root.remove(); busy = false; }
+      await open(root, felt);
+    } finally { root.remove(); busy = false; document.documentElement.classList.remove('lang-swap'); }
   })();
   return current;
 }
 
-async function curtain(root: HTMLElement, style: (typeof CURTAINS)[number], swap: () => void): Promise<void> {
-  root.classList.add('tx-curtain', `tx-${style}`);
-  const panels = style === 'split'
-    ? [mk(root, 'tx-panel tx-left'), mk(root, 'tx-panel tx-right')]
-    : [mk(root, 'tx-panel tx-full')];
+async function curtain(root: HTMLElement, swap: () => void): Promise<void> {
+  const felt = await close(root);
   root.insertAdjacentHTML('beforeend', LOGO);
   const logo = root.querySelector('.tx-logo')!;
-  const ease = 'cubic-bezier(.55,0,.35,1)';
-
-  // Close.
-  curtainSwish();
-  if (style === 'split') {
-    await Promise.all([
-      run(panels[0], [{ transform: 'translateX(-102%)' }, { transform: 'translateX(2%)', offset: 0.85 }, { transform: 'translateX(0)' }], { duration: 620, easing: ease }),
-      run(panels[1], [{ transform: 'translateX(102%)' }, { transform: 'translateX(-2%)', offset: 0.85 }, { transform: 'translateX(0)' }], { duration: 620, easing: ease }),
-    ]);
-  } else {
-    await run(panels[0], [{ transform: 'translateY(calc(-100% - 40px))' }, { transform: 'translateY(1.5%)', offset: 0.8 }, { transform: 'translateY(0)' }], { duration: 620, easing: ease });
-  }
 
   // Logo pops while the curtain is shut; swap the scene behind it.
   logoChime();
-  run(logo, [{ opacity: 0, transform: 'scale(.6) rotate(-6deg)' }, { opacity: 1, transform: 'scale(1.08) rotate(2deg)', offset: 0.7 }, { opacity: 1, transform: 'scale(1) rotate(0)' }], { duration: 320, easing: 'ease-out' });
+  void run(logo, [{ opacity: 0, transform: 'scale(.6) rotate(-6deg)' }, { opacity: 1, transform: 'scale(1.08) rotate(2deg)', offset: 0.7 }, { opacity: 1, transform: 'scale(1) rotate(0)' }], { duration: 300, easing: 'ease-out' });
   swap();
-  await wait(650);
-  await run(logo, [{ opacity: 1 }, { opacity: 0, transform: 'scale(.9)' }], { duration: 160 });
-
-  // Open.
-  curtainSwish(true);
-  if (style === 'split') {
-    await Promise.all([
-      run(panels[0], [{ transform: 'translateX(0)' }, { transform: 'translateX(-102%)' }], { duration: 600, easing: ease }),
-      run(panels[1], [{ transform: 'translateX(0)' }, { transform: 'translateX(102%)' }], { duration: 600, easing: ease }),
-    ]);
-  } else if (style === 'drop') {
-    await run(panels[0], [{ transform: 'translateY(0)' }, { transform: 'translateY(calc(-100% - 40px))' }], { duration: 600, easing: ease });
-  } else {
-    // Swag: gathers upward into scallops, folds bunching as it rises.
-    await run(panels[0], [
-      { transform: 'scaleY(1)', backgroundSize: '64px 100%' },
-      { transform: 'scaleY(0.04)', backgroundSize: '40px 100%' },
-    ], { duration: 700, easing: ease });
-  }
+  // The cloth settles while the logo shows.
+  await (felt ? playCurtain(CLOSED, OPENS - LOGO_OUT) : wait(650));
+  void run(logo, [{ opacity: 1 }, { opacity: 0, transform: 'scale(.9)' }], { duration: LOGO_OUT * 1000 });
+  await (felt ? playCurtain(OPENS - LOGO_OUT, OPENS) : wait(LOGO_OUT * 1000));
+  await open(root, felt);
 }
+const LOGO_OUT = 0.14;
+
+/** Returns whether the felt curtain is hanging (or the plain one, on a device that can't draw it). */
+async function close(root: HTMLElement): Promise<boolean> {
+  const felt = await curtainReady(300);
+  curtainSwish();
+  if (felt) {
+    hangCurtain(root, 0);
+    await playCurtain(0, CLOSED);
+  } else {
+    await Promise.all(mkPanels(root).map((p, i) => run(p, [{ transform: `translateX(${i ? 102 : -102}%)` }, { transform: 'translateX(0)' }], { duration: 620, easing: EASE })));
+  }
+  return felt;
+}
+
+async function open(root: HTMLElement, felt: boolean): Promise<void> {
+  curtainSwish(true);
+  if (felt) { drawCurtain(OPENS); await playCurtain(OPENS, END); return; }
+  await Promise.all([...root.querySelectorAll('.tx-panel')].map((p, i) => run(p, [{ transform: 'translateX(0)' }, { transform: `translateX(${i ? 102 : -102}%)` }], { duration: 600, easing: EASE })));
+}
+const EASE = 'cubic-bezier(.55,0,.35,1)';
+const mkPanels = (root: HTMLElement): HTMLElement[] => [mk(root, 'tx-panel tx-left'), mk(root, 'tx-panel tx-right')];
 
 async function nature(root: HTMLElement, swap: () => void): Promise<void> {
   root.classList.add('tx-nature');
