@@ -16,8 +16,8 @@ export interface Step {
 
 /** Shown in turn, the first unseen one first. The home pair also depends on who is playing (tour.ts). */
 export const STEPS: Step[] = [
-  { id: 'home-new', screen: 'menu', anchor: ['#hm-continue'], line: 'Chirp! Special delivery: you\'re an owner now! Tap here for your first horse.' },
-  { id: 'home-back', screen: 'menu', anchor: ['#hm-continue'], line: 'Chirp! I\'ve added tips to my route. Tap Continue and I\'ll show you!' },
+  { id: 'home-new', screen: 'menu', anchor: ['#hm-continue'], line: 'Chirp! I\'m Sam! Special delivery: you\'re an owner now! Tap here for your first horse.' },
+  { id: 'home-back', screen: 'menu', anchor: ['#hm-continue'], line: 'Chirp! I\'m Sam, and I\'ve added tips to my route. Tap Continue and I\'ll show you!' },
   { id: 'walk', screen: 'ranch', anchor: ['#rn-stick'], line: 'Welcome to your ranch! Drag anywhere to walk your horse.' },
   { id: 'actions', screen: 'ranch', anchor: ['#rn-actions'], line: 'Three actions a week: train, feed, groom or rest!', button: 'Next' },
   { id: 'race-button', screen: 'ranch', anchor: ['#rn-race'], line: 'Ready to run? This is the way!', button: 'Next' },

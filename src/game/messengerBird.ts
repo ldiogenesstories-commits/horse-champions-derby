@@ -35,7 +35,7 @@ const GROUND = 815;
 export const BIRD_LIFT = (GROUND - MID[1]) * K;
 
 /** Start loading every piece, so the first visit doesn't arrive half-drawn. */
-export const loadBird = (): void => (Object.keys(PARTS) as Part[]).forEach((n) => void img(n));
+export const loadBird = (): Promise<unknown> => Promise.all((Object.keys(PARTS) as Part[]).map((n) => img(n).decode().catch(() => undefined)));
 
 // The far wing is the near wing in shadow. Baked once: canvas filters don't work on every phone.
 let dim: HTMLCanvasElement | null = null;

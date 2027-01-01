@@ -1,8 +1,8 @@
-// The messenger bird's tour. The first time a player reaches a screen the view dims, one thing is
+// Sam the messenger bird's tour. The first time a player reaches a screen the view dims, one thing is
 // lit, and the bird says what it is. One tap on Skip ends the whole tour. The steps are in steps.ts.
 import { getProfile, setTour, type TourState } from '../profile/profile';
 import { track } from '../stats/stats';
-import { BIRD_ART } from './bird';
+import { birdArt } from './bird';
 import { LOBBY_LINE, RACE_STEP, STEPS, WALK_BY_TAP, type Step, type StepId } from './steps';
 
 export interface TourHost {
@@ -76,8 +76,9 @@ function show(step: Step, done?: () => void): void {
   const root = document.createElement('div');
   root.className = `tour${walk ? ' free' : ''}`;
   root.innerHTML = `<i class="tour-shade"></i><i class="tour-shade"></i><i class="tour-shade"></i><i class="tour-shade"></i><i class="tour-ring"></i>
-    <div class="tour-bubble" role="dialog" aria-live="polite"><span class="tour-bird">${BIRD_ART}</span><p></p>
+    <div class="tour-bubble" role="dialog" aria-live="polite"><span class="tour-bird"></span><p></p>
       <div class="tour-btns"><button type="button" class="tour-skip">Skip</button>${step.button === 'Next' ? '<button type="button" class="tour-next">Next</button>' : step.button === 'Got it' ? '<button type="button" class="tour-next">Got it</button>' : ''}</div></div>`;
+  root.querySelector('.tour-bird')!.append(birdArt());
   root.querySelector('p')!.textContent = tapping ? WALK_BY_TAP : step.line;
   root.querySelector('.tour-skip')!.addEventListener('click', () => { skip(step.id); close(); });
   root.querySelector('.tour-next')?.addEventListener('click', finish);
@@ -125,7 +126,8 @@ function lobbyTip(): void {
   if (old || !members || here.dataset.tv === '1' || !host!.hasHorse() || !wanted('lobby') || !wanted('race')) return;
   const tip = document.createElement('div');
   tip.className = 'card tour-lobby';
-  tip.innerHTML = `<span class="tour-bird">${BIRD_ART}</span><p></p><div class="tour-btns"><button type="button" class="tour-skip">Skip</button><button type="button" class="tour-next">Close</button></div>`;
+  tip.innerHTML = `<span class="tour-bird"></span><p></p><div class="tour-btns"><button type="button" class="tour-skip">Skip</button><button type="button" class="tour-next">Close</button></div>`;
+  tip.querySelector('.tour-bird')!.append(birdArt());
   tip.querySelector('p')!.textContent = LOBBY_LINE;
   tip.querySelector('.tour-skip')!.addEventListener('click', () => { skip('lobby'); tip.remove(); });
   tip.querySelector('.tour-next')!.addEventListener('click', () => { track('tour_step', { step: 'lobby', action: 'done' }); tip.remove(); });
