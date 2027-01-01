@@ -816,7 +816,7 @@ button.st-nameplate.editable { cursor: pointer; }
 .tx-fade { background: #24402B; }
 .tx-panel {
   position: absolute; top: 0; bottom: 0;
-  /* Racing-green velvet folds with a brass trim along the hem. */
+  /* Plain stand-in for a device that can't draw the felt curtain: green folds with a brass hem. */
   background:
     linear-gradient(to top, #2B2118 0 4px, #E2A93B 4px 16px, #2B2118 16px 19px, transparent 19px),
     repeating-linear-gradient(90deg, #24402B 0, #3E6B48 18%, #4F8A5B 32%, #3E6B48 46%, #24402B 64%);
@@ -826,22 +826,10 @@ button.st-nameplate.editable { cursor: pointer; }
 }
 .tx-left { left: 0; width: 50.5%; border-right: 4px solid #2B2118; transform: translateX(-102%); }
 .tx-right { right: 0; width: 50.5%; border-left: 4px solid #2B2118; transform: translateX(102%); }
-.tx-full { left: 0; right: 0; transform: translateY(calc(-100% - 40px)); }
-.tx-swag .tx-full { transform-origin: top center; }
-/* Scalloped hem for the swag curtain. */
-.tx-swag .tx-full::after {
-  content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 28px;
-  background: radial-gradient(circle at 50% 0, #3E6B48 0 22px, #2B2118 22px 25px, transparent 25px) 0 0 / 50px 28px repeat-x;
-}
-.tx-logo {
-  position: absolute; left: 50%; top: 50%; margin: -95px 0 0 -120px; width: 240px; height: 190px;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; opacity: 0;
-  font-family: var(--display); color: var(--paper); line-height: 1;
-}
-.tx-logo svg { width: 96px; height: 88px; filter: drop-shadow(3px 4px 0 #2B2118); margin-bottom: 8px; }
-.tx-logo b { font-size: 26px; letter-spacing: .5px; -webkit-text-stroke: 1px #2B2118; text-shadow: 2px 3px 0 #2B2118; }
-.tx-logo span { margin-top: 4px; font-size: 40px; font-weight: 900; text-transform: uppercase; letter-spacing: 4px; color: #FFD23F; -webkit-text-stroke: 1.5px #2B2118; text-shadow: 3px 4px 0 #2B2118; }
-.tx-ground { position: absolute; inset: 0; background: #7FB069; clip-path: inset(100% 0 0 0); }
+/* The felt curtain reaches 1px past each edge, so part-pixels never show the scene behind. */
+.tx-felt { position: absolute; inset: -1px; width: calc(100% + 2px); height: calc(100% + 2px); display: block; }
+.tx-logo { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; pointer-events: none; }
+.tx-logo img { display: block; width: auto; height: auto; max-width: min(72vw, 520px); max-height: min(70vh, 560px); }.tx-ground { position: absolute; inset: 0; background: #7FB069; clip-path: inset(100% 0 0 0); }
 .tx-bit { position: absolute; transform: translate(-50%,-100%) scale(0); opacity: 0; line-height: 0; }
 .tx-bit svg { display: block; }
 
@@ -914,12 +902,9 @@ body[data-screen="race"] .snd-btn { top: auto; right: auto; left: 10px; bottom: 
 .intro-gate, .intro-title { position: absolute; inset: 0; display: grid; place-items: center; align-content: center; gap: 36px; cursor: pointer;
   background: radial-gradient(ellipse at 50% 40%, #4F8A5B 0, #3E6B48 38%, #24402B 100%); }
 .intro-title[hidden] { display: none; }
-.intro-title .tx-logo, .intro-gate .tx-logo { position: static; margin: 0 0 22px; width: auto; height: auto; opacity: 1; transform: scale(1.25); }
-.intro-title .tx-logo svg, .intro-gate .tx-logo svg { width: 120px; height: 110px; }
-.intro-title .tx-logo b { font-size: 32px; }
-.intro-title .tx-logo span { font-size: 50px; }
-.intro-title .tx-logo { opacity: 0; }
-.intro-touch { margin: 0; font: 900 18px var(--display, system-ui); letter-spacing: .14em; text-transform: uppercase; color: #FFFBF2; text-shadow: 2px 2px 0 #2B2118; animation: intro-pulse 1.6s ease-in-out infinite; }
+.intro-title .tx-logo, .intro-gate .tx-logo { position: static; opacity: 1; }
+.intro-title .tx-logo img, .intro-gate .tx-logo img { max-width: min(80vw, 480px); max-height: 62vh; }
+.intro-title .tx-logo { opacity: 0; }.intro-touch { margin: 0; font: 900 18px var(--display, system-ui); letter-spacing: .14em; text-transform: uppercase; color: #FFFBF2; text-shadow: 2px 2px 0 #2B2118; animation: intro-pulse 1.6s ease-in-out infinite; }
 .intro-title .intro-touch { opacity: 0; }
 @keyframes intro-pulse { 50% { transform: scale(1.06); } }
 .intro-flash { position: absolute; inset: 0; background: #FFF3C2; opacity: 0; pointer-events: none; }
@@ -944,10 +929,9 @@ body[data-screen="race"] .snd-btn { top: auto; right: auto; left: 10px; bottom: 
 .hm-top { width: 100%; max-width: 760px; display: flex; justify-content: space-between; align-items: center; }
 .hm-icon { font-size: 18px; width: 42px; height: 42px; border-radius: 50%; border: 3px solid var(--ink); background: var(--paper); box-shadow: 2px 3px 0 var(--ink); cursor: pointer; }
 .hm-wallet { display: flex; align-items: center; gap: 6px; padding: 4px 12px 4px 5px; border: 3px solid var(--ink); border-radius: 999px; background: var(--paper); box-shadow: 2px 3px 0 var(--ink); font: 900 17px var(--display); }
-.hm-logo .tx-logo { position: static; margin: 0; width: auto; height: auto; opacity: 1; transform: scale(.9); }
-.hm-logo .tx-logo b { color: var(--paper); }
-.hm-logo { margin-top: -6px; }
-.hm-horse { height: clamp(110px, 24dvh, 220px); display: flex; align-items: flex-end; justify-content: center; margin: -6px 0 -8px; }
+.hm-logo .tx-logo { position: static; opacity: 1; }
+.hm-logo .tx-logo img { max-height: clamp(120px, 25dvh, 230px); }
+.hm-logo { margin-top: -6px; }.hm-horse { height: clamp(110px, 24dvh, 220px); display: flex; align-items: flex-end; justify-content: center; margin: -6px 0 -8px; }
 .hm-horse-c { height: 100%; width: auto; filter: drop-shadow(0 6px 0 rgba(43,33,24,.25)); animation: hm-bob 3.2s ease-in-out infinite; }
 @keyframes hm-bob { 50% { transform: translateY(-3px); } }
 .hm-panel { width: 100%; max-width: 560px; display: grid; gap: 10px; background: rgba(255,251,242,.9); border: 4px solid var(--ink); border-radius: 20px; padding: 12px; box-shadow: 0 6px 0 var(--ink); }
@@ -969,7 +953,7 @@ body[data-screen="race"] .snd-btn { top: auto; right: auto; left: 10px; bottom: 
   .hm-logo { grid-column: 1; grid-row: 2; align-self: start; display: grid; justify-items: center; }
   .hm-horse { grid-column: 1; grid-row: 2; align-self: end; height: 42dvh; }
   .hm-panel { grid-column: 2; grid-row: 2; }
-  .hm-logo .tx-logo { transform: scale(.75); }
+  .hm-logo .tx-logo img { max-height: 40dvh; }
 }
 /* Pages (My Stable, Shop, How to Play, Options) sit on a paper sheet over the meadow. */
 .hm-page { width: 100%; max-width: 640px; background: var(--kraft); border: 4px solid var(--ink); border-radius: 20px; padding: 12px 14px 18px; box-shadow: 0 6px 0 var(--ink); }
