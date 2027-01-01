@@ -521,6 +521,8 @@ export class Ranch {
     critterSound('bird');
   }
   get heraldBusy(): boolean { return !!this.bird; }
+  /** Where your horse is standing. */
+  get at(): { x: number; y: number } { return { x: this.x, y: this.y }; }
 
   private drawBird(g: CanvasRenderingContext2D, t: number, dt: number): void {
     const b = this.bird;

@@ -95,6 +95,8 @@ import { owns } from './profile/profile';
 import { CAREER_WEEKS, DECLINE_EVERY, FORM_LABEL, MAX_DECLINE, PAST_PEAK_GAIN, PEAK_WEEK, arcOf, formOf, trainerTell } from './sim/arc';
 import { qrSVG } from './career/career';
 import { runGrowingUp, seenGrowingUp } from './career/growingUp';
+import { initTour, raceTip, tourOpen, tourPending } from './tour/tour';
+import { initPlanTap, renderPlanTap } from './game/planTap';
 import { GRADE_GAIN, TREATS, type TreatId } from './training/grades';
 import { FOODS, TASTE, tasteLine, tastesFor, TRAINING_FOODS, weeklyBoard, type FoodId, type Taste } from './career/feeds';
 
@@ -353,6 +355,7 @@ function setLaneButtons(lane: LanePref): void {
   $('btn-rail').setAttribute('aria-pressed', String(lane === 'rail'));
   $('btn-wide').classList.toggle('on', lane === 'wide');
   $('btn-wide').setAttribute('aria-pressed', String(lane === 'wide'));
+  renderPlanTap();
 }
 
 // ---------- Race ----------
@@ -593,8 +596,9 @@ function launchRace(narratorSeed: number, roster: StartMsg['roster'] = [], devic
     const night = raceEvent?.id === 'night';
     const art = rideAuto ? null : prepareStride(r, jockey);
     stretchArt = prepareStretch(r, jockey, art, undefined, () => race === r);
-    gate = runGate({
-      host: $('race'), race: r, jockey, auto: rideAuto, night, ready: Promise.all([transitionDone(), art && artReady(art)]).then(() => undefined),
+    const auto = rideAuto;
+    const openGate = (): void => { gate = runGate({
+      host: $('race'), race: r, jockey, auto, night, ready: Promise.all([transitionDone(), art && artReady(art)]).then(() => undefined),
       onBreak: (grade) => {
         lastBreak = grade;
         if (grade) r.playBreak(myHorseId, grade);
@@ -602,7 +606,10 @@ function launchRace(narratorSeed: number, roster: StartMsg['roster'] = [], devic
         raceAmb.start();
       },
       onCut: () => { if (art && race === r) findStride(art, night); },
-    });
+    }); };
+    // The first hand-ridden race: the bird shows HOLD and WHIP before the gate takes the screen.
+    if (auto) openGate();
+    else void transitionDone().then(raceTip).then(() => { if (race === r && $('race').classList.contains('active')) openGate(); });
   }
   if (net) {
     // Family races start hand-ridden (every device agrees); keep your solo preference.
@@ -700,15 +707,18 @@ const hooks = {
       lanes.style.cssText = '';
     } else {
       const ctlH = Math.min(92, l.infield.h * 0.22);
+      // The infield is narrow held upright, so HOLD and WHIP are stacked, each the full width.
+      // They are taller than RAIL and WIDE: a hand rider has no plan menus above them.
+      const rideH = Math.min(150, l.infield.h * 0.46);
       inf.style.left = `${l.infield.x}px`;
       inf.style.top = `${l.infield.y}px`;
       inf.style.width = `${l.infield.w}px`;
       inf.style.height = `${l.infield.h - ctlH - 12}px`;
-      for (const el of [controls, lanes]) {
+      for (const [el, h] of [[controls, rideH], [lanes, ctlH]] as const) {
         el.style.left = `${l.infield.x}px`;
-        el.style.top = `${l.infield.y + l.infield.h - ctlH}px`;
+        el.style.top = `${l.infield.y + l.infield.h - h}px`;
         el.style.width = `${l.infield.w}px`;
-        el.style.height = `${ctlH}px`;
+        el.style.height = `${h}px`;
       }
       for (const btn of ['btn-hold', 'btn-whip', 'btn-rail', 'btn-wide']) {
         const b = $(btn);
@@ -742,6 +752,7 @@ const hooks = {
     $('rt-phase').textContent = laps > 1 ? `Lap ${lap} of ${laps} · ${phaseText}` : `${phaseText} · ${pct}%`;
     $('pm-track').classList.toggle('now', p.phase === 'track' || p.phase === 'start');
     $('pm-close').classList.toggle('now', p.phase === 'close');
+    renderPlanTap();
     if (!secret) tickNarration(r);
   },
   onFinish(r: Race) {
@@ -1010,12 +1021,22 @@ $('to-paddock').addEventListener('click', () => {
 });
 for (const b of document.querySelectorAll<HTMLButtonElement>('.greet[data-g]')) b.addEventListener('click', () => greet(b.dataset.g as Greeting));
 
+initPlanTap();
 $('pm-track').addEventListener('change', (e) => myInput({ track: (e.target as HTMLSelectElement).value as TrackPlan }));
 $('pm-close').addEventListener('change', (e) => myInput({ close: (e.target as HTMLSelectElement).value as ClosePlan }));
 $('btn-rail').addEventListener('click', () => { plan.lane = 'rail'; setLaneButtons('rail'); myInput({ lanePref: 'rail' }); });
 $('btn-wide').addEventListener('click', () => { plan.lane = 'wide'; setLaneButtons('wide'); myInput({ lanePref: 'wide' }); });
 
 // Hold: press and keep holding. Whip: tap.
+// A long label ("SEGURAR", "CRAVACHE") shrinks until it fits its button.
+const fitLabel = new ResizeObserver((entries) => {
+  for (const { target } of entries) {
+    const b = target as HTMLElement;
+    b.style.fontSize = '';
+    if (b.clientWidth && b.scrollWidth > b.clientWidth) b.style.fontSize = `${Math.floor(parseFloat(getComputedStyle(b).fontSize) * (b.clientWidth - 6) / b.scrollWidth)}px`;
+  }
+});
+for (const id of ['btn-hold', 'btn-whip']) fitLabel.observe($(id));
 const holdBtn = $('btn-hold');
 const setHold = (v: boolean) => { holdBtn.classList.toggle('pressed', v); myInput({ hold: v }); };
 holdBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); holdBtn.setPointerCapture(e.pointerId); setHold(true); });
@@ -1181,7 +1202,7 @@ function maybeVet(): void {
   const scr = document.body.dataset.screen;
   if (scr !== 'stable' && scr !== 'ranch') return;
   // Let the after-race greeting, the trough and other scenes finish first.
-  if (growing || hatching || pendingScreen || pendingGreet || ranch?.busy || (ranch?.moment && scr === 'ranch') || !$('rn-greet').hidden || !$('rn-sheet').hidden) { clearTimeout(vetTimer); vetTimer = window.setTimeout(maybeVet, 1200); return; }
+  if (growing || hatching || tourOpen() || pendingScreen || pendingGreet || ranch?.busy || (ranch?.moment && scr === 'ranch') || !$('rn-greet').hidden || !$('rn-sheet').hidden) { clearTimeout(vetTimer); vetTimer = window.setTimeout(maybeVet, 1200); return; }
   void vetVisit().then(renderStable);
 }
 let vetTimer = 0;
@@ -2563,7 +2584,12 @@ let netDone = false;
 let lastSnapMs = 0;
 const handledRooms = new WeakSet<Room>();
 
+/** The active horse is a foal still growing up. */
+const unraised = (): boolean => hasHorse() && !!player.stage && player.stage !== 'racer';
+
 function openFamily(mode: 'family' | 'big' = 'family', joinAsScreen?: string, rejoin?: Rejoin): void {
+  // A foal can't race: finish raising it first. (A TV joining as the big screen needs no horse.)
+  if (mode === 'family' && unraised()) { fromMenu = false; home = 'ranch'; show('stable'); return; }
   lobby?.leave();
   show('family');
   lobby = runLobby($('family-root'), {
@@ -2575,7 +2601,8 @@ function openFamily(mode: 'family' | 'big' = 'family', joinAsScreen?: string, re
     onBack: () => { lobby?.leave(); lobby = null; net = null; if (fromMenu || mode === 'big') { fromMenu = false; show('menu'); } else show('pre'); },
     mode,
     joinAsScreen,
-    canRide: hasHorse(),
+    canRide: hasHorse() && !unraised(),
+    whyNotRide: unraised() ? 'Your foal has to grow up before it can race. This device can still be the big screen.' : undefined,
     rejoin,
     // Horses that could take this one's place in the race: grown, with races left.
     stable: () => summaries(liveSummary())
@@ -2994,6 +3021,7 @@ function heraldFor(): Herald | null {
 function maybeHerald(delay = 2500): void {
   setTimeout(() => {
     if (!ranch || !onRanch() || ranch.moment || ranch.busy || ranch.heraldBusy) return;
+    if (tourPending('ranch')) { maybeHerald(3000); return; } // one bird at a time
     if (heraldDay === day || !$('rn-sheet').hidden || !$('rn-greet').hidden) return;
     const h = heraldFor();
     if (!h) return;
@@ -3395,6 +3423,13 @@ homeMenu = runHome($('menu-root'), {
   },
 });
 initStats();
+initTour({
+  hasHorse,
+  busy: () => growing || hatching || vetting || !!pendingScreen
+    || (onRanch() && (pendingGreet || !!ranch?.busy || !!ranch?.moment || ['rn-greet', 'rn-herald', 'rn-sheet', 'rn-ask', 'rn-abil', 'rn-menu-pop'].some((id) => !$(id).hidden))),
+  tapMode: () => !!ranch?.tapMode,
+  horseAt: () => ranch?.at ?? null,
+});
 // After switching horses the page reloads straight into that horse's stable.
 const nextScreen = takeNextScreen();
 const rejoin = takeRejoin();

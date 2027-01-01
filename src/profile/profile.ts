@@ -40,6 +40,16 @@ export interface Profile {
   bests?: Record<string, PersonalBest>;
   /** Rare coats seen and bred (see coatBook.ts). */
   coats?: CoatLog;
+  /** The messenger bird's tour (see tour/tour.ts). */
+  tour?: TourState;
+}
+export interface TourState {
+  /** Skip was tapped: no more tips. */
+  dismissed?: boolean;
+  /** Steps already shown. */
+  seen?: string[];
+  /** Already had a horse when the tour first ran. */
+  existing?: boolean;
 }
 export interface PersonalBest { time: number; horse: string; on: string }
 export interface StableEntry { id: string; save: string | null }
@@ -92,6 +102,7 @@ export function buyItem(id: string, price: number): boolean {
   changed();
   return true;
 }
+export function setTour(t: TourState): void { profile.tour = t; changed(); }
 export function setCoats(c: CoatLog): void { profile.coats = c; changed(); }
 export function countRace(): void { profile.totalRaces++; changed(); }
 /**
