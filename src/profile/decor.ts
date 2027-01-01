@@ -34,12 +34,13 @@ const PIECES: Record<string, string> = {
 const ORDER = ['rug', 'flowers', 'trophy', 'sign', 'lantern', 'bunting'];
 
 export function decorSVG(owned: string[]): string {
-  const layer = (keys: string[], align: string): string => {
+  const layer = (keys: string[], align: string, left = 0): string => {
     const parts = keys.filter((k) => owned.includes(k)).map((k) => PIECES[k]).join('');
-    return parts ? `<svg class="st-decor" viewBox="0 0 400 230" preserveAspectRatio="${align} slice" aria-hidden="true">${parts}</svg>` : '';
+    return parts ? `<svg class="st-decor" viewBox="${left} 0 400 230" preserveAspectRatio="${align} slice" aria-hidden="true">${parts}</svg>` : '';
   };
-  // The trophy shelf hangs by the right edge, so it stays with that edge when a narrow screen crops the sides.
-  return layer(ORDER.filter((k) => k !== 'trophy'), 'xMidYMid') + layer(['trophy'], 'xMaxYMid');
+  // The lantern and trophy shelf hang by the side edges, so each stays with its edge when a narrow screen crops the sides.
+  return layer(ORDER.filter((k) => k !== 'trophy' && k !== 'lantern' && k !== 'bunting'), 'xMidYMid')
+    + layer(['lantern'], 'xMinYMid', 36) + layer(['trophy'], 'xMaxYMid') + layer(['bunting'], 'xMidYMid');
 }
 
 /** A small preview tile for the Shop. */
