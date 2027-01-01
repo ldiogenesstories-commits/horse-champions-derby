@@ -34,6 +34,8 @@ interface Part {
   /** Pick the image from the rider (male/female heads). */
   srcFor?: (j: Jockey | null) => string;
   far?: boolean;
+  /** A face marking: only drawn on a horse that has it. */
+  marking?: NonNullable<HorseDef['marking']>;
   /** Only drawn when the grooming look calls for it. */
   show?: (l: Look, j: Jockey | null) => boolean;
   /** Hair that bends to follow the skull and the crest of the neck, in every pose. */
@@ -115,6 +117,10 @@ function hairParts(parent: string, prefix: string, set: Record<string, { at: Vec
   }));
 }
 
+/** The face markings, laid over a head, one layer each. */
+const markParts = (head: 'head' | 'f_head', z: number): Part[] => (['blaze', 'star', 'snip'] as const)
+  .map((m) => ({ id: `face_${m}`, src: `${head}_${m}`, parent: 'head', z, marking: m }));
+
 // Side-on rig. Parts are listed parents-first. The horse is cut facing left; it is flipped at the root.
 const SIDE: Part[] = [
   { id: 'hips' },
@@ -144,6 +150,7 @@ const SIDE: Part[] = [
     n: 21, long: [340, 430, 450, 420, 350, 260], wide: 43, proud: 8, hook: 78, follow: [0.7, 0.4] } },
   { id: 'bowMane', src: 'g_bow', parent: 'neck', pivot: [181, 108], at: [262, 128], z: 15.8, s: 0.4, rot: 38, tint: 'accent', show: (l) => l.bow === 'mane' || l.bow === 'both' },
   { id: 'head', src: 'head', parent: 'neck', pivot: [350, 300], at: [69, 91], z: 11, s: 0.92, rot: 6, tint: 'coat' },
+  ...markParts('head', 11.2),
   { id: 'forelock', src: 'g_forelock', parent: 'head', pivot: [60, 40], at: [276, 92], z: 11.4, s: 0.5, rot: 14, flip: true, tint: 'mane', show: (l) => l.forelock === 'braid' },
   ...MASKS.map((m) => ({ id: `mask_${m.id}`, parent: 'head', z: 11.45, show: (l: Look) => l.mask === m.id, paint: (g: CanvasRenderingContext2D) => { g.scale(1 / HALF, 1 / HALF); paintMaskSide(g, m); } }) as Part),
   { id: 'forelockLoose', src: 'g_forelock_loose', parent: 'head', pivot: [30, 126], at: [270, 92], z: 11.4, s: 0.8, rot: 186, tint: 'mane', show: (l) => l.forelock !== 'braid' && l.mane !== 'locs' },
@@ -209,6 +216,7 @@ const FRONT: Part[] = [
   ...hairParts('jHead', 'jf', FRONT_HAIR, 5.5, (h) => FRONT_STAND_IN[h] ?? h),
   { id: 'jCap', src: 'fj_cap', parent: 'jHead', pivot: [195, 270], at: [174, 125], z: 6, s: 0.85, tint: 'cap' },
   { id: 'head', src: 'f_head', parent: 'chest', pivot: [132, 300], at: [205, 260], z: 12, tint: 'coat' },
+  ...markParts('f_head', 12.2),
   { id: 'forelockLocs', src: 'g_locs', parent: 'head', z: 12.4, tint: 'mane', show: (l) => l.forelock !== 'braid' && l.mane === 'locs', locs: {
     line: [{ on: 'head', p: [92, 112] }, { on: 'head', p: [132, 98] }, { on: 'head', p: [174, 112] }], n: 7, long: [130, 200, 140], wide: 35, proud: 2, hook: 0, follow: [1, 1], slant: [-16, 18], trail: 0.1 } },
   ...MASKS.map((m) => ({ id: `mask_${m.id}`, parent: 'head', z: 12.5, show: (l: Look) => l.mask === m.id, paint: (g: CanvasRenderingContext2D) => { g.scale(1 / HALF, 1 / HALF); paintMaskFront(g, m); } }) as Part),
@@ -770,7 +778,7 @@ function bake(rig: Rig, parts: Map<string, Src>, order: Part[], frames: number, 
 
 /** Rider pieces (jockey, boots) and tack only appear when there is a rider. */
 const isTack = (p: Part) => /^(j[A-Z]|boot|saddle)/.test(p.id);
-const orderFor = (parts: Part[], rider: boolean) => drawOrder(parts).filter((p) => rider || !isTack(p));
+const orderFor = (parts: Part[], def: HorseDef, rider: boolean) => drawOrder(parts).filter((p) => (rider || !isTack(p)) && (!p.marking || p.marking === (def.marking ?? 'none')));
 
 export interface PuppetOpts {
   mode?: PuppetMode;
@@ -805,7 +813,7 @@ const HIP_DROP = 210;
  * width × (width·290/320): centred, facing right, hooves on 93% of the height by default.
  */
 export async function puppetFrames(def: HorseDef, j: Jockey | null, frames: number, width: number, o: PuppetOpts = {}): Promise<HTMLCanvasElement[]> {
-  const order = orderFor(SIDE, !!j);
+  const order = orderFor(SIDE, def, !!j);
   const look = { ...DEFAULT_LOOK, ...(o.look ?? def.look ?? {}) };
   return bake(RIGS.side, await partsFor(def, j, order, look), order, frames, width, Math.round(width * 290 / 320), o.mode ?? 'gallop', o.base ?? 0.93, look, j, o.grow !== undefined && o.grow < 1 ? growPose(o.grow, o.mode ?? 'gallop') : undefined);
 }
@@ -815,7 +823,7 @@ export async function puppetFrames(def: HorseDef, j: Jockey | null, frames: numb
  * each, so it can happen while something else is moving on screen.
  */
 export async function puppetGently(def: HorseDef, j: Jockey | null, o: { frames: number; width: number; base: number; close: number; closePhase: number }, breathe: () => Promise<unknown>): Promise<{ run: HTMLCanvasElement[]; close: HTMLCanvasElement }> {
-  const order = orderFor(SIDE, !!j);
+  const order = orderFor(SIDE, def, !!j);
   const look = { ...DEFAULT_LOOK, ...(def.look ?? {}) };
   const parts = await partsFor(def, j, order, look, breathe);
   const pose = (w: number, base: number, phase: number) => bake(RIGS.side, parts, order, 1, w, Math.round(w * 290 / 320), 'gallop', base, look, j, undefined, phase)[0];
@@ -828,7 +836,7 @@ export async function puppetGently(def: HorseDef, j: Jockey | null, o: { frames:
 /** Head-on or from behind, rider up, drawn a piece at a time like `puppetGently`. */
 export async function puppetEndOn(view: 'front' | 'back', def: HorseDef, j: Jockey, frames: number, width: number, height: number, breathe: () => Promise<unknown>): Promise<HTMLCanvasElement[]> {
   const rig = view === 'front' ? RIGS.front : RIGS.backRide;
-  const order = orderFor(rig.parts, true);
+  const order = orderFor(rig.parts, def, true);
   const look = { ...DEFAULT_LOOK, ...(def.look ?? {}) };
   const parts = await partsFor(def, j, order, look, breathe);
   const out: HTMLCanvasElement[] = [];
@@ -838,14 +846,14 @@ export async function puppetEndOn(view: 'front' | 'back', def: HorseDef, j: Jock
 
 /** Head-on poses, width × height, hooves on 96% of the height by default. */
 export async function puppetFrontFrames(def: HorseDef, j: Jockey | null, frames: number, width: number, height: number, o: PuppetOpts = {}): Promise<HTMLCanvasElement[]> {
-  const order = orderFor(FRONT, !!j);
+  const order = orderFor(FRONT, def, !!j);
   const look = { ...DEFAULT_LOOK, ...(o.look ?? {}) };
   return bake(RIGS.front, await partsFor(def, j, order, look), order, frames, width, height, o.mode ?? 'gallop', o.base ?? 0.96, look, j);
 }
 
 /** Walking-away poses (no rider), width × height, hooves on 96% of the height by default. */
 export async function puppetBackFrames(def: HorseDef, frames: number, width: number, height: number, o: PuppetOpts = {}): Promise<HTMLCanvasElement[]> {
-  const order = orderFor(BACK, false);
+  const order = orderFor(BACK, def, false);
   const look = { ...DEFAULT_LOOK, ...(o.look ?? {}) };
   return bake(RIGS.back, await partsFor(def, null, order, look), order, frames, width, height, o.mode ?? 'walk', o.base ?? 0.96, look);
 }

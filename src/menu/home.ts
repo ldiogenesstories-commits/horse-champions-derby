@@ -139,7 +139,7 @@ export function runHome(root: HTMLElement, o: HomeOpts): { refresh: () => void; 
 
   async function drawHorse(): Promise<void> {
     const h = o.horse();
-    const key = JSON.stringify([h.name, h.coat, h.pattern, h.color, o.look(), o.jockey()]);
+    const key = JSON.stringify([h.name, h.coat, h.marking, h.pattern, h.color, o.look(), o.jockey()]);
     if (key === horseKey) return;
     horseKey = key;
     const [c] = await puppetFrames(h, o.jockey(), 1, 520, { mode: 'stand', look: o.look() });

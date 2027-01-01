@@ -2662,7 +2662,7 @@ function startFamilyRace(room: Room, start: StartMsg, members: Member[]): void {
 // ---------- Stable portrait: the felt puppet, standing ----------
 let stableKey = '';
 async function stableHorse(def: HorseDef, lk: Look, shine: boolean): Promise<void> {
-  const key = JSON.stringify([def.coat, def.pattern, def.name, def.color, lk, shine]);
+  const key = JSON.stringify([def.coat, def.marking, def.pattern, def.name, def.color, lk, shine]);
   if (key === stableKey) return;
   stableKey = key;
   const [pose] = await puppetFrames(def, null, 1, 580, { mode: 'stand', look: lk });
