@@ -705,15 +705,18 @@ const hooks = {
       lanes.style.cssText = '';
     } else {
       const ctlH = Math.min(92, l.infield.h * 0.22);
+      // The infield is narrow held upright, so HOLD and WHIP are stacked, each the full width.
+      // They are taller than RAIL and WIDE: a hand rider has no plan menus above them.
+      const rideH = Math.min(150, l.infield.h * 0.46);
       inf.style.left = `${l.infield.x}px`;
       inf.style.top = `${l.infield.y}px`;
       inf.style.width = `${l.infield.w}px`;
       inf.style.height = `${l.infield.h - ctlH - 12}px`;
-      for (const el of [controls, lanes]) {
+      for (const [el, h] of [[controls, rideH], [lanes, ctlH]] as const) {
         el.style.left = `${l.infield.x}px`;
-        el.style.top = `${l.infield.y + l.infield.h - ctlH}px`;
+        el.style.top = `${l.infield.y + l.infield.h - h}px`;
         el.style.width = `${l.infield.w}px`;
-        el.style.height = `${ctlH}px`;
+        el.style.height = `${h}px`;
       }
       for (const btn of ['btn-hold', 'btn-whip', 'btn-rail', 'btn-wide']) {
         const b = $(btn);
@@ -1021,6 +1024,15 @@ $('btn-rail').addEventListener('click', () => { plan.lane = 'rail'; setLaneButto
 $('btn-wide').addEventListener('click', () => { plan.lane = 'wide'; setLaneButtons('wide'); myInput({ lanePref: 'wide' }); });
 
 // Hold: press and keep holding. Whip: tap.
+// A long label ("SEGURAR", "CRAVACHE") shrinks until it fits its button.
+const fitLabel = new ResizeObserver((entries) => {
+  for (const { target } of entries) {
+    const b = target as HTMLElement;
+    b.style.fontSize = '';
+    if (b.clientWidth && b.scrollWidth > b.clientWidth) b.style.fontSize = `${Math.floor(parseFloat(getComputedStyle(b).fontSize) * (b.clientWidth - 6) / b.scrollWidth)}px`;
+  }
+});
+for (const id of ['btn-hold', 'btn-whip']) fitLabel.observe($(id));
 const holdBtn = $('btn-hold');
 const setHold = (v: boolean) => { holdBtn.classList.toggle('pressed', v); myInput({ hold: v }); };
 holdBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); holdBtn.setPointerCapture(e.pointerId); setHold(true); });
