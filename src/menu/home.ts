@@ -4,7 +4,7 @@ import type { HorseDef } from '../sim/types';
 import type { Jockey } from '../game/jockey';
 import type { Look } from '../game/horseBody';
 import { puppetFrames } from '../game/puppet';
-import { portraitSVG } from '../game/portrait';
+import { portraitSVG } from '../game/bust';
 import { hd, hdCoin, hdShort } from '../game/money';
 import { LOGO } from '../game/transitions';
 import { coinSound, isMuted, setMuted } from '../game/sfx';

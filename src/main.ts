@@ -10,7 +10,7 @@ import { makeField, PLAYER_HORSE } from './sim/field';
 import { DISTANCES, type DistanceKey } from './sim/track';
 import { DEFAULT_TUNING, type ClosePlan, type Entrant, type HorseDef, type LanePref, type RacePlan, type StartPlan, type TrackPlan, type Tuning } from './sim/types';
 import { RaceScene, type StageLayout } from './game/RaceScene';
-import { portraitSVG } from './game/portrait';
+import { portraitSVG } from './game/bust';
 import { RaceAmbience, SceneAmbience, bugle, gateBell, hoofClop, isMuted, setMuted, unlockAudio, victoryFanfare, achievementChime, coinSound, pickupPop } from './game/sfx';
 import { stopMusic } from './game/audioAssets';
 import { preloadGate, runGate, type GateHandle } from './game/gateScene';

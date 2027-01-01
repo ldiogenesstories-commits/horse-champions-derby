@@ -1,7 +1,7 @@
 // Family race lobby: create or join a room, see who's in, get ready, host starts.
 import { tr } from '../i18n/i18n';
 import type { HorseDef } from '../sim/types';
-import { portraitSVG } from '../game/portrait';
+import { portraitSVG } from '../game/bust';
 import { silksBadge, type Jockey } from '../game/jockey';
 import { deviceId, makeRoomCode, normalizeCode, openRoom, type Member, type Msg, type Room } from './room';
 import type { Ride, RosterEntry } from './netRace';

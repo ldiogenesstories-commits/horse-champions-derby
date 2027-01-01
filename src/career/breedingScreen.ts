@@ -4,7 +4,7 @@ import { cleanName } from '../game/names';
 import { RUDE_NOTE, rudeName } from '../game/nameCheck';
 // Breeding barn: pick a parent (retired or visiting), choose a partner, see the foal outlook, name the foal.
 import type { HorseDef } from '../sim/types';
-import { portraitSVG } from '../game/portrait';
+import { portraitSVG } from '../game/bust';
 import type { RetiredCard } from './career';
 import { tierOf } from '../sim/growth';
 import { breedFoal, coatChances, FOAL_LIMIT, homeFoalsLeft, lineagePerks, outlook, PREMIER_COST, premierTotal, SECOND_PREMIER_COST, sexOf, suggestName, visitingPartners, type Partner } from './breeding';
