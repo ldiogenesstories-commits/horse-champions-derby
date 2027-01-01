@@ -8,7 +8,7 @@ import type { Race } from '../sim/race';
 import type { HorseDef, HorseState } from '../sim/types';
 import { trackPoint } from '../sim/track';
 import { DEFAULT_JOCKEY, type Jockey, type SilksPattern } from './jockey';
-import { portraitSVG } from './portrait';
+import { portraitSVG } from './bust';
 import { puppetFrames, puppetFrontFrames } from './puppet';
 import { RaceAmbience, cameraCut, crowdRoar, cutIn, freezeBeat } from './sfx';
 import { loadScenery, tileRun, tileX, type Scenery } from './scenery';

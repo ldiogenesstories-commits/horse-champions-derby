@@ -850,6 +850,17 @@ export async function puppetBackFrames(def: HorseDef, frames: number, width: num
   return bake(RIGS.back, await partsFor(def, null, order, look), order, frames, width, height, o.mode ?? 'walk', o.base ?? 0.96, look);
 }
 
+/** Where the middle of the head is on a standing side-on puppet baked at `width`, and how wide the head is (canvas px). */
+export function puppetHeadSpot(width: number, base = 0.93): { x: number; y: number; size: number } {
+  const { k, root } = RIGS.side.fit(width, Math.round(width * 290 / 320), base);
+  const m = poseWorld(RIGS.side, 0, 'stand', k, root).get('head')!;
+  // The head art is 458 × 504 parts-sheet px.
+  const xs: number[] = []; const ys: number[] = [];
+  for (const [px, py] of [[0, 0], [458, 0], [0, 504], [458, 504]]) { xs.push(m[0] * px + m[2] * py + m[4]); ys.push(m[1] * px + m[3] * py + m[5]); }
+  const w = Math.max(...xs) - Math.min(...xs); const h = Math.max(...ys) - Math.min(...ys);
+  return { x: Math.min(...xs) + w / 2, y: Math.min(...ys) + h / 2, size: Math.max(w, h) };
+}
+
 /**
  * Where the four hooves sit on a standing side-on puppet baked at `width` (canvas px):
  * near front, far front, near hind, far hind. For tap targets (picking hooves).

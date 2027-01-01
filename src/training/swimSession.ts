@@ -3,7 +3,7 @@
 // Swimming is gentle: it builds Stamina and eases fatigue.
 // Fiery horses swing faster; lazy horses swing slower but the spot is smaller.
 import type { HorseDef } from '../sim/types';
-import { portraitSVG } from '../game/portrait';
+import { portraitSVG } from '../game/bust';
 import { gradeFor } from './grades';
 import type { DrillResult } from './gateDrill';
 

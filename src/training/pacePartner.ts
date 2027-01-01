@@ -3,7 +3,7 @@
 // in a dead heat. Teaches the race's Hold button. Builds Stamina and Trust.
 // Intense horses fight the hold (slow to settle); lazy horses are slow to move up.
 import type { HorseDef } from '../sim/types';
-import { portraitSVG } from '../game/portrait';
+import { portraitSVG } from '../game/bust';
 import { gradeFor } from './grades';
 import type { DrillResult } from './gateDrill';
 

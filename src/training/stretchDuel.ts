@@ -3,7 +3,7 @@
 // 12 scored strides; the tempo quickens toward the line. Off-beat whips
 // sour the horse's next stride. Fiery horses have a less even rhythm.
 import type { HorseDef } from '../sim/types';
-import { portraitSVG } from '../game/portrait';
+import { portraitSVG } from '../game/bust';
 import { gradeFor } from './grades';
 import type { DrillResult } from './gateDrill';
 

@@ -2,7 +2,7 @@
 // 5 starts. Score per start comes from reaction time; a false start scores 0.
 // Fiery horses fidget more (fake-outs). Lazy horses may doze: wake them first.
 import type { HorseDef } from '../sim/types';
-import { portraitSVG } from '../game/portrait';
+import { portraitSVG } from '../game/bust';
 import { gradeFor, type Grade } from './grades';
 
 export interface DrillResult {

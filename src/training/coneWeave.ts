@@ -3,7 +3,7 @@
 // The horse follows your finger with its own feel: lazy horses lag,
 // fiery horses respond fast but overshoot.
 import type { HorseDef } from '../sim/types';
-import { portraitSVG } from '../game/portrait';
+import { portraitSVG } from '../game/bust';
 import { gradeFor } from './grades';
 import type { DrillResult } from './gateDrill';
 

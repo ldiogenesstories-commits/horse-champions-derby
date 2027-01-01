@@ -4,7 +4,7 @@
 // Lazy horses fade faster; intense horses surge more per tap; fiery
 // horses have a narrower green zone.
 import type { HorseDef } from '../sim/types';
-import { portraitSVG } from '../game/portrait';
+import { portraitSVG } from '../game/bust';
 import { gradeFor } from './grades';
 import type { DrillResult } from './gateDrill';
 
