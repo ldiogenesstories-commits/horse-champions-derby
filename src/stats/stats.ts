@@ -21,6 +21,8 @@ interface Events {
   screen_view: { screen: string; active_s: number; left: boolean };
   /** A step of raising a foal is finished. `first`: this phone's first foal (the guided one). */
   foal_step: { step: 'named' | 'born' | 'care' | 'gate' | 'ready'; first: boolean; skipped: boolean };
+  /** A tip from the messenger bird's tour: shown, finished, or the whole tour skipped at this step. */
+  tour_step: { step: string; action: 'shown' | 'done' | 'skipped' };
   race_start: RaceFacts & { ride: Ride };
   /** `break`: how the gate tap was graded. `stride`: the stride taps, 0-1. Either is left out if it wasn't played. */
   race_finish: RaceFacts & { ride: Ride; place: number; won: boolean; prize: number; break?: BreakGrade; stride?: number };

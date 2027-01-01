@@ -1033,7 +1033,6 @@
  "Family Race and Big Screen": "Course en famille et Grand écran",
  "Family Race: everyone races from their own phone. Big Screen: show the race on a TV or computer and steer from your phone.": "Course en famille : chacun court sur son téléphone. Grand écran : affiche la course sur une télé ou un ordinateur et dirige avec ton téléphone.",
  "The Shop": "La Boutique",
- "Spend Horse Dollars on ribbon colors, saddle pads, silks patterns and barn decor.": "Dépense tes Horse Dollars en couleurs de rubans, tapis de selle, motifs de casaque et décorations d'écurie.",
  "Back": "Retour",
  "How to Play": "Comment jouer",
  "Step {0} of {1}": "Étape {0} sur {1}",
@@ -1805,5 +1804,19 @@
  "Trunk": "Malle",
  "Wash": "Bain",
  "with {0}": "avec {0}",
- "training/stretchDuel:lengths": "plusieurs longueurs"
+ "training/stretchDuel:lengths": "plusieurs longueurs",
+ "Chirp! Special delivery: you're an owner now! Tap here for your first horse.": "Cui-cui ! Livraison spéciale : te voilà propriétaire ! Touche ici pour ton premier cheval.",
+ "Chirp! I've added tips to my route. Tap Continue and I'll show you!": "Cui-cui ! J'ai ajouté des astuces à ma tournée. Touche Continuer et je te montre !",
+ "Welcome to your ranch! Drag anywhere to walk your horse.": "Bienvenue dans ton ranch ! Glisse n'importe où pour promener ton cheval.",
+ "Three actions a week: train, feed, groom or rest!": "Trois actions par semaine : entraîner, nourrir, panser ou se reposer !",
+ "Ready to run? This is the way!": "Prêt à courir ? C'est par ici !",
+ "The barn! Drills make your horse stronger.": "La grange ! Les exercices rendent ton cheval plus fort.",
+ "Race day! New riders can let the Auto jockey steer.": "Jour de course ! Les débutants peuvent laisser le jockey auto diriger.",
+ "Tap where you want your horse to go!": "Touche l'endroit où tu veux que ton cheval aille !",
+ "Hold to save energy. Whip near the finish!": "Retiens pour garder de l'énergie. Cravache près de l'arrivée !",
+ "While we wait: hold to save energy, whip near the finish!": "En attendant : retiens pour garder de l'énergie, cravache près de l'arrivée !",
+ "Got it": "Compris",
+ "🐦 Replay bird tour": "🐦 Revoir la visite de l'oiseau",
+ "Your foal has to grow up before it can race. This device can still be the big screen.": "Ton poulain doit grandir avant de courir. Cet appareil peut quand même servir de grand écran.",
+ "Spend Horse Dollars on ribbon colors, saddle pads, silks patterns, barn decor and ranch upgrades.": "Dépense tes Horse Dollars en couleurs de rubans, tapis de selle, motifs de casaque et décorations d'écurie. Et aussi pour améliorer le ranch."
 }

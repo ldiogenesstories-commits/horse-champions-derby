@@ -1077,7 +1077,6 @@
  "Family Race and Big Screen": "가족 경주와 큰 화면",
  "Family Race: everyone races from their own phone. Big Screen: show the race on a TV or computer and steer from your phone.": "가족 경주: 각자 자기 휴대폰으로 달려요. 큰 화면: TV나 컴퓨터에 경주를 띄우고 휴대폰으로 조종해요.",
  "The Shop": "상점",
- "Spend Horse Dollars on ribbon colors, saddle pads, silks patterns and barn decor.": "Horse Dollars로 리본 색, 안장 패드, 승부복 무늬, 헛간 장식을 사세요.",
  "Back": "뒤로",
  "How to Play": "게임 방법",
  "Step {0} of {1}": "{1}단계 중 {0}단계",
@@ -1855,5 +1854,19 @@
  "Trunk": "상자",
  "Wash": "목욕",
  "with {0}": "{0}와(과) 함께",
- "training/stretchDuel:lengths": "여러 마신"
+ "training/stretchDuel:lengths": "여러 마신",
+ "Chirp! Special delivery: you're an owner now! Tap here for your first horse.": "짹짹! 특별 배달이에요: 이제 당신은 마주예요! 여기를 눌러 첫 말을 만나요.",
+ "Chirp! I've added tips to my route. Tap Continue and I'll show you!": "짹짹! 제 배달길에 도움말을 넣었어요. 계속하기를 누르면 알려 드릴게요!",
+ "Welcome to your ranch! Drag anywhere to walk your horse.": "목장에 온 걸 환영해요! 아무 데나 끌면 말이 걸어요.",
+ "Three actions a week: train, feed, groom or rest!": "일주일에 행동 세 번: 훈련, 먹이, 손질, 휴식!",
+ "Ready to run? This is the way!": "달릴 준비 됐나요? 이쪽이에요!",
+ "The barn! Drills make your horse stronger.": "여기는 마구간! 훈련하면 말이 더 강해져요.",
+ "Race day! New riders can let the Auto jockey steer.": "경주 날이에요! 처음이라면 자동 기수에게 맡겨도 돼요.",
+ "Tap where you want your horse to go!": "말이 갔으면 하는 곳을 눌러요!",
+ "Hold to save energy. Whip near the finish!": "고삐를 잡아 힘을 아껴요. 결승선 가까이에서 채찍!",
+ "While we wait: hold to save energy, whip near the finish!": "기다리는 동안: 고삐를 잡아 힘을 아끼고, 결승선 가까이에서 채찍!",
+ "Got it": "알겠어요",
+ "🐦 Replay bird tour": "🐦 새 안내 다시 보기",
+ "Your foal has to grow up before it can race. This device can still be the big screen.": "망아지는 다 자라야 경주할 수 있어요. 이 기기는 큰 화면으로 쓸 수 있어요.",
+ "Spend Horse Dollars on ribbon colors, saddle pads, silks patterns, barn decor and ranch upgrades.": "Horse Dollars로 리본 색, 안장 패드, 승부복 무늬, 헛간 장식을 사세요. 목장 시설도 살 수 있어요."
 }

@@ -9,6 +9,7 @@ import { hd, hdCoin, hdShort } from '../game/money';
 import { LOGO } from '../game/transitions';
 import { coinSound, isMuted, setMuted } from '../game/sfx';
 import { setStickSide, stickSide } from '../game/stickSide';
+import { replayTour } from '../tour/tour';
 import { audioCredits } from '../game/audioAssets';
 import {
   buyHorseSlot, buyItem, claimFreeHorse, emptySlots, freeHorseReady, getProfile, owns, wallet,
@@ -262,7 +263,7 @@ export function runHome(root: HTMLElement, o: HomeOpts): { refresh: () => void; 
     { ico: '✨', title: 'Rare coats', text: 'Some horses hide a rare coat in their genes. The vet can spot it near the end of a career. Breed two horses that carry the same coat for a 1 in 4 chance the foal wears it. Miss, and the next try is 1 in 2, then certain. Track them all in your Coat Book, in My Stable.' },
     { ico: '🐎', title: 'Your stable', text: `You start with 2 empty stalls and breed your first 2 horses, one at a time, from visiting horses. Earn a free stall after ${FREE_HORSE_RACES} races, or buy more with Horse Dollars: they start at ${hd(STALL_COSTS[0])} and cost more each time. Up to ${MAX_SLOTS} horses.` },
     { ico: '👪', title: 'Family Race and Big Screen', text: 'Family Race: everyone races from their own phone. Big Screen: show the race on a TV or computer and steer from your phone.' },
-    { ico: '🛍️', title: 'The Shop', text: 'Spend Horse Dollars on ribbon colors, saddle pads, silks patterns and barn decor.' },
+    { ico: '🛍️', title: 'The Shop', text: 'Spend Horse Dollars on ribbon colors, saddle pads, silks patterns, barn decor and ranch upgrades.' },
   ];
   function howTo(): void {
     const s = STEPS[howStep];
@@ -272,8 +273,10 @@ export function runHome(root: HTMLElement, o: HomeOpts): { refresh: () => void; 
       <div class="hm-how-nav">
         <button class="big ghost" id="hm-prev" ${howStep ? '' : 'disabled'}>Back</button>
         <button class="big go" id="hm-next">${howStep === STEPS.length - 1 ? 'Done' : 'Next'}</button>
-      </div></div>`;
+      </div>
+      <button class="big ghost" id="hm-tour">🐦 Replay bird tour</button></div>`;
     wireHome();
+    front.querySelector('#hm-tour')!.addEventListener('click', () => { replayTour(); howStep = 0; go('menu'); });
     front.querySelector('#hm-prev')!.addEventListener('click', () => { howStep = Math.max(0, howStep - 1); howTo(); });
     front.querySelector('#hm-next')!.addEventListener('click', () => {
       if (howStep === STEPS.length - 1) { howStep = 0; go('menu'); } else { howStep++; howTo(); }

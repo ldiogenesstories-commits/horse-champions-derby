@@ -95,6 +95,7 @@ import { owns } from './profile/profile';
 import { CAREER_WEEKS, DECLINE_EVERY, FORM_LABEL, MAX_DECLINE, PAST_PEAK_GAIN, PEAK_WEEK, arcOf, formOf, trainerTell } from './sim/arc';
 import { qrSVG } from './career/career';
 import { runGrowingUp, seenGrowingUp } from './career/growingUp';
+import { initTour, raceTip, tourOpen, tourPending } from './tour/tour';
 import { GRADE_GAIN, TREATS, type TreatId } from './training/grades';
 import { FOODS, TASTE, tasteLine, tastesFor, TRAINING_FOODS, weeklyBoard, type FoodId, type Taste } from './career/feeds';
 
@@ -593,8 +594,9 @@ function launchRace(narratorSeed: number, roster: StartMsg['roster'] = [], devic
     const night = raceEvent?.id === 'night';
     const art = rideAuto ? null : prepareStride(r, jockey);
     stretchArt = prepareStretch(r, jockey, art, undefined, () => race === r);
-    gate = runGate({
-      host: $('race'), race: r, jockey, auto: rideAuto, night, ready: Promise.all([transitionDone(), art && artReady(art)]).then(() => undefined),
+    const auto = rideAuto;
+    const openGate = (): void => { gate = runGate({
+      host: $('race'), race: r, jockey, auto, night, ready: Promise.all([transitionDone(), art && artReady(art)]).then(() => undefined),
       onBreak: (grade) => {
         lastBreak = grade;
         if (grade) r.playBreak(myHorseId, grade);
@@ -602,7 +604,10 @@ function launchRace(narratorSeed: number, roster: StartMsg['roster'] = [], devic
         raceAmb.start();
       },
       onCut: () => { if (art && race === r) findStride(art, night); },
-    });
+    }); };
+    // The first hand-ridden race: the bird shows HOLD and WHIP before the gate takes the screen.
+    if (auto) openGate();
+    else void transitionDone().then(raceTip).then(() => { if (race === r && $('race').classList.contains('active')) openGate(); });
   }
   if (net) {
     // Family races start hand-ridden (every device agrees); keep your solo preference.
@@ -1181,7 +1186,7 @@ function maybeVet(): void {
   const scr = document.body.dataset.screen;
   if (scr !== 'stable' && scr !== 'ranch') return;
   // Let the after-race greeting, the trough and other scenes finish first.
-  if (growing || hatching || pendingScreen || pendingGreet || ranch?.busy || (ranch?.moment && scr === 'ranch') || !$('rn-greet').hidden || !$('rn-sheet').hidden) { clearTimeout(vetTimer); vetTimer = window.setTimeout(maybeVet, 1200); return; }
+  if (growing || hatching || tourOpen() || pendingScreen || pendingGreet || ranch?.busy || (ranch?.moment && scr === 'ranch') || !$('rn-greet').hidden || !$('rn-sheet').hidden) { clearTimeout(vetTimer); vetTimer = window.setTimeout(maybeVet, 1200); return; }
   void vetVisit().then(renderStable);
 }
 let vetTimer = 0;
@@ -2563,7 +2568,12 @@ let netDone = false;
 let lastSnapMs = 0;
 const handledRooms = new WeakSet<Room>();
 
+/** The active horse is a foal still growing up. */
+const unraised = (): boolean => hasHorse() && !!player.stage && player.stage !== 'racer';
+
 function openFamily(mode: 'family' | 'big' = 'family', joinAsScreen?: string, rejoin?: Rejoin): void {
+  // A foal can't race: finish raising it first. (A TV joining as the big screen needs no horse.)
+  if (mode === 'family' && unraised()) { fromMenu = false; home = 'ranch'; show('stable'); return; }
   lobby?.leave();
   show('family');
   lobby = runLobby($('family-root'), {
@@ -2575,7 +2585,8 @@ function openFamily(mode: 'family' | 'big' = 'family', joinAsScreen?: string, re
     onBack: () => { lobby?.leave(); lobby = null; net = null; if (fromMenu || mode === 'big') { fromMenu = false; show('menu'); } else show('pre'); },
     mode,
     joinAsScreen,
-    canRide: hasHorse(),
+    canRide: hasHorse() && !unraised(),
+    whyNotRide: unraised() ? 'Your foal has to grow up before it can race. This device can still be the big screen.' : undefined,
     rejoin,
     // Horses that could take this one's place in the race: grown, with races left.
     stable: () => summaries(liveSummary())
@@ -2994,6 +3005,7 @@ function heraldFor(): Herald | null {
 function maybeHerald(delay = 2500): void {
   setTimeout(() => {
     if (!ranch || !onRanch() || ranch.moment || ranch.busy || ranch.heraldBusy) return;
+    if (tourPending('ranch')) { maybeHerald(3000); return; } // one bird at a time
     if (heraldDay === day || !$('rn-sheet').hidden || !$('rn-greet').hidden) return;
     const h = heraldFor();
     if (!h) return;
@@ -3395,6 +3407,13 @@ homeMenu = runHome($('menu-root'), {
   },
 });
 initStats();
+initTour({
+  hasHorse,
+  busy: () => growing || hatching || vetting || !!pendingScreen
+    || (onRanch() && (pendingGreet || !!ranch?.busy || !!ranch?.moment || ['rn-greet', 'rn-herald', 'rn-sheet', 'rn-ask', 'rn-abil', 'rn-menu-pop'].some((id) => !$(id).hidden))),
+  tapMode: () => !!ranch?.tapMode,
+  horseAt: () => ranch?.at ?? null,
+});
 // After switching horses the page reloads straight into that horse's stable.
 const nextScreen = takeNextScreen();
 const rejoin = takeRejoin();

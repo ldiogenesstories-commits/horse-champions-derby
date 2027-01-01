@@ -38,6 +38,8 @@ interface LobbyOpts {
   joinAsScreen?: string;
   /** False when there's no horse to race yet (this device can still be the big screen). */
   canRide?: boolean;
+  /** Why not, if it's something other than having no horse. */
+  whyNotRide?: string;
 }
 
 const MAX_HORSES = 8;
@@ -86,7 +88,7 @@ export function runLobby(root: HTMLElement, o: LobbyOpts): Lobby {
       <p class="sub">Show the race broadcast on a TV or computer and ride from your phone.</p>
       <div class="card">
         <div class="card-title">On your phone</div>
-        ${o.canRide === false ? '<p class="muted">Breed your first horse to ride. This device can still be the big screen.</p>' : `<button class="big go lb-wide" id="lb-create">Use this phone to ride</button>
+        ${o.canRide === false ? `<p class="muted">${o.whyNotRide ?? 'Breed your first horse to ride. This device can still be the big screen.'}</p>` : `<button class="big go lb-wide" id="lb-create">Use this phone to ride</button>
         <p class="muted">You'll get a code to type on the big screen.</p>`}
       </div>
       <div class="card">
@@ -109,6 +111,7 @@ export function runLobby(root: HTMLElement, o: LobbyOpts): Lobby {
   function enter(code: string, tv: boolean, creator = false, joinedAt = Date.now()): void {
     lastSig = '';
     setTv(tv);
+    root.dataset.tv = tv ? '1' : ''; // the tour keeps quiet on a big screen
     root.innerHTML = `
       <div class="lb-top"><div><div class="eyebrow">Room code</div><div class="lb-code" id="lb-roomcode">${esc(code)}</div></div><button class="ghost small" id="lb-leave">Leave</button></div>
       <p class="muted" id="lb-conn">Connecting…</p>
