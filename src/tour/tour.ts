@@ -1,8 +1,9 @@
-// The messenger bird's tour. The first time a player reaches a screen the view dims, one thing is
+// Sam the messenger bird's tour. The first time a player reaches a screen the view dims, one thing is
 // lit, and the bird says what it is. One tap on Skip ends the whole tour. The steps are in steps.ts.
 import { getProfile, setTour, type TourState } from '../profile/profile';
 import { track } from '../stats/stats';
 import { BIRD_ART } from './bird';
+import { wiggle } from './wiggle';
 import { LOBBY_LINE, RACE_STEP, STEPS, WALK_BY_TAP, type Step, type StepId } from './steps';
 
 export interface TourHost {
@@ -78,7 +79,7 @@ function show(step: Step, done?: () => void): void {
   root.innerHTML = `<i class="tour-shade"></i><i class="tour-shade"></i><i class="tour-shade"></i><i class="tour-shade"></i><i class="tour-ring"></i>
     <div class="tour-bubble" role="dialog" aria-live="polite"><span class="tour-bird">${BIRD_ART}</span><p></p>
       <div class="tour-btns"><button type="button" class="tour-skip">Skip</button>${step.button === 'Next' ? '<button type="button" class="tour-next">Next</button>' : step.button === 'Got it' ? '<button type="button" class="tour-next">Got it</button>' : ''}</div></div>`;
-  root.querySelector('p')!.textContent = tapping ? WALK_BY_TAP : step.line;
+  wiggle(root.querySelector('p')!, tapping ? WALK_BY_TAP : step.line);
   root.querySelector('.tour-skip')!.addEventListener('click', () => { skip(step.id); close(); });
   root.querySelector('.tour-next')?.addEventListener('click', finish);
   open = { step, root, done, touched: false, frame: 0 };
@@ -110,6 +111,8 @@ function place(): void {
   const centre = (r.l + r.r) / 2;
   // Below the lit thing if it fits, else above; walking keeps to the top, clear of the thumb.
   const y = step.id === 'walk' ? H * 0.22 : r.b + 48 + bh < H ? r.b + 44 : r.t - bh - 16;
+  // A small screen with no room either side of the lit thing: tighten the bubble, and stay that way.
+  if (found && r.b + 48 + bh >= H && r.t - bh - 16 < 40) root.classList.add('tight');
   bubble.style.left = `${Math.min(Math.max(10, centre - bw / 2), W - bw - 10)}px`;
   bubble.style.top = `${Math.min(Math.max(40, y), H - bh - 10)}px`;
   open.frame = requestAnimationFrame(place);
@@ -126,7 +129,7 @@ function lobbyTip(): void {
   const tip = document.createElement('div');
   tip.className = 'card tour-lobby';
   tip.innerHTML = `<span class="tour-bird">${BIRD_ART}</span><p></p><div class="tour-btns"><button type="button" class="tour-skip">Skip</button><button type="button" class="tour-next">Close</button></div>`;
-  tip.querySelector('p')!.textContent = LOBBY_LINE;
+  wiggle(tip.querySelector('p')!, LOBBY_LINE);
   tip.querySelector('.tour-skip')!.addEventListener('click', () => { skip('lobby'); tip.remove(); });
   tip.querySelector('.tour-next')!.addEventListener('click', () => { track('tour_step', { step: 'lobby', action: 'done' }); tip.remove(); });
   members.before(tip);
