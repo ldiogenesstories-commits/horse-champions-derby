@@ -1,4 +1,5 @@
 // Family race lobby: create or join a room, see who's in, get ready, host starts.
+import { PUBLIC_HOST, PUBLIC_PAGE } from './cloud';
 import { tr } from '../i18n/i18n';
 import type { HorseDef } from '../sim/types';
 import { portraitSVG } from '../game/bust';
@@ -115,7 +116,7 @@ export function runLobby(root: HTMLElement, o: LobbyOpts): Lobby {
     root.innerHTML = `
       <div class="lb-top"><div><div class="eyebrow">Room code</div><div class="lb-code" id="lb-roomcode">${esc(code)}</div></div><button class="ghost small" id="lb-leave">Leave</button></div>
       <p class="muted" id="lb-conn">Connecting…</p>
-      ${o.mode === 'big' && !tv ? `<p class="card lb-howto">On the TV or computer, open <b>${location.host || 'the game'}</b>, tap <b>Big Screen</b>, choose <b>This is the big screen</b> and type <b>${code}</b>. Or open <b>${location.host}${location.pathname}?screen=${code}</b>.</p>` : ''}
+      ${o.mode === 'big' && !tv ? `<p class="card lb-howto">On the TV or computer, open <b>${PUBLIC_HOST || 'the game'}</b>, tap <b>Big Screen</b>, choose <b>This is the big screen</b> and type <b>${code}</b>. Or open <b>${PUBLIC_PAGE}?screen=${code}</b>.</p>` : ''}
       <ul class="lb-members" id="lb-members"></ul>
       <div id="lb-pick"></div>
       <div id="lb-host"></div>

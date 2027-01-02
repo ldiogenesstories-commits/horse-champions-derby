@@ -1071,7 +1071,7 @@
  "You'll get a code to type on the big screen.": "Você vai receber um código para digitar na tela grande.",
  "Type the code shown on your phone.": "Digite o código que aparece no seu celular.",
  "Connecting…": "Conectando…",
- "On the TV or computer, open <b>{0}</b>, tap <b>Big Screen</b>, choose <b>This is the big screen</b> and type <b>{1}</b>. Or open <b>{2}{3}?screen={4}</b>.": "Na TV ou no computador, abra <b>{0}</b>, toque em <b>Tela grande</b>, escolha <b>Ser a tela</b> e digite <b>{1}</b>. Ou abra <b>{2}{3}?screen={4}</b>.",
+ "On the TV or computer, open <b>{0}</b>, tap <b>Big Screen</b>, choose <b>This is the big screen</b> and type <b>{1}</b>. Or open <b>{2}?screen={3}</b>.": "Na TV ou no computador, abra <b>{0}</b>, toque em <b>Tela grande</b>, escolha <b>Ser a tela</b> e digite <b>{1}</b>. Ou abra <b>{2}?screen={3}</b>.",
  "the game": "o jogo",
  "Connected. Share the code so others can join.": "Conectado. Compartilhe o código para os outros entrarem.",
  "Couldn't connect ({0}). Family play needs the online version of the game.": "Não deu para conectar ({0}). Para jogar em família, você precisa da versão online.",

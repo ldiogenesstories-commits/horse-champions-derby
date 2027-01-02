@@ -1116,7 +1116,7 @@
  "You'll get a code to type on the big screen.": "큰 화면에 입력할 코드가 나와요.",
  "Type the code shown on your phone.": "휴대폰에 표시된 코드를 입력하세요.",
  "Connecting…": "연결 중…",
- "On the TV or computer, open <b>{0}</b>, tap <b>Big Screen</b>, choose <b>This is the big screen</b> and type <b>{1}</b>. Or open <b>{2}{3}?screen={4}</b>.": "TV나 컴퓨터에서 <b>{0}</b>을(를) 열고 <b>큰 화면</b>을 누른 뒤 <b>여기가 큰 화면이에요</b>를 골라 <b>{1}</b>을(를) 입력하세요. 또는 <b>{2}{3}?screen={4}</b>을(를) 여세요.",
+ "On the TV or computer, open <b>{0}</b>, tap <b>Big Screen</b>, choose <b>This is the big screen</b> and type <b>{1}</b>. Or open <b>{2}?screen={3}</b>.": "TV나 컴퓨터에서 <b>{0}</b>을(를) 열고 <b>큰 화면</b>을 누른 뒤 <b>여기가 큰 화면이에요</b>를 골라 <b>{1}</b>을(를) 입력하세요. 또는 <b>{2}?screen={3}</b>을(를) 여세요.",
  "the game": "게임",
  "Connected. Share the code so others can join.": "연결됐어요. 코드를 공유해 다른 사람을 초대하세요.",
  "Couldn't connect ({0}). Family play needs the online version of the game.": "연결하지 못했어요 ({0}). 가족 플레이에는 온라인 버전이 필요해요.",

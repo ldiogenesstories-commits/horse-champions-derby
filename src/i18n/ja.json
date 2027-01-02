@@ -1071,7 +1071,7 @@
  "You'll get a code to type on the big screen.": "大画面に入力するコードが出ます。",
  "Type the code shown on your phone.": "スマホに出ているコードを入力してください。",
  "Connecting…": "接続しています…",
- "On the TV or computer, open <b>{0}</b>, tap <b>Big Screen</b>, choose <b>This is the big screen</b> and type <b>{1}</b>. Or open <b>{2}{3}?screen={4}</b>.": "テレビやパソコンで<b>{0}</b>を開き、<b>大画面</b>をタップし、<b>この画面に映す</b>を選んで<b>{1}</b>と入力してください。または<b>{2}{3}?screen={4}</b>を開いてください。",
+ "On the TV or computer, open <b>{0}</b>, tap <b>Big Screen</b>, choose <b>This is the big screen</b> and type <b>{1}</b>. Or open <b>{2}?screen={3}</b>.": "テレビやパソコンで<b>{0}</b>を開き、<b>大画面</b>をタップし、<b>この画面に映す</b>を選んで<b>{1}</b>と入力してください。または<b>{2}?screen={3}</b>を開いてください。",
  "the game": "ゲーム",
  "Connected. Share the code so others can join.": "つながりました。コードを伝えて参加してもらいましょう。",
  "Couldn't connect ({0}). Family play needs the online version of the game.": "つながりませんでした（{0}）。家族で遊ぶには、オンライン版のゲームが必要です。",

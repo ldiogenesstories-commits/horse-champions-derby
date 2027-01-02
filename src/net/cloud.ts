@@ -6,11 +6,19 @@
 // The database tables are closed to the public; the game only reaches them through
 // a few small server functions (see supabase/cloud.sql and breeding-codes.sql).
 // Offline testing (file:// or ?local) uses a fake cloud kept in this browser.
+import { Capacitor } from '@capacitor/core';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { SUPABASE_KEY, SUPABASE_URL } from './config';
+import { LIVE_HOST } from '../stats/config';
 import { cardOk, cleanData, cleanSave, cleanText } from './clean';
 
 export const LOCAL_MODE = location.protocol === 'file:' || new URLSearchParams(location.search).has('local');
+
+/** Where other people reach the game. Inside the phone apps the page's own address only works on that phone. */
+const NATIVE = Capacitor.isNativePlatform();
+export const PUBLIC_HOST = NATIVE ? LIVE_HOST : location.host;
+export const PUBLIC_PAGE = NATIVE ? LIVE_HOST : `${location.host}${location.pathname}`;
+const PUBLIC_URL = NATIVE ? `https://${LIVE_HOST}/` : `${location.origin}${location.pathname}`;
 
 let client: SupabaseClient | null = null;
 export function supabase(): SupabaseClient {
@@ -93,7 +101,7 @@ export function cleanCardCode(input: string): string | null {
 }
 
 /** The address a card's QR points to: any phone camera opens the game on that card. */
-export const cardUrl = (code: string) => `${location.origin}${location.pathname}?card=${code}`;
+export const cardUrl = (code: string) => `${PUBLIC_URL}?card=${code}`;
 
 export async function publishCard(code: string, card: unknown): Promise<void> {
   await call('card_put', { p_code: code, p_data: card });
@@ -156,7 +164,7 @@ export function cleanBackupCode(input: string): string | null {
   return `SAVE-${body.slice(0, 4)}-${body.slice(4, 8)}-${body.slice(8)}`;
 }
 
-export const restoreUrl = (code: string) => `${location.origin}${location.pathname}?restore=${code}`;
+export const restoreUrl = (code: string) => `${PUBLIC_URL}?restore=${code}`;
 
 export function lastBackup(): Date | null {
   const t = Number(localStorage.getItem(SYNC_AT));
