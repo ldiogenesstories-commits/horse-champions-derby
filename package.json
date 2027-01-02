@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite --host",
     "build": "vite build",
+    "app:sync": "vite build && cap sync",
     "sim:test": "tsx scripts/balance.ts",
     "narration:test": "tsx scripts/narration.ts",
     "breeding:test": "tsx scripts/breeding.ts",
@@ -20,12 +21,16 @@
     "playthrough": "tsx scripts/playthrough.ts"
   },
   "dependencies": {
+    "@capacitor/android": "^8.7.2",
+    "@capacitor/core": "^8.7.2",
+    "@capacitor/ios": "^8.7.2",
     "@supabase/supabase-js": "^2.119.2",
     "jsqr": "^1.4.0",
     "phaser": "^3.90.0",
     "qrcode-generator": "^2.0.4"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.7.2",
     "@types/node": "^26.6.6",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
