@@ -7,7 +7,8 @@ android {
         applicationId "com.horsechampionsderby.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
+        // Must go up with every store upload. The build workflow sets BUILD_NUMBER.
+        versionCode((System.getenv("BUILD_NUMBER") ?: "1").toInteger())
         versionName "1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {

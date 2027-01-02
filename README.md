@@ -15,7 +15,9 @@ npm run sim:test   # headless race balance check
 After changing the game, run `npm run app:sync`, then open `android/` in Android Studio or
 `ios/App/App.xcodeproj` in Xcode.
 
-The **Phone test builds** workflow on GitHub builds both. From a run's page, download:
+The **Phone test builds** workflow on GitHub builds both on every merge to `main`. Its run number
+is the apps' build number; a store build made by hand needs a higher one (`BUILD_NUMBER` for
+Android, "Build" in Xcode). From a run's page, download:
 - `android-test-apk`: a debug APK to install on an Android phone
 - `ios-simulator`: the app for Xcode's simulator, and a screenshot of it starting up
 
