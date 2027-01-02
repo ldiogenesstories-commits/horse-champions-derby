@@ -1,0 +1,82 @@
+# Test builds of the Android and iPhone apps. Nothing here is signed for, or sent to, a store.
+name: Phone test builds
+
+# Every merge to main is built, so the apps always have the latest game.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - 'android/**'
+      - 'ios/**'
+      - 'capacitor.config.ts'
+      - 'package-lock.json'
+      - '.github/workflows/phone-test-builds.yml'
+  workflow_dispatch: {}
+
+# The stores need a higher build number for each upload. This goes up by one every run.
+env:
+  BUILD_NUMBER: ${{ github.run_number }}
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npm run app:sync
+      - run: ./gradlew assembleDebug
+        working-directory: android
+      - name: Check the build number
+        run: |
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | tail -1)
+          "$AAPT" dump badging android/app/build/outputs/apk/debug/app-debug.apk | grep "versionCode='$BUILD_NUMBER'"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-test-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+  ios:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run app:sync
+      - name: Build for the simulator
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION="$BUILD_NUMBER" build
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' build/Build/Products/Debug-iphonesimulator/App.app/Info.plist)" = "$BUILD_NUMBER"
+      - name: Start it and take a screenshot
+        run: |
+          mkdir out
+          APP=build/Build/Products/Debug-iphonesimulator/App.app
+          ditto -c -k --keepParent "$APP" out/App-simulator.zip
+          DEVICE=$(xcrun simctl list devices available | grep -m1 -E '^ +iPhone' | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl bootstatus "$DEVICE" -b
+          xcrun simctl install "$DEVICE" "$APP"
+          xcrun simctl launch "$DEVICE" com.horsechampionsderby.app
+          sleep 30
+          xcrun simctl io "$DEVICE" screenshot out/start.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-simulator
+          path: out
+          if-no-files-found: error
